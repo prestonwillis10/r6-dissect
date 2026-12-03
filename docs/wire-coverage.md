@@ -30,3 +30,22 @@ Busy entities are movement entities with at least the stated number of records o
 | Movement bytes skipped at most 0.3 % | Every row passes; no movement envelope was rejected. |
 
 Movement ticks are monotonic within each movement channel in every row. The unplaced bytes are the prelude before the first channel and the short tail after the last envelope.
+
+## Known fields
+
+Fields the timeline reads beyond the clock. Evidence is from the issue #21 probe (plan `2026-10-21-fork-port-10-reinforcement-counter.md`, Part A) over 47 Y11S2/Y11S3 rounds: the 5 fixtures above and 42 rounds from real matches.
+
+| Field | Type | Meaning | Evidence |
+|---|---|---|---|
+| `67DE20F8` | u32 | Defending team's reinforcements remaining. Read by `reinforceTracker` into `Timeline.Reinforcements`. | Exactly one object writes it per round (47/47); the handle changes only at the side swap. The initial value is in the pre-TLV snapshot as `22 67DE20F8 04 <u32>`, 10 in 47/47 rounds. TLV values move by ±1 (one coalesced −2) within 0..9; a +1 is a cancelled placement (15 in 47 rounds, 0.3 to 2.9 s after the preceding drop). |
+| `FFFD5262` | u32 | Generic object state. Right after a counter change it goes to 1 on the object being reinforced, and back to 0 on the same object on a cancel. | 399/399 counter tokens are followed in the same tick by a state token, direction-consistent in every case; two follow the coalesced −2. It also takes other values (for example 2) on unrelated objects, so it is only read in the run after a counter token. The handles are round-local. |
+
+Fixture values (team = header index of the defenders):
+
+| Fixture | Team | Counter values (TLV) | Used | Cancelled |
+|---|---:|---|---:|---:|
+| Y11S2/custom_early_plant | 1 | 9 8 7 | 3 | 0 |
+| Y11S2/custom_solid_snake | 1 | 9 8 7 6 5 4 3 2 | 8 | 0 |
+| Y11S3/custom_clubhouse_short | 0 | 9 8 7 6 5 4 3 2 1 0 | 10 | 0 |
+| Y11S3/custom_fortress_plant | 1 | 9 8 7 6 5 4 5 4 3 4 3 2 | 8 | 2 |
+| Y11S3/custom_lair_plant_stop | 1 | 9 8 7 6 5 4 3 2 1 | 9 | 0 |

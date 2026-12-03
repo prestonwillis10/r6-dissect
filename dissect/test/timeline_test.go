@@ -173,3 +173,56 @@ func TestTimeline_PlantPhase(t *testing.T) {
 		}
 	})(t)
 }
+
+func TestTimeline_Reinforcements(t *testing.T) {
+	for _, c := range []struct {
+		path                         string
+		team, used, cancelled, count int
+	}{
+		{"data/replays/valid/Y11S2/custom_early_plant.rec", 1, 3, 0, 3},
+		{"data/replays/valid/Y11S2/custom_solid_snake.rec", 1, 8, 0, 8},
+		{"data/replays/valid/Y11S3/custom_clubhouse_short.rec", 0, 10, 0, 10},
+		{"data/replays/valid/Y11S3/custom_fortress_plant.rec", 1, 8, 2, 12},
+		{"data/replays/valid/Y11S3/custom_lair_plant_stop.rec", 1, 9, 0, 9},
+	} {
+		t.Run(c.path, withFile(c.path, func(f *os.File, t *testing.T) {
+			r, tl, err := readWithTimeline(t, f)
+			if err != nil {
+				t.Fatal(err)
+			}
+			re := tl.Reinforcements
+			if re == nil {
+				t.Fatal("no reinforcements section")
+			}
+			if re.Initial != 10 || re.InitialStatus != "observed" || re.Status != "observed" {
+				t.Errorf("initial %d (%s), status %s", re.Initial, re.InitialStatus, re.Status)
+			}
+			if re.Team != c.team || re.Used != c.used || re.Cancelled != c.cancelled || len(re.Events) != c.count {
+				t.Errorf("team %d used %d cancelled %d events %d, want %d %d %d %d",
+					re.Team, re.Used, re.Cancelled, len(re.Events), c.team, c.used, c.cancelled, c.count)
+			}
+			if re.Used != re.Initial-re.Remaining || re.Started-re.Cancelled != re.Used {
+				t.Errorf("counts %+v", re)
+			}
+			if re.Team < 0 || r.Header.Teams[re.Team].Role != dissect.Defense {
+				t.Errorf("team %d is not the defending team", re.Team)
+			}
+			var last uint32
+			for i, e := range re.Events {
+				if e.Tick < last || e.Tick < tl.Clock.TickFirst || e.Tick > tl.Clock.TickLast {
+					t.Errorf("event %d tick %d (last %d, clock [%d,%d])", i, e.Tick, last, tl.Clock.TickFirst, tl.Clock.TickLast)
+				}
+				last = e.Tick
+				if len(e.Objects) != e.Count {
+					t.Errorf("event %d: %d objects for count %d", i, len(e.Objects), e.Count)
+				}
+				if e.Phase != dissect.PrepPhase && e.Phase != dissect.ActionPhase {
+					t.Errorf("event %d phase %q", i, e.Phase)
+				}
+				if e.Status != "observed" || (e.Kind != "start" && e.Kind != "cancel") {
+					t.Errorf("event %d %+v", i, e)
+				}
+			}
+		}))
+	}
+}

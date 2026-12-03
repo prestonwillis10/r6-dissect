@@ -17,7 +17,9 @@ type Timeline struct {
 	Entities  []TimelineEntity   `json:"entities"`
 	Events    []TimelineEvent    `json:"events"`
 	Positions *TimelinePositions `json:"positions,omitempty"`
-	Coverage  TimelineCoverage   `json:"coverage"`
+	// Reinforcements is nil when the counter field is absent or written by more than one object.
+	Reinforcements *TimelineReinforcements `json:"reinforcements,omitempty"`
+	Coverage       TimelineCoverage        `json:"coverage"`
 }
 
 type TimelineClock struct {
@@ -66,6 +68,34 @@ type TimelineCoverage struct {
 	TLVTokens           int     `json:"tlvTokens"`
 	MovementRecords     int     `json:"movementRecords"`
 	MovementBadFraction float64 `json:"movementBadFraction"`
+}
+
+// TimelineReinforcements is the defending team's reinforcement pool for the round.
+// Used is Initial − Remaining; Started − Cancelled == Used.
+type TimelineReinforcements struct {
+	Team          int                     `json:"team"` // header team index of the defenders, -1 if unknown
+	Initial       int                     `json:"initial"`
+	InitialStatus string                  `json:"initialStatus"` // "observed" | "assumed"
+	Remaining     int                     `json:"remaining"`
+	Used          int                     `json:"used"`
+	Started       int                     `json:"started"`
+	Cancelled     int                     `json:"cancelled"`
+	Events        []TimelineReinforcement `json:"events"`
+	Status        string                  `json:"status"` // "observed"
+}
+
+// TimelineReinforcement is one change of the counter. Objects are the round-local handles
+// whose state changed in the same tick.
+type TimelineReinforcement struct {
+	Tick         uint32     `json:"tick"`
+	ElapsedMs    int64      `json:"elapsedMs"`
+	RoundClockMs uint32     `json:"roundClockMs"`
+	Phase        RoundPhase `json:"phase,omitempty"`
+	Kind         string     `json:"kind"`  // "start" | "cancel"
+	Count        int        `json:"count"` // |delta|
+	Remaining    int        `json:"remaining"`
+	Objects      []string   `json:"objects,omitempty"`
+	Status       string     `json:"status"` // "observed"
 }
 
 // TimelineError explains why no timeline was built. The round itself is still read.
@@ -175,9 +205,11 @@ func buildTimeline(r *Reader) (*Timeline, *TimelineError) {
 	}
 	clock := newMsClock()
 	graph := wire.NewGraph()
+	reinf := newReinforceTracker(snapshotInitial(r.b, idx.spans[0].start))
 	st, err := wire.DecodeTLV(r.b, l, func(tick uint32, t wire.Token) error {
 		clock.observe(tick, t)
 		graph.Add(tick, t)
+		reinf.observe(tick, t)
 		return nil
 	})
 	cov := TimelineCoverage{
@@ -212,6 +244,7 @@ func buildTimeline(r *Reader) (*Timeline, *TimelineError) {
 		tl.Events = append(tl.Events, buildEvent(i, u, idx.tickAt(u.offset), clock))
 	}
 	tl.Clock.Phases = timelinePhases(clock, tl.Events)
+	tl.Reinforcements = reinforcementsResult(reinf, clock, defenseTeam(r))
 	return tl, nil
 }
 

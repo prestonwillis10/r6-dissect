@@ -258,6 +258,15 @@ func TestWriteRound_Sidecar(t *testing.T) {
 	if len(round["matchFeedback"].([]any)) != len(tl.Events) {
 		t.Fatal("round and sidecar disagree on the event count")
 	}
+	if tl.Reinforcements == nil || tl.Reinforcements.Used != 10 {
+		t.Fatalf("reinforcements %+v", tl.Reinforcements)
+	}
+	if !bytes.Contains(b, []byte(`"reinforcements":{"team":0,`)) {
+		t.Fatal("sidecar lacks the reinforcements section")
+	}
+	if _, has := round["reinforcements"]; has {
+		t.Fatal("the round JSON must not carry reinforcements")
+	}
 }
 
 func TestWriteRound_LegacyGetsTimelineError(t *testing.T) {
