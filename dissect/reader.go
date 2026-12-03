@@ -361,9 +361,12 @@ func (r *Reader) Skip(n int) error {
 	return nil
 }
 
+// Bytes reads the next n bytes. A read that ends exactly on the last byte of the buffer
+// succeeds; one that runs past it returns io.EOF (the offset still moves, as with Skip).
 func (r *Reader) Bytes(n int) ([]byte, error) {
-	if err := r.Skip(n); err != nil {
-		return []byte{}, err
+	r.offset += n
+	if r.offset > len(r.b) {
+		return []byte{}, io.EOF
 	}
 	return r.b[r.offset-n : r.offset], nil
 }
