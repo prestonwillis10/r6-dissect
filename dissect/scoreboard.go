@@ -97,7 +97,7 @@ func (r *Reader) movePlayerIndices(newIndex []int) {
 	}
 	r.scoreRevives = revives
 	r.lastDefuserPlayerIndex = moved(r.lastDefuserPlayerIndex)
-	_ = 0
+	r.healthState = moveByPlayer(r.healthState, moved)
 	// MatchUpdate.healthTransition is a 1-based index into healthTransitions: keep every entry,
 	// a removed player's become -1, which resolveHealthEvents skips
 	for k := range r.healthTransitions {
