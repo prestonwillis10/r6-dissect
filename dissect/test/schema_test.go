@@ -268,7 +268,7 @@ func schemaPaths(t *testing.T, name string) map[string]bool {
 }
 
 // schemaKinds are the output kinds the schema tests cover.
-var schemaKinds = []string{"round", "match"}
+var schemaKinds = []string{"round", "match", "timeline"}
 
 // schemaOnly lists declared properties no tested output contains, as "<schema>:<path>", each
 // with the reason it is kept. An entry covers the properties below its path too.
@@ -439,15 +439,16 @@ func requiredAt(t *testing.T, name string) map[string]map[string]bool {
 }
 
 // schemaTypes maps each schema to the Go types whose JSON it describes.
-func schemaTypes(t *testing.T) map[string][]reflect.Type {
+func schemaTypes() map[string][]reflect.Type {
 	return map[string][]reflect.Type{
-		"round": {reflect.TypeOf(dissect.RoundOutput{})},
-		"match": {reflect.TypeOf((&dissect.MatchReader{}).Data())},
+		"round":    {reflect.TypeOf(dissect.RoundOutput{})},
+		"match":    {reflect.TypeOf((&dissect.MatchReader{}).Data())},
+		"timeline": {reflect.TypeOf(dissect.Timeline{})},
 	}
 }
 
 func TestSchema_RequiredNeverOmitempty(t *testing.T) {
-	types := schemaTypes(t)
+	types := schemaTypes()
 	for _, kind := range schemaKinds {
 		required := requiredAt(t, kind)
 		checked := 0
@@ -600,6 +601,7 @@ func TestSchema_KnownNamesMatchConstants(t *testing.T) {
 		{"round", "gamemode", "GameMode"},
 		{"round", "players[].operator", "Operator"},
 		{"round", "matchFeedback[].type", "MatchUpdateType"},
+		{"timeline", "events[].type", "MatchUpdateType"},
 	} {
 		got, want := describedNames(t, c.schema, c.path), constNames(c.typeName)
 		for n := range want {

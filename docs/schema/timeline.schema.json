@@ -1,0 +1,358 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/prestonwillis10/r6-dissect/main/docs/schema/timeline.schema.json",
+  "title": "r6-dissect round timeline (version 1)",
+  "description": "`--timeline <dir>` writes one sidecar per round next to the normal output. The round or match JSON is unchanged. The sidecar is named after the `.rec` file without its extension plus `.timeline.json`, and `<dir>` is created if missing. It is compact JSON. Excel output ignores the flag. The schema is open: a newer parser can add properties.",
+  "type": "object",
+  "required": [
+    "version",
+    "clock",
+    "entities",
+    "events",
+    "coverage"
+  ],
+  "properties": {
+    "version": {
+      "description": "The sidecar format version: 1 for this schema.",
+      "type": "integer"
+    },
+    "clock": {
+      "description": "The round clock: the tick range of the round and where each clock phase starts.",
+      "$ref": "#/$defs/timelineClock"
+    },
+    "entities": {
+      "description": "`entities` lists the player objects and the defuser pawns that resolve to a player (`owner`).",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/timelineEntity"
+      }
+    },
+    "events": {
+      "description": "`events` has one entry per `matchFeedback` entry, in the same order, with the same `type`, `actor`/`target` and `phase`. `seq` is the index into `matchFeedback`.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/timelineEvent"
+      }
+    },
+    "reinforcements": {
+      "description": "`reinforcements` (Y11S2+, omitted when the round has no single reinforcement counter) is the defending team's pool: `team` (header team index), `initial` (`initialStatus` `observed` from the round-start snapshot, or `assumed`), `remaining`, `used` (`initial − remaining`), `started` and `cancelled` (`started − cancelled == used`). Its `events` hold one entry per counter change, `kind` `start` or `cancel`, with `tick`, `elapsedMs`, `roundClockMs`, `phase`, `count`, `remaining` and the round-local `objects` whose state changed in that tick. The sidecar does not say who placed a reinforcement.",
+      "$ref": "#/$defs/timelineReinforcements"
+    },
+    "coverage": {
+      "description": "How much of the round the decoders read. A round whose coverage voids the timeline gets no sidecar but a `timelineError` with these fields (see the round schema).",
+      "$ref": "#/$defs/timelineCoverage"
+    }
+  },
+  "$defs": {
+    "namedId": {
+      "type": "object",
+      "required": [
+        "name",
+        "id"
+      ],
+      "properties": {
+        "name": {
+          "description": "The name for `id`: the constant name in the parser's table, or the fallback the enclosing field describes for an id the table lacks. Names are documented, not enumerated: a newer game build can produce names that are not listed.",
+          "type": "string"
+        },
+        "id": {
+          "description": "The numeric id read from the replay.",
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "timelineCoverage": {
+      "type": "object",
+      "required": [
+        "unplacedFraction",
+        "tlvErrors",
+        "tlvTokens",
+        "movementRecords",
+        "movementBadFraction"
+      ],
+      "properties": {
+        "unplacedFraction": {
+          "description": "The share of the decompressed round's bytes that the segmenter placed in no channel. Above 0.005 (0.5 %) the timeline is void.",
+          "type": "number"
+        },
+        "tlvErrors": {
+          "description": "The number of TLV decode errors.",
+          "type": "integer"
+        },
+        "tlvTokens": {
+          "description": "The number of TLV tokens decoded.",
+          "type": "integer"
+        },
+        "movementRecords": {
+          "description": "The number of movement records decoded.",
+          "type": "integer"
+        },
+        "movementBadFraction": {
+          "description": "The share of movement envelopes that failed to decode.",
+          "type": "number"
+        }
+      }
+    },
+    "timelineClock": {
+      "type": "object",
+      "required": [
+        "tickFirst",
+        "tickLast",
+        "phases"
+      ],
+      "properties": {
+        "tickFirst": {
+          "description": "The lowest replay tick of the round's TLV envelopes.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "tickLast": {
+          "description": "The highest replay tick of the round's TLV envelopes. A derived event at round end takes this tick.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "phases": {
+          "description": "`phases` lists the clock phases (`Prep`, `Action`, `PostPlant`) with the tick and clock value where each starts.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/timelinePhase"
+          }
+        }
+      }
+    },
+    "timelinePhase": {
+      "type": "object",
+      "required": [
+        "phase",
+        "tick",
+        "roundClockMs"
+      ],
+      "properties": {
+        "phase": {
+          "description": "`Prep`, `Action` or `PostPlant`.",
+          "type": "string"
+        },
+        "tick": {
+          "description": "The replay tick where the phase starts.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "roundClockMs": {
+          "description": "The millisecond round clock (milliseconds remaining in the phase) where the phase starts.",
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "timelineEntity": {
+      "type": "object",
+      "required": [
+        "id",
+        "kind",
+        "class",
+        "status"
+      ],
+      "properties": {
+        "id": {
+          "description": "The object handle, as 16 hex digits.",
+          "type": "string"
+        },
+        "kind": {
+          "description": "`player` for a player object or `pawn` for a defuser pawn.",
+          "type": "string"
+        },
+        "owner": {
+          "description": "The `username` of the player the object belongs to. Omitted when empty; set on every entity in the tested fixtures.",
+          "type": "string"
+        },
+        "class": {
+          "description": "The object class, as 8 hex digits, or empty when the class is not known. Empty on every `player` entity in the tested fixtures.",
+          "type": "string"
+        },
+        "status": {
+          "description": "`observed`: the object was read from the replay.",
+          "type": "string"
+        }
+      }
+    },
+    "timelineEvent": {
+      "type": "object",
+      "required": [
+        "seq",
+        "tick",
+        "elapsedMs",
+        "roundClockMs",
+        "phase",
+        "type",
+        "status"
+      ],
+      "properties": {
+        "seq": {
+          "description": "`seq` is the index into `matchFeedback`.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "tick": {
+          "description": "`tick` is the replay tick of the packet the event was read from.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "elapsedMs": {
+          "description": "`elapsedMs` is the time since the action phase began (negative during prep), from the millisecond round clock; `elapsedSeconds` in the round JSON is unchanged.",
+          "type": "integer"
+        },
+        "roundClockMs": {
+          "description": "The millisecond round clock at `tick`: milliseconds remaining in the current phase. 0 when the clock has no value at that tick.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "phase": {
+          "description": "The `phase` of the `matchFeedback` entry: `Prep`, `Action` or `PostPlant`, or empty when that entry has none.",
+          "type": "string"
+        },
+        "type": {
+          "description": "The `type` of the `matchFeedback` entry, as `name` and `id`. Known names: Battleye, DBNO, Death, DefuserDisableComplete, DefuserDisableStart, DefuserDisableStop, DefuserPlantComplete, DefuserPlantStart, DefuserPlantStop, Kill, LocateObjective, OperatorSwap, Other, PlayerLeave, Revive.",
+          "$ref": "#/$defs/namedId"
+        },
+        "actor": {
+          "description": "The `username` of the `matchFeedback` entry. Omitted when empty.",
+          "type": "string"
+        },
+        "target": {
+          "description": "The `target` of the `matchFeedback` entry. Omitted when empty.",
+          "type": "string"
+        },
+        "data": {
+          "description": "More fields of the event, as an object; omitted when the event has none. The keys seen in the tested fixtures are declared below. The code (`buildEvent` in `dissect/timeline.go`) can also set `teamKill` (true on a teamkill) and `message` (the round JSON's `message`), which no tested timeline holds.",
+          "type": "object",
+          "properties": {
+            "headshot": {
+              "description": "`Kill` events: the round JSON's `headshot`. Seen in the tested Y11S2 and Y11S3 fixtures.",
+              "type": "boolean"
+            },
+            "operator": {
+              "description": "`OperatorSwap` events: the operator swapped to, as `name` and `id`, named as in the round JSON's `matchFeedback[].operator`. Seen in the tested Y11S2 and Y11S3 fixtures.",
+              "$ref": "#/$defs/namedId"
+            }
+          }
+        },
+        "status": {
+          "description": "`status` is `observed` for events read from a packet and `derived` for events the reader inferred, such as a defuser disable at round end or a defuser actor resolved from the score bonus. A derived event at round end takes the last tick.",
+          "type": "string"
+        }
+      }
+    },
+    "timelineReinforcements": {
+      "type": "object",
+      "required": [
+        "team",
+        "initial",
+        "initialStatus",
+        "remaining",
+        "used",
+        "started",
+        "cancelled",
+        "events",
+        "status"
+      ],
+      "properties": {
+        "team": {
+          "description": "The header team index of the defending team (an index into the round JSON's `teams`), or -1 when it is not known.",
+          "type": "integer"
+        },
+        "initial": {
+          "description": "The counter value at round start: read from the round-start snapshot (`initialStatus` `observed`), or else assumed to be one more than the first counter value (`assumed`).",
+          "type": "integer"
+        },
+        "initialStatus": {
+          "description": "`observed` when `initial` was read from the round-start snapshot, `assumed` otherwise. `observed` in every tested fixture.",
+          "type": "string"
+        },
+        "remaining": {
+          "description": "The last counter value: `initial` when the counter never changed.",
+          "type": "integer"
+        },
+        "used": {
+          "description": "`initial − remaining`.",
+          "type": "integer"
+        },
+        "started": {
+          "description": "The number of reinforcements started (the sum of `count` over `start` events).",
+          "type": "integer"
+        },
+        "cancelled": {
+          "description": "The number of reinforcements cancelled (the sum of `count` over `cancel` events). `started − cancelled == used`.",
+          "type": "integer"
+        },
+        "events": {
+          "description": "One entry per counter change.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/timelineReinforcement"
+          }
+        },
+        "status": {
+          "description": "`observed`.",
+          "type": "string"
+        }
+      }
+    },
+    "timelineReinforcement": {
+      "type": "object",
+      "required": [
+        "tick",
+        "elapsedMs",
+        "roundClockMs",
+        "kind",
+        "count",
+        "remaining",
+        "status"
+      ],
+      "properties": {
+        "tick": {
+          "description": "The replay tick of the counter change.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "elapsedMs": {
+          "description": "The time since the action phase began, in milliseconds (negative during prep), as for `events[].elapsedMs`.",
+          "type": "integer"
+        },
+        "roundClockMs": {
+          "description": "The millisecond round clock at `tick`, as for `events[].roundClockMs`.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "phase": {
+          "description": "The clock phase at `tick`: `Prep`, `Action` or `PostPlant`. Omitted when the clock has none. `Prep` on every tested event.",
+          "type": "string"
+        },
+        "kind": {
+          "description": "`start` (the counter went down) or `cancel` (it went back up).",
+          "type": "string"
+        },
+        "count": {
+          "description": "By how much the counter changed.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "remaining": {
+          "description": "The counter after the change.",
+          "type": "integer"
+        },
+        "objects": {
+          "description": "The round-local objects whose state changed in that tick, as hex handles. Omitted when none.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "status": {
+          "description": "`observed`.",
+          "type": "string"
+        }
+      }
+    }
+  }
+}
