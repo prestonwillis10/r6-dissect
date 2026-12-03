@@ -1,6 +1,10 @@
 package dissect
 
-import "testing"
+import (
+	"os"
+	"path/filepath"
+	"testing"
+)
 
 // healthReplay builds the bytes of a health link record and a health state record for one player.
 func healthReplay(slot, health []byte, state byte) (b []byte, linkOffset, stateOffset int) {
@@ -599,5 +603,67 @@ func TestReaderDamageTaken_DeathWithoutKiller(t *testing.T) {
 	}
 	if got := r.damageTaken(); got[0] != 110 {
 		t.Fatalf("want 110, got %v", got)
+	}
+}
+
+// with team roles never derived (both empty), an attacker is still recognised from the operator,
+// so the previous round's value is not counted as damage.
+func TestReaderDamageTaken_EmptyTeamRoleUsesOperator(t *testing.T) {
+	f, err := os.Open(filepath.Join("test", "data", "replays", "valid", "Y11S2", "custom_solid_snake.rec"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	r, err := NewReader(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Read(); !Ok(err) {
+		t.Fatal(err)
+	}
+	want := r.damageTaken()
+	r.Header.Teams[0].Role, r.Header.Teams[1].Role = "", ""
+	got := r.damageTaken()
+	attackers := 0
+	for i, p := range r.Header.Players {
+		if p.Operator.Role() == Attack {
+			attackers++
+		}
+		if got[i] != want[i] {
+			t.Errorf("%s (%v): damageTaken %d with roles blanked, %d with roles set", p.Username, p.Operator, got[i], want[i])
+		}
+	}
+	if attackers == 0 {
+		t.Fatal("fixture has no attackers")
+	}
+}
+
+// with no team roles, a defender and a Recruit keep the defender rule, so a fallback that treats
+// every player as an attacker (or every non-defender) goes red here (rev-58 F1).
+func TestReaderDamageTaken_EmptyTeamRoleDefender(t *testing.T) {
+	sd, sr := [4]byte{1, 0, 0, 0}, [4]byte{2, 0, 0, 0}
+	hd, hr := [4]byte{0xD1}, [4]byte{0xE1}
+	r := &Reader{
+		healthToSlot: map[[4]byte][4]byte{hd: sd, hr: sr},
+		Header: Header{
+			Players: []Player{
+				{Username: "def", TeamIndex: 1, Operator: Mute, slotID: sd[:]},
+				{Username: "rec", TeamIndex: 0, Operator: Recruit, slotID: sr[:]},
+			},
+		},
+		MatchFeedback: []MatchUpdate{
+			{Type: Kill, Username: "x", Target: "def"},
+			{Type: Kill, Username: "x", Target: "rec"},
+		},
+	}
+	for _, h := range [][4]byte{hd, hr} {
+		for _, s := range cat(pre(110), smp(true, PrepPhase, 78), smp(true, ActionPhase, 18, 0)) {
+			s.health = h
+			r.healthSamples = append(r.healthSamples, s)
+		}
+	}
+	got := r.damageTaken()
+	if got[0] != 110 || got[1] != 110 {
+		t.Fatalf("want {0:110 1:110} (defender rule), got %v", got)
 	}
 }
