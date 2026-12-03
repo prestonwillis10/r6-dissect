@@ -380,3 +380,58 @@ func TestWriteMatch_LegacyRoundGetsTimelineError(t *testing.T) {
 		t.Fatal(entries)
 	}
 }
+
+// matchRound0 returns the bytes of the first entry of a match JSON's rounds.
+func matchRound0(t *testing.T, b []byte) []byte {
+	t.Helper()
+	var m struct {
+		Rounds []json.RawMessage `json:"rounds"`
+	}
+	if err := json.Unmarshal(b, &m); err != nil || len(m.Rounds) == 0 {
+		t.Fatalf("match JSON: %v, %d rounds", err, len(m.Rounds))
+	}
+	return m.Rounds[0]
+}
+
+// The CLI single-round output and the round in the CLI match output are the same bytes
+// (candidate 20 of PR #53). The FFI half is TestReadJSON_SingleEqualsMatchRound in exports;
+// both match outputs marshal MatchReader.Data.
+func TestWriteRound_EqualsMatchRound(t *testing.T) {
+	legacy, err := os.ReadFile(legacyRec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct {
+		name     string
+		rec      []byte
+		timeline bool
+		key      string // a key the round must carry, so the case is not vacuous
+	}{
+		{"clean", fixture(t), false, "matchFeedback"},
+		{"warnings", lastByteFailure(t), false, "warnings"},
+		{"timelineError", legacy, true, "timelineError"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := ""
+			if tc.timeline {
+				dir = t.TempDir()
+			}
+			var single, match bytes.Buffer
+			if err := writeRound(tempRec(t, tc.rec), &single, dir); err != nil {
+				t.Fatal(err)
+			}
+			if err := writeMatch(openMatchFolder(t, map[string][]byte{"R01.rec": tc.rec}), JSON, &match, dir); err != nil {
+				t.Fatal(err)
+			}
+			got := bytes.TrimSuffix(single.Bytes(), []byte("\n"))
+			want := matchRound0(t, match.Bytes())
+			if !bytes.Equal(got, want) {
+				t.Fatalf("single (%d bytes) != match round (%d bytes)", len(got), len(want))
+			}
+			if _, has := decodeMap(t, got)[tc.key]; !has {
+				t.Fatalf("round has no %q", tc.key)
+			}
+		})
+	}
+}

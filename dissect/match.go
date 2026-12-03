@@ -335,30 +335,17 @@ func (m *MatchReader) WriteJSON(out io.Writer) error {
 }
 
 func (m *MatchReader) Data() any {
-	type round struct {
-		Header
-		MatchFeedback []MatchUpdate      `json:"matchFeedback"`
-		PlayerStats   []PlayerRoundStats `json:"stats"`
-		TimelineError *TimelineError     `json:"timelineError,omitempty"`
-		Warnings      []ReadWarning      `json:"warnings,omitempty"`
-	}
 	type output struct {
-		Rounds        []round            `json:"rounds"`
+		Rounds        []RoundOutput      `json:"rounds"`
 		PlayerStats   []PlayerMatchStats `json:"stats"`
 		SkippedRounds []SkippedRound     `json:"skippedRounds,omitempty"`
 	}
-	rounds := make([]round, 0)
+	rounds := make([]RoundOutput, 0)
 	for _, r := range m.rounds {
 		if r == nil {
 			continue
 		}
-		rounds = append(rounds, round{
-			Header:        r.Header,
-			MatchFeedback: r.MatchFeedback,
-			PlayerStats:   r.PlayerStats(),
-			TimelineError: r.timelineErr,
-			Warnings:      r.Warnings,
-		})
+		rounds = append(rounds, r.Output())
 	}
 	var skipped []SkippedRound
 	for _, e := range m.SkippedRounds() {

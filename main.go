@@ -223,40 +223,19 @@ func writeRound(in *os.File, out io.Writer, timelineDir string) error {
 	if err != nil {
 		return err
 	}
-	type output struct {
-		dissect.Header
-		MatchFeedback []dissect.MatchUpdate      `json:"matchFeedback"`
-		PlayerStats   []dissect.PlayerRoundStats `json:"stats"`
-		TimelineError *dissect.TimelineError     `json:"timelineError,omitempty"`
-		Warnings      []dissect.ReadWarning      `json:"warnings,omitempty"`
-	}
 	if timelineDir != "" {
 		r.EnableTimeline()
 	}
 	if err := r.Read(); !dissect.Ok(err) {
 		return err
 	}
-	o := output{
-		Header:        r.Header,
-		MatchFeedback: r.MatchFeedback,
-		PlayerStats:   r.PlayerStats(),
-		Warnings:      r.Warnings,
-	}
 	if timelineDir != "" {
-		tl, err := r.Timeline()
-		var te *dissect.TimelineError
-		switch {
-		case errors.As(err, &te):
-			o.TimelineError = te
-		case err != nil:
+		// a TimelineError is carried by the round output, not returned
+		if err := writeRoundSidecar(timelineDir, in.Name(), r); err != nil {
 			return err
-		default:
-			if err := writeSidecar(timelineDir, in.Name(), tl); err != nil {
-				return err
-			}
 		}
 	}
-	return json.NewEncoder(out).Encode(o)
+	return json.NewEncoder(out).Encode(r.Output())
 }
 
 func writeRoundDump(in io.Reader, out *os.File) error {

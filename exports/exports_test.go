@@ -129,3 +129,35 @@ func TestReadJSON_MatchRoundWarnings(t *testing.T) {
 		t.Fatalf("round 2 warnings = %+v, want none", out.Data.Rounds[1].Warnings)
 	}
 }
+
+// The FFI single-round export and the round in the FFI match export are the same bytes
+// (candidate 20 of PR #53). The CLI half is TestWriteRound_EqualsMatchRound in the root package.
+func TestReadJSON_SingleEqualsMatchRound(t *testing.T) {
+	for name, rec := range map[string][]byte{"clean": fixture(t), "warnings": lastByteFailure(t)} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			file := filepath.Join(dir, "R01.rec")
+			if err := os.WriteFile(file, rec, 0o644); err != nil {
+				t.Fatal(err)
+			}
+			var single, match struct {
+				Data json.RawMessage `json:"data"`
+			}
+			if err := json.Unmarshal([]byte(readJSON(file)), &single); err != nil || single.Data == nil {
+				t.Fatalf("single: %v", err)
+			}
+			if err := json.Unmarshal([]byte(readJSON(dir)), &match); err != nil || match.Data == nil {
+				t.Fatalf("match: %v", err)
+			}
+			var m struct {
+				Rounds []json.RawMessage `json:"rounds"`
+			}
+			if err := json.Unmarshal(match.Data, &m); err != nil || len(m.Rounds) != 1 {
+				t.Fatalf("match data: %v, %d rounds", err, len(m.Rounds))
+			}
+			if !bytes.Equal(single.Data, m.Rounds[0]) {
+				t.Fatalf("single (%d bytes) != match round (%d bytes)", len(single.Data), len(m.Rounds[0]))
+			}
+		})
+	}
+}
