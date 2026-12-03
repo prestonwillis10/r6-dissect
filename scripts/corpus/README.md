@@ -15,7 +15,7 @@ R6_DISSECT_CORPUS=~/r6-corpus/y11s1 go test ./dissect/test -run TestAcceptance_M
 
 ## Known failures
 
-`TestAcceptance_Matches` stays green on this corpus while exactly the failures listed in `knownMatchFailures` (`dissect/test/acceptance_match_test.go`) occur, each naming the issue or run-log candidate that owns it. When a fix lands, the test goes red for that entry: delete the entry. A new failing folder or invariant is red too.
+`TestAcceptance_Matches` stays green on this corpus while exactly the failures listed in `knownMatchFailures` (`dissect/test/acceptance_match_test.go`) occur, each matched by kind and finding count (a second finding of a known kind is red) and naming the issue or run-log candidate that owns it. When a fix lands, the test goes red for that entry: delete the entry; if the count changes, find out why before updating it. A new failing folder or invariant is red too.
 
 ## Other corpora
 
