@@ -51,6 +51,11 @@ func TestDeriveTeamRoles_MovesHealthAndDefuserState(t *testing.T) {
 	if len(revives) != 1 || revives[0].Target != "a3" || revives[0].Username != "a2" {
 		t.Errorf("want a2 to revive a3, got %+v", revives)
 	}
+	for _, d := range findType(r, DBNO) {
+		if d.Target == "a3" && d.Username != "" {
+			t.Errorf("a3's down was revived, so it has no downer; got %q", d.Username)
+		}
+	}
 	if got := r.healthState; len(got) != 1 || got[2] != healthStateDowned {
 		t.Errorf("healthState %v, want only a3 (now index 2) downed", got)
 	}
