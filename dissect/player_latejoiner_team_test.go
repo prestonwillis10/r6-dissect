@@ -85,3 +85,15 @@ func TestLateJoiner_RecruitKeepsPositionalTeam(t *testing.T) {
 		t.Errorf("late Recruit joiner: TeamIndex = %d, want 1 (the positional fallback)", late.TeamIndex)
 	}
 }
+
+// a Defense late joiner goes to the Defense team (team 1 in this fixture), so a fix that always
+// picks team 0 goes red here (rev-64 F1).
+func TestLateJoiner_DefenseJoinerFollowsRole(t *testing.T) {
+	r, late := lateJoinerRound(t, uint64(Smoke))
+	if late.Operator.Role() != Defense {
+		t.Fatalf("late joiner operator %v has role %q, want Defense", late.Operator, late.Operator.Role())
+	}
+	if want := r.getTeamByRole(Defense); late.TeamIndex != want {
+		t.Errorf("late Defense joiner: TeamIndex = %d, want %d (the Defense team)", late.TeamIndex, want)
+	}
+}
