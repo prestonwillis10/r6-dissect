@@ -369,7 +369,7 @@ func (r *Reader) damageTaken() map[int]int {
 	out := make(map[int]int, len(series))
 	for i, s := range series {
 		p := r.Header.Players[i]
-		attacker := p.Operator.Role() != Defense
+		attacker := true
 		if p.TeamIndex >= 0 && p.TeamIndex < len(r.Header.Teams) && r.Header.Teams[p.TeamIndex].Role != "" {
 			attacker = r.Header.Teams[p.TeamIndex].Role == Attack
 		}
