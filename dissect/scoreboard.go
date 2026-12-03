@@ -118,9 +118,23 @@ func scoreboardEntryPlayerID(r *Reader) (id [4]byte, ok bool) {
 	return id, true
 }
 
-func scoreboardEntryHasMarker(r *Reader) bool {
+const (
+	scoreboardMarkerLive     = 0x23 // live field update
+	scoreboardMarkerSnapshot = 0xa3 // round-start snapshot (0x23 | 0x80)
+)
+
+// scoreboardEntryMarker returns the marker byte of the Y10S4+ field record the listener is in.
+func scoreboardEntryMarker(r *Reader) (byte, bool) {
 	pos := r.offset - 18
-	return pos >= 0 && r.b[pos] == 0x23
+	if pos < 0 || pos >= len(r.b) {
+		return 0, false
+	}
+	return r.b[pos], true
+}
+
+func scoreboardEntryHasMarker(r *Reader) bool {
+	m, ok := scoreboardEntryMarker(r)
+	return ok && m == scoreboardMarkerLive
 }
 
 // this function fixes kills that were previously recorded as elims
@@ -360,9 +374,11 @@ func readScoreboardScore(r *Reader) error {
 }
 
 func readScoreboardScoreY10S4(r *Reader, score uint32) error {
-	if !scoreboardEntryHasMarker(r) {
+	marker, ok := scoreboardEntryMarker(r)
+	if !ok || (marker != scoreboardMarkerLive && marker != scoreboardMarkerSnapshot) {
 		return nil
 	}
+	snapshot := marker == scoreboardMarkerSnapshot
 	r.ensureScoreboardMapping()
 	sbID, ok := scoreboardEntryPlayerID(r)
 	if !ok {
@@ -375,8 +391,8 @@ func readScoreboardScoreY10S4(r *Reader, score uint32) error {
 		username = r.Header.Players[idx].Username
 		r.scoreboardRow(idx).Score = score
 
-		// +100 score bonus identifies defuser planter/disabler
-		if r.pendingDefuserPlantIdx >= 0 {
+		// +100 score bonus identifies defuser planter/disabler; a snapshot is a restatement, not a bonus
+		if !snapshot && r.pendingDefuserPlantIdx >= 0 {
 			prevScore := r.lastPlayerScores[idx]
 			delta := score - prevScore
 			correctTeam := false
@@ -400,7 +416,7 @@ func readScoreboardScoreY10S4(r *Reader, score uint32) error {
 		}
 
 		// +50 score bonus, matched with revives read from the health state
-		if prev, seen := r.lastPlayerScores[idx]; seen && score-prev == 50 && r.clock.started {
+		if prev, seen := r.lastPlayerScores[idx]; !snapshot && seen && score-prev == 50 && r.clock.started {
 			r.scoreRevives = append(r.scoreRevives, scoreRevive{player: idx, elapsed: r.elapsed()})
 		}
 
