@@ -6,6 +6,7 @@ require (
 	github.com/go-test/deep v1.1.0
 	github.com/klauspost/compress v1.20.5
 	github.com/rs/zerolog v1.33.0
+	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3
 	github.com/spf13/pflag v1.0.5
 	github.com/spf13/viper v1.19.0
 	github.com/xuri/excelize/v2 v2.11.1

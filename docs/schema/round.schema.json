@@ -1,0 +1,510 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/prestonwillis10/r6-dissect/main/docs/schema/round.schema.json",
+  "title": "r6-dissect round output",
+  "description": "The JSON r6-dissect writes for one round (`r6-dissect <round>.rec`). The schema is open: a newer parser can add properties.",
+  "$ref": "#/$defs/round",
+  "$defs": {
+    "round": {
+      "description": "One round. The CLI single-round output, each entry of the match output's `rounds` and the shared library's single-round export all use this shape (`RoundOutput` in `dissect/round_output.go`). The replay header fields come first, then the events, the per-player stats and the optional `timelineError` and `warnings`.",
+      "type": "object",
+      "required": [
+        "gameVersion",
+        "codeVersion",
+        "timestamp",
+        "matchType",
+        "map",
+        "recordingPlayerID",
+        "additionalTags",
+        "gamemode",
+        "roundsPerMatch",
+        "roundsPerMatchOvertime",
+        "roundNumber",
+        "overtimeRoundNumber",
+        "teams",
+        "players",
+        "gmSettings",
+        "matchID",
+        "matchFeedback",
+        "stats"
+      ],
+      "properties": {
+        "gameVersion": {
+          "description": "The game version from the replay header (`version`), for example `Y8S1` or `Y11S3_Alpha04` in the tested fixtures.",
+          "type": "string"
+        },
+        "codeVersion": {
+          "description": "The game build number from the replay header (`code`). The parser gates its decoding on it: the season builds are the constants in `dissect/version.go`, for example Y9S4 = 8673114, Y10S4 = 9394857 and Y11S2 = 9838928. Where this schema says \"Y10S4+\", it means a `codeVersion` of at least that season's build.",
+          "type": "integer"
+        },
+        "timestamp": {
+          "description": "When the round was recorded: the replay header's `datetime`, read without a time zone and written in RFC 3339 form with `Z`. Whether the game records UTC or local time is not established.",
+          "type": "string"
+        },
+        "matchType": {
+          "description": "The match type, as `name` and `id`. Known names: CustomGameLocal, CustomGameOnline, QuickMatch, Ranked, Standard, Unranked. An id missing from the parser's table is named `MatchType(<id>)`. Seen in the tested fixtures: `QuickMatch` and `Ranked` (Y8S1), `Ranked` and `Standard` (Y8S2), `CustomGameOnline` (Y9S1, Y11S2, Y11S3).",
+          "$ref": "#/$defs/namedId"
+        },
+        "map": {
+          "description": "The map, as `name` and `id`. Known names: Bank, BankY10, BartlettU, Border, BorderY10, CalypsoCasino, Chalet, ChaletY10, ClubHouse, ClubHouseY10, Coastline, CoastlineY10, Consulate, ConsulateY10, ConsulateY7, EmeraldPlains, Favela, Fortress, FortressY10, HerefordBase, House, KafeDostoyevsky, KafeDostoyevskyY10, Kanal, Lair, LairY10, NighthavenLabs, NighthavenLabsY10, Oregon, Outback, PresidentialPlane, Skyscraper, Stadium2020, StadiumBravo, ThemePark, Tower, TowerY10, Villa, VillaY10, Yacht. An id missing from the parser's table is named `Map(<id>)`, and the parser logs a warning.",
+          "$ref": "#/$defs/namedId"
+        },
+        "site": {
+          "description": "The defended site: its room names joined with `, `, for example `2F Gym, 2F Bedroom`. Defenders' `spawn` holds the same text. Omitted when the parser found no site. Seen in every tested season (Y8S1, Y8S2, Y9S1, Y11S2, Y11S3).",
+          "type": "string"
+        },
+        "recordingPlayerID": {
+          "description": "The replay header's `recordingplayerid`. Its meaning is not established: in some tested fixtures it equals one `players[].id` (the Y8S1 and Y11S3 ones), in others none (the Y11S2 ones and some Y8S2 ones), and `players[].id` is not unique in older replays. An unsigned 64-bit integer (Go `uint64`): JavaScript's `JSON.parse` rounds values above 2^53 − 1 (`Number.MAX_SAFE_INTEGER`), so read it as a string or a BigInt there.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "recordingProfileID": {
+          "description": "The replay header's `recordingprofileid`, a profile UUID. It equals one `players[].profileID` in some tested fixtures and none in others (the Y11S2 fixtures and the Y8S2 spectator fixtures). The parser reads players' `profileID` only when this header value is present. Omitted when the header has none. Seen in every tested season (Y8S1, Y8S2, Y9S1, Y11S2, Y11S3).",
+          "type": "string"
+        },
+        "additionalTags": {
+          "description": "The replay header's `additionaltags`, as text. Meaning not established; every tested fixture holds `423855620`.",
+          "type": "string"
+        },
+        "gamemode": {
+          "description": "The game mode, as `name` and `id`. Known names: Bomb, Hostage, QuickMatchBomb, SecureArea. An id missing from the parser's table is named `GameMode(<id>)`. Every tested fixture is `Bomb`.",
+          "$ref": "#/$defs/namedId"
+        },
+        "roundsPerMatch": {
+          "description": "The replay header's `roundspermatch`. Values in the tested fixtures: 4, 6, 12 and 20.",
+          "type": "integer"
+        },
+        "roundsPerMatchOvertime": {
+          "description": "The replay header's `roundspermatchovertime`. Values in the tested fixtures: 0, 1 and 3.",
+          "type": "integer"
+        },
+        "roundNumber": {
+          "description": "The replay header's `roundnumber`. Whether it counts from 0 or from 1 is not established; the tested fixtures hold values from 0 to 11.",
+          "type": "integer"
+        },
+        "overtimeRoundNumber": {
+          "description": "The replay header's `overtimeroundnumber`. Every tested fixture holds 0.",
+          "type": "integer"
+        },
+        "teams": {
+          "description": "The two teams; `players[].teamIndex` indexes this array.",
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {
+            "$ref": "#/$defs/team"
+          }
+        },
+        "players": {
+          "description": "The players of the round, from the replay header and the player records.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/player"
+          }
+        },
+        "gmSettings": {
+          "description": "The replay header's `gmsetting` values, in header order. Meaning not established.",
+          "type": "array",
+          "items": {
+            "type": "integer"
+          }
+        },
+        "playlistCategory": {
+          "description": "The replay header's `playlistcategory`. Meaning not established. Omitted when the header has none or it is 0. Seen in the tested Y8S1 and Y8S2 fixtures only.",
+          "type": "integer"
+        },
+        "matchID": {
+          "description": "The replay header's `id`, a UUID in every tested fixture.",
+          "type": "string"
+        },
+        "matchFeedback": {
+          "description": "`matchFeedback` is always an array: `[]` for a round with no events. Order or compare events by `elapsedSeconds`, not by `time`.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/matchFeedbackEvent"
+          }
+        },
+        "stats": {
+          "description": "One row per entry of `players`, in the same order, computed from `matchFeedback` and the scoreboard packets of the round.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/roundStats"
+          }
+        },
+        "timelineError": {
+          "description": "The timeline never fails a parse. When it cannot be built, for example on replays older than Y11S2, no sidecar is written and the round JSON (and the round entry in the match JSON) gains a `timelineError` with a `reason`. The CLI still exits 0 when the timeline cannot be built; only an output error (an unwritable sidecar directory, a failed write) fails the run. When decoder coverage voids the timeline (more than 0.5 % of the bytes left unplaced by the segmenter, or a TLV or movement decode failure), it also carries `coverage` with the sidecar's coverage fields. A listener that fails no longer stops the round read: it is listed in the round's `warnings`, and the timeline is still built; a replay older than Y11S2 whose layout walks gives `unsupported version …`. The sidecar directory must be writable; a failure to create it or to write a sidecar is an output error that fails the run like any other output error (it is not a parse failure). The field is only present when `--timeline` was given.",
+          "$ref": "#/$defs/timelineError"
+        },
+        "warnings": {
+          "description": "A round can carry `warnings` when a part of the replay could not be read, for example because a newer game build moved a marker the parser looks for. The packet that failed is skipped and the rest of the round is still read; each entry says what may be missing: `listener` (the parser function), `pattern` (the bytes it looks for), `error`, `count` (how many packets failed that way) and `firstOffset` (where the first failing match starts in the decompressed round). The key is absent when nothing failed.\nA `readPlayer` warning means a player record was lost. That player can be missing from `players` and `stats`, and events about them can be missing, left without a `username`, or credited to another player by one of the parser's fallbacks. For example:\n- On Y10S4+, a plant or disable whose player cannot be resolved can be credited to the only player still alive on the acting team, or to an acting-team player whose score then rises by exactly 100 (the plant/disable bonus).\n- A kill whose target is the lost player is never moved by the scoreboard correction, so it keeps the kill feed's credit.\n- In a round without scoreboard entity links, scoreboard values (score, kills, assists) are paired with players in the order the player records were read, so a player read after a lost record can get another player's values.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/readWarning"
+          }
+        }
+      }
+    },
+    "team": {
+      "type": "object",
+      "required": [
+        "name",
+        "startingScore",
+        "score",
+        "won"
+      ],
+      "properties": {
+        "name": {
+          "description": "The team name from the replay header (`teamname0` or `teamname1`), for example `YOUR TEAM` and `OPPONENTS`, or a custom team name.",
+          "type": "string"
+        },
+        "startingScore": {
+          "description": "The replay header's `startingteamscore0` or `startingteamscore1`. The parser reads it on Y9S4+ replays only; it is 0 on older ones. On Y9S4+ replays the team whose `score` is above its `startingScore` won the round.",
+          "type": "integer"
+        },
+        "score": {
+          "description": "The replay header's `teamscore0` or `teamscore1`. On Y9S4+ replays the parser finds the winner by comparing it with `startingScore`; on older replays it does not use it.",
+          "type": "integer"
+        },
+        "won": {
+          "description": "Whether the team won the round. On Y9S4+ replays the parser takes it from the header scores; on older replays it infers it from the events (a defuser disable, a plant, a team whose players all died, or otherwise the defending team on time). On Y9S4+ replays, a round whose replay holds no result (neither header score moved: the round was abandoned or remade, or the recording ended first) has `\"won\": false` on both teams and no `winCondition`, and credits no 1vX.",
+          "type": "boolean"
+        },
+        "winCondition": {
+          "description": "How the winning team won. The parser sets `KilledOpponents`, `DefusedBomb`, `DisabledDefuser` or `Time`; the code also declares `SecuredArea` and `ExtractedHostage` but never sets them. Omitted on the losing team, on a round without a result, and when no condition applies (a Y9S4+ Hostage round that the defense won on time).",
+          "type": "string"
+        },
+        "role": {
+          "description": "`Attack` or `Defense`. The parser derives it from the operators: the first player in `players` with a known operator other than `Recruit` sets their team's side, and the other team gets the opposite side. Omitted when no such player was found.",
+          "type": "string"
+        }
+      }
+    },
+    "player": {
+      "type": "object",
+      "required": [
+        "username",
+        "teamIndex",
+        "operator",
+        "alliance"
+      ],
+      "properties": {
+        "id": {
+          "description": "The player id from the replay header (`playerid`); for a player the header does not list, a value read from the player record. Do not key a player on it: it is not unique per player in older replays (in the Y8S2 fixture `attacker_recorder_site_test.rec`, 10 players share 5 distinct ids while all 10 `profileID`s are distinct). Key a player on `profileID`. Omitted when 0. An unsigned 64-bit integer (Go `uint64`): JavaScript's `JSON.parse` rounds values above 2^53 − 1 (`Number.MAX_SAFE_INTEGER`), so read it as a string or a BigInt there.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "profileID": {
+          "description": "The player's Ubisoft profile ID, a UUID string. This is the field to key a player on across rounds and matches. The parser reads it only when the header has a `recordingProfileID`; in which seasons that is missing is not established. Present for every player in the tested fixtures (Y8S1, Y8S2, Y9S1, Y11S2, Y11S3). Omitted when empty.",
+          "type": "string"
+        },
+        "username": {
+          "description": "The player name. Events (`matchFeedback[].username`, `target`) and `stats` rows name players by this field only.",
+          "type": "string"
+        },
+        "teamIndex": {
+          "description": "The index in `teams` of the player's team: 0 or 1.",
+          "type": "integer"
+        },
+        "operator": {
+          "description": "`name` and `id`. An operator ID newer than this build's operator table gets its `name` from the header `roleName` (for example `SOLID SNAKE` becomes `SolidSnake`); the `id` is unchanged. An `OperatorSwap` event to such an ID is named the same way when it is that player's final operator. Known names: Ace, Alibi, Amaru, Aruni, Ash, Azami, Bandit, Blackbeard, Blitz, Brava, Buck, Capitao, Castle, Caveira, Clash, Deimos, Denari, Doc, Dokkaebi, Echo, Ela, Fenrir, Finka, Flores, Frost, Fuze, Glaz, Goyo, Gridlock, Grim, Hibana, Iana, IQ, Jackal, Jager, Kaid, Kali, Kapkan, Lesion, Lion, Maestro, Maverick, Melusi, Mira, Montagne, Mozzie, Mute, Nokk, Nomad, Noor, Oryx, Osa, Pulse, Ram, Rauora, Recruit, Rook, Sens, Sentry, Skopos, Sledge, Smoke, SolidSnake, Solis, Striker, Tachanka, Thatcher, Thermite, Thorn, Thunderbird, Tubarao, Twitch, Valkyrie, Vigil, Wamai, Warden, Ying, Zero, Zofia. When `roleName` gives no name either, `name` is `Operator(<id>)`. This is the operator the player ended the round on: an `OperatorSwap` event updates it.",
+          "$ref": "#/$defs/namedId"
+        },
+        "heroName": {
+          "description": "The replay header's `heroname`. Meaning not established. Omitted when 0. Present for every player in the Y11S2 and Y11S3 fixtures and for some players in the Y8S1, Y8S2 and Y9S1 fixtures.",
+          "type": "integer"
+        },
+        "alliance": {
+          "description": "The replay header's `alliance`. Meaning not established. Values in the tested fixtures: 0, 3 and 4.",
+          "type": "integer"
+        },
+        "roleImage": {
+          "description": "The replay header's `roleimage`. Meaning not established. Omitted when 0. Present for every player in the Y11S2 and Y11S3 fixtures and for some players in the Y8S1, Y8S2 and Y9S1 fixtures.",
+          "type": "integer"
+        },
+        "roleName": {
+          "description": "The operator name as the replay header writes it (`rolename`), in capitals and with accents, for example `SKOPÓS` and `JÄGER` in the fixtures. The parser derives `operator.name` from it for an operator ID its table lacks. Omitted when empty. Present for every player in the Y11S2 and Y11S3 fixtures and for some players in the Y8S1, Y8S2 and Y9S1 fixtures.",
+          "type": "string"
+        },
+        "rolePortrait": {
+          "description": "The replay header's `roleportrait`. Meaning not established. Omitted when 0. Present for every player in the Y11S2 and Y11S3 fixtures and for some players in the Y8S1, Y8S2 and Y9S1 fixtures.",
+          "type": "integer"
+        },
+        "spawn": {
+          "description": "The attacker spawn location. For defenders, this is the defended site. Values seen include `RANDOM`. Omitted when empty. Seen in every tested season (Y8S1, Y8S2, Y9S1, Y11S2, Y11S3).",
+          "type": "string"
+        },
+        "startingRoom": {
+          "description": "The room a defender was in when the round started (Y9S1–Y11S2; Y11S3 replays no longer contain per-player room names). Omitted when empty. Seen in the tested Y9S1 and Y11S2 fixtures, for some players.",
+          "type": "string"
+        },
+        "loadout": {
+          "description": "Loadouts (Y8S1+) are the game's asset IDs for the primary/secondary weapon, secondary gadget and operator ability at the end of the preparation phase. IDs are stable across seasons and shared by every operator who can equip the item; names are not resolved. Omitted when no slot was read. Present for every player in the tested fixtures.",
+          "$ref": "#/$defs/loadout"
+        }
+      }
+    },
+    "loadout": {
+      "type": "object",
+      "properties": {
+        "primary": {
+          "description": "The asset ID of the primary weapon (or shield). Omitted when 0. Tested fixture values are below 2^53. An unsigned 64-bit integer (Go `uint64`): JavaScript's `JSON.parse` rounds values above 2^53 − 1 (`Number.MAX_SAFE_INTEGER`), so read it as a string or a BigInt there.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "secondary": {
+          "description": "The asset ID of the secondary weapon. Omitted when 0. Tested fixture values are below 2^53. An unsigned 64-bit integer (Go `uint64`): JavaScript's `JSON.parse` rounds values above 2^53 − 1 (`Number.MAX_SAFE_INTEGER`), so read it as a string or a BigInt there.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "gadget": {
+          "description": "The asset ID of the selectable secondary gadget. Omitted when 0. Tested fixture values are below 2^53. An unsigned 64-bit integer (Go `uint64`): JavaScript's `JSON.parse` rounds values above 2^53 − 1 (`Number.MAX_SAFE_INTEGER`), so read it as a string or a BigInt there.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "ability": {
+          "description": "The asset ID of the operator's unique gadget or ability (an extra gadget for Sentry and Striker). Omitted when 0. Tested fixture values are below 2^53. An unsigned 64-bit integer (Go `uint64`): JavaScript's `JSON.parse` rounds values above 2^53 − 1 (`Number.MAX_SAFE_INTEGER`), so read it as a string or a BigInt there.",
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "namedId": {
+      "type": "object",
+      "required": [
+        "name",
+        "id"
+      ],
+      "properties": {
+        "name": {
+          "description": "The name for `id`: the constant name in the parser's table, or the fallback the enclosing field describes for an id the table lacks. Names are documented, not enumerated: a newer game build can produce names that are not listed.",
+          "type": "string"
+        },
+        "id": {
+          "description": "The numeric id read from the replay.",
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "matchFeedbackEvent": {
+      "type": "object",
+      "required": [
+        "type",
+        "time",
+        "timeInSeconds",
+        "elapsedSeconds"
+      ],
+      "properties": {
+        "type": {
+          "description": "The event type, as `name` and `id`. Known names: Battleye, DBNO, Death, DefuserDisableComplete, DefuserDisableStart, DefuserDisableStop, DefuserPlantComplete, DefuserPlantStart, DefuserPlantStop, Kill, LocateObjective, OperatorSwap, Other, PlayerLeave, Revive. `Death` is a kill-feed entry without a killer: `username` is the player who died. `LocateObjective`, `Battleye`, `PlayerLeave` and `Other` come from kill-feed messages, which the parser reads on replays older than Y9S1 only. `DBNO` events: Y10S4+. `target` is the downed player. `username` is the player credited with the kill if the downed player died, otherwise empty (the replay does not say who downed a player who was revived or bled out). `Revive` events: Y10S4+. `target` is the revived player. `username` is the reviver, if one could be found.",
+          "$ref": "#/$defs/namedId"
+        },
+        "username": {
+          "description": "The player who acted: the killer of a `Kill`, the player who died in a `Death`, the planter or disabler of a defuser event, the player of an `OperatorSwap`, the first word of the message of a `LocateObjective`, `Battleye` or `PlayerLeave`. For `DBNO` and `Revive`, see `type`. Omitted when empty.",
+          "type": "string"
+        },
+        "target": {
+          "description": "The player acted on: the victim of a `Kill`, the downed player of a `DBNO`, the revived player of a `Revive`. Omitted when empty.",
+          "type": "string"
+        },
+        "headshot": {
+          "description": "`Kill` events: whether the kill packet marks a headshot. Omitted on other events.",
+          "type": "boolean"
+        },
+        "time": {
+          "description": "The in-game timer when the event happened. The timer restarts its countdown in every phase, so after a plant it shows the defuser timer, and after the action timer runs out without a plant it shows the end-of-round countdown. When a round ends early it reads 0:00 for the events that end the round. `time` is the timer as text (`m:ss`).",
+          "type": "string"
+        },
+        "timeInSeconds": {
+          "description": "The in-game timer when the event happened. The timer restarts its countdown in every phase, so after a plant it shows the defuser timer, and after the action timer runs out without a plant it shows the end-of-round countdown. When a round ends early it reads 0:00 for the events that end the round. `timeInSeconds` is the timer in seconds.",
+          "type": "number"
+        },
+        "phase": {
+          "description": "`Prep`, `Action` or `PostPlant` (after the defuser was planted). Rounds without a plant have no `PostPlant` events. Omitted when the parser could assign no phase; present on every event in the tested fixtures.",
+          "type": "string"
+        },
+        "elapsedSeconds": {
+          "description": "Seconds since the action phase started. Always increases during a round; negative during the preparation phase. Use this to order or compare events.",
+          "type": "number"
+        },
+        "message": {
+          "description": "`Other` events: the text of a kill-feed message the parser did not classify, for example `Friendly Fire is now active`. The parser reads kill-feed messages on replays older than Y9S1 only. Omitted when empty. Seen in the tested Y8S1 and Y8S2 fixtures.",
+          "type": "string"
+        },
+        "operator": {
+          "description": "`OperatorSwap` events: the operator the player swapped to, as `name` and `id`, named as in `players[].operator`. Omitted on other events.",
+          "$ref": "#/$defs/namedId"
+        },
+        "teamKill": {
+          "description": "The kill was a teamkill. Teamkills count as a death for the victim but not as a kill. On a `DBNO`, the down ended in a teamkill. Omitted when false. Seen in the tested Y8S2 fixtures.",
+          "type": "boolean"
+        },
+        "weaponID": {
+          "description": "Kill events. The asset ID of the item that made the kill, read from the kill packet: the same IDs as a player's `loadout` fields. It can be another player's deployed gadget. Omitted when the kill packet has no weapon field. Tested fixture values are below 2^53. An unsigned 64-bit integer (Go `uint64`): JavaScript's `JSON.parse` rounds values above 2^53 − 1 (`Number.MAX_SAFE_INTEGER`), so read it as a string or a BigInt there.",
+          "type": "integer",
+          "minimum": 0
+        },
+        "weaponSlot": {
+          "description": "Kill events. `primary`, `secondary`, `gadget` or `ability`: the slot `weaponID` has in the loadout of the player the kill packet names. On Y10S4+ that player can differ from `username`, which can be corrected from the scoreboard to the player who downed the target. Omitted when the ID is in none of that player's slots.",
+          "type": "string"
+        }
+      }
+    },
+    "roundStats": {
+      "type": "object",
+      "required": [
+        "username",
+        "score",
+        "kills",
+        "died",
+        "assists",
+        "headshots",
+        "headshotPercentage"
+      ],
+      "properties": {
+        "username": {
+          "description": "The player, as in `players[].username`.",
+          "type": "string"
+        },
+        "score": {
+          "description": "The player's score from the last scoreboard score packet of the round; 0 when no packet named the player. Whether it is the round's score or the match's running score is not established.",
+          "type": "integer"
+        },
+        "kills": {
+          "description": "`Kill` events credited to the player in `matchFeedback`. Teamkills are not counted.",
+          "type": "integer"
+        },
+        "died": {
+          "description": "Whether the player is the target of a `Kill` (teamkills included) or the player of a `Death` event.",
+          "type": "boolean"
+        },
+        "assists": {
+          "description": "Assists in this round, counted from the scoreboard assist packets of the round.",
+          "type": "integer"
+        },
+        "headshots": {
+          "description": "Kills counted in `kills` whose `headshot` is true.",
+          "type": "integer"
+        },
+        "headshotPercentage": {
+          "description": "`headshots` / `kills` × 100, or 0 when `kills` is 0.",
+          "type": "number"
+        },
+        "1vX": {
+          "description": "The clutch credited to the winning team's last player standing (the only winner alive at the end, or the last winner to die when none is alive): the number of opponents alive when that player was left alone (`clutchDetail.opponentsAlive` when `clutchDetail` is present). Set on that one player only, and only on a round with a result. Omitted when 0. Seen in the tested Y11S2 fixtures.",
+          "type": "integer"
+        },
+        "clutchDetail": {
+          "description": "The clutch of the player credited with `1vX`. Omitted when there is no clutch. Seen in the tested Y11S2 fixtures.",
+          "$ref": "#/$defs/clutchDetail"
+        },
+        "damageTaken": {
+          "description": "Y10S4+, on round and match `stats[]`. HP the player lost that round from any source (enemies, self, falls, teammates, Rook armor HP), read from the player's health component. Boost-health decay (Finka) is not counted, revives and armor are not subtracted, and overkill is not visible (clamped at the player's remaining HP). A match row sums only the rounds in which that player has health records, so a match total can be a partial sum: the match-level `stats[]` row's `rounds` counts every round the player appears in, and no field says how many of them the `damageTaken` sum covers, but that count can be read from `rounds[].stats[]`, where a player's row carries `damageTaken` only in those rounds. Absent before Y10S4 and in rounds without health data. Not checked against replays with other heal sources (Doc's stim pistol, Thunderbird's Kóna station), Skopos body swaps, or disconnects and reconnects; treat the value as unvalidated for such rounds. Seen in the tested Y11S2 and Y11S3 fixtures.",
+          "type": "integer"
+        }
+      }
+    },
+    "clutchDetail": {
+      "type": "object",
+      "required": [
+        "opponentsAlive",
+        "elapsedSeconds",
+        "kills"
+      ],
+      "properties": {
+        "opponentsAlive": {
+          "description": "Opponents alive when the clutch started (when the player became the last one alive on the team).",
+          "type": "integer"
+        },
+        "elapsedSeconds": {
+          "description": "When the clutch started, in seconds since the start of the action phase, as `matchFeedback[].elapsedSeconds`.",
+          "type": "number"
+        },
+        "kills": {
+          "description": "Kills by the player during the clutch. Teamkills are not counted.",
+          "type": "integer"
+        }
+      }
+    },
+    "readWarning": {
+      "type": "object",
+      "required": [
+        "listener",
+        "pattern",
+        "error",
+        "count",
+        "firstOffset"
+      ],
+      "properties": {
+        "listener": {
+          "description": "The parser function that failed, for example `readPlayer`.",
+          "type": "string"
+        },
+        "pattern": {
+          "description": "The bytes it looks for, as space-separated hex, for example `22 07 94 9B DC`.",
+          "type": "string"
+        },
+        "error": {
+          "description": "The error, for example `EOF`.",
+          "type": "string"
+        },
+        "count": {
+          "description": "How many packets failed that way.",
+          "type": "integer"
+        },
+        "firstOffset": {
+          "description": "Where the first failing match starts in the decompressed round.",
+          "type": "integer"
+        }
+      }
+    },
+    "timelineError": {
+      "type": "object",
+      "required": [
+        "reason"
+      ],
+      "properties": {
+        "reason": {
+          "description": "Why the timeline could not be built, for example `no TLV channels (legacy or unsupported layout)`.",
+          "type": "string"
+        },
+        "coverage": {
+          "description": "The sidecar's coverage fields, present when decoder coverage voids the timeline. No tested fixture produces it.",
+          "$ref": "#/$defs/timelineCoverage"
+        }
+      }
+    },
+    "timelineCoverage": {
+      "type": "object",
+      "required": [
+        "unplacedFraction",
+        "tlvErrors",
+        "tlvTokens",
+        "movementRecords",
+        "movementBadFraction"
+      ],
+      "properties": {
+        "unplacedFraction": {
+          "description": "The share of the decompressed round's bytes that the segmenter placed in no channel. Above 0.005 (0.5 %) the timeline is void.",
+          "type": "number"
+        },
+        "tlvErrors": {
+          "description": "The number of TLV decode errors.",
+          "type": "integer"
+        },
+        "tlvTokens": {
+          "description": "The number of TLV tokens decoded.",
+          "type": "integer"
+        },
+        "movementRecords": {
+          "description": "The number of movement records decoded.",
+          "type": "integer"
+        },
+        "movementBadFraction": {
+          "description": "The share of movement envelopes that failed to decode.",
+          "type": "number"
+        }
+      }
+    }
+  }
+}
