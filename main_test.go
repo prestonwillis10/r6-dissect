@@ -557,3 +557,48 @@ func TestWriteRound_WarningLineHasConsoleLevel(t *testing.T) {
 		t.Fatalf("console stderr = %q, want a WRN summary line", got)
 	}
 }
+
+func TestPrintSchema_KnownNames(t *testing.T) {
+	for _, name := range []string{"round", "match", "timeline"} {
+		var stdout, stderr bytes.Buffer
+		if code := printSchema(&stdout, &stderr, name, 0); code != 0 {
+			t.Errorf("%s: exit %d, stderr %q", name, code, stderr.String())
+		}
+		if stderr.Len() != 0 {
+			t.Errorf("%s: stderr %q", name, stderr.String())
+		}
+		want, err := os.ReadFile(filepath.Join("docs", "schema", name+".schema.json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Equal(stdout.Bytes(), want) {
+			t.Errorf("%s: stdout differs from docs/schema/%s.schema.json", name, name)
+		}
+	}
+}
+
+func TestPrintSchema_UnknownName(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	if code := printSchema(&stdout, &stderr, "rounds", 0); code != 1 {
+		t.Errorf("exit %d, want 1", code)
+	}
+	if stdout.Len() != 0 {
+		t.Errorf("stdout %q, want empty", stdout.String())
+	}
+	if want := "unknown schema \"rounds\": want round, match or timeline\n"; stderr.String() != want {
+		t.Errorf("stderr %q, want %q", stderr.String(), want)
+	}
+}
+
+func TestPrintSchema_WithInput(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	if code := printSchema(&stdout, &stderr, "round", 1); code != 1 {
+		t.Errorf("exit %d, want 1", code)
+	}
+	if stdout.Len() != 0 {
+		t.Errorf("stdout %q, want empty", stdout.String())
+	}
+	if want := "--schema takes no input\n"; stderr.String() != want {
+		t.Errorf("stderr %q, want %q", stderr.String(), want)
+	}
+}
