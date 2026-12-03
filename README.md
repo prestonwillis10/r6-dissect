@@ -153,6 +153,7 @@ The sidecar is named after the `.rec` file without its extension plus `.timeline
 - `status` is `observed` for events read from a packet and `derived` for events the reader inferred, such as a defuser disable at round end or a defuser actor resolved from the score bonus. A derived event at round end takes the last tick.
 - `phases` lists the clock phases (`Prep`, `Action`, `PostPlant`) with the tick and clock value where each starts.
 - `entities` lists the player objects and the defuser pawns that resolve to a player (`owner`).
+- `reinforcements` (Y11S2+, omitted when the round has no single reinforcement counter) is the defending team's pool: `team` (header team index), `initial` (`initialStatus` `observed` from the round-start snapshot, or `assumed`), `remaining`, `used` (`initial − remaining`), `started` and `cancelled` (`started − cancelled == used`). Its `events` hold one entry per counter change, `kind` `start` or `cancel`, with `tick`, `elapsedMs`, `roundClockMs`, `phase`, `count`, `remaining` and the round-local `objects` whose state changed in that tick. The sidecar does not say who placed a reinforcement.
 
 ### timelineError
 
