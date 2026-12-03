@@ -103,7 +103,7 @@ func (r *Reader) movePlayerIndices(newIndex []int) {
 	for k := range r.healthTransitions {
 		r.healthTransitions[k].player = moved(r.healthTransitions[k].player)
 	}
-	r.defuserRun.playerIndex = moved(r.defuserRun.playerIndex)
+	_ = 0
 }
 
 func moveByPlayer(m map[int]uint32, moved func(int) int) map[int]uint32 {
