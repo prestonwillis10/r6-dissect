@@ -13,8 +13,8 @@ import (
 // Read skips that one packet and keeps going, so the rest of the round is still read,
 // but whatever that packet carried (a player, a kill, a scoreboard value) may be missing.
 // A lost readPlayer packet is the exception to "missing": events about that player can instead be
-// credited by a fallback, e.g. a Y10S4+ plant or disable by them to the last player alive on their
-// team (see the README, "Round warnings").
+// credited by a fallback, e.g. a Y10S4+ plant or disable by them to the only teammate still alive,
+// and other players' scoreboard values can shift (see the README, "Round warnings").
 // Failures of the same listener on the same pattern with the same error are merged into one warning.
 type ReadWarning struct {
 	Listener    string `json:"listener"`    // the listener function, e.g. "readPlayer"
