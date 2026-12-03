@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -159,6 +160,11 @@ func writeMatch(in *os.File, format OutputFormat, out io.Writer) error {
 			log.Error().Err(s.Err).Str("file", filepath.Base(s.Path)).Msg("round skipped: the file could not be read")
 		}
 	}
+	for i := 0; i < m.NumRounds(); i++ {
+		if r, err := m.RoundAt(i); err == nil {
+			logRoundWarnings(fmt.Sprintf("round %d", i), r.Warnings)
+		}
+	}
 	if format == Excel {
 		return m.WriteExcel(out)
 	}
@@ -179,6 +185,7 @@ func writeRound(in io.Reader, out io.Writer) error {
 	if err := r.Read(); !dissect.Ok(err) {
 		return err
 	}
+	logRoundWarnings("round", r.Warnings)
 	encoder := json.NewEncoder(out)
 	return encoder.Encode(output{
 		r.Header,
@@ -186,6 +193,21 @@ func writeRound(in io.Reader, out io.Writer) error {
 		r.PlayerStats(),
 		r.Warnings,
 	})
+}
+
+// logRoundWarnings prints one stderr line for a round whose listeners failed. log.Log() has
+// no level (zerolog.NoLevel, above ErrorLevel), so it is shown at the default level without
+// changing the global level; zerolog.Disabled still silences it. With --debug the per-packet
+// warn lines from dissect/warning.go come first and this summary follows them.
+func logRoundWarnings(round string, ws []dissect.ReadWarning) {
+	if len(ws) == 0 {
+		return
+	}
+	total := 0
+	for _, w := range ws {
+		total += w.Count
+	}
+	log.Log().Msgf("%s: %d distinct listener warnings (%d failed packets in total); the output may be missing data, run with --debug to see each one", round, len(ws), total)
 }
 
 func writeRoundDump(in io.Reader, out *os.File) error {

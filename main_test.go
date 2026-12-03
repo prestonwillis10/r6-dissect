@@ -4,13 +4,16 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/klauspost/compress/zstd"
 	"github.com/redraskal/r6-dissect/dissect"
 	"github.com/rs/zerolog"
+	"github.com/rs/zerolog/log"
 )
 
 const earlyPlant = "dissect/test/data/replays/valid/Y11S2/custom_early_plant.rec"
@@ -181,5 +184,66 @@ func TestPrintHead_EmptyFirstRoundFile(t *testing.T) {
 	var re *dissect.RoundError
 	if !errors.As(err, &re) {
 		t.Fatalf("printHead = %v, want *RoundError", err)
+	}
+}
+
+// captureStderr runs fn with the CLI's default log level (ErrorLevel) and returns what the
+// logger wrote, as non-empty lines.
+func captureStderr(t *testing.T, fn func()) []string {
+	t.Helper()
+	var buf bytes.Buffer
+	oldLogger, oldLevel := log.Logger, zerolog.GlobalLevel()
+	log.Logger = zerolog.New(&buf)
+	zerolog.SetGlobalLevel(zerolog.ErrorLevel)
+	defer func() { log.Logger = oldLogger; zerolog.SetGlobalLevel(oldLevel) }()
+	fn()
+	var lines []string
+	for _, l := range strings.Split(buf.String(), "\n") {
+		if l != "" {
+			lines = append(lines, l)
+		}
+	}
+	return lines
+}
+
+func TestWriteRound_WarningsPrintOneStderrLine(t *testing.T) {
+	var quiet, loud bytes.Buffer
+	if err := writeRound(bytes.NewReader(lastByteFailure(t)), &quiet); err != nil { // level Disabled (TestMain)
+		t.Fatal(err)
+	}
+	lines := captureStderr(t, func() {
+		if err := writeRound(bytes.NewReader(lastByteFailure(t)), &loud); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if len(lines) != 1 || !strings.Contains(lines[0], "round: 2 distinct listener warnings (4 failed packets") {
+		t.Fatalf("stderr lines = %q, want exactly one summary line", lines)
+	}
+	if !bytes.Equal(quiet.Bytes(), loud.Bytes()) {
+		t.Fatal("stdout JSON differs when the stderr line is printed")
+	}
+}
+
+func TestWriteRound_CleanRoundPrintsNoStderrLine(t *testing.T) {
+	lines := captureStderr(t, func() {
+		if err := writeRound(bytes.NewReader(fixture(t)), io.Discard); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if len(lines) != 0 {
+		t.Fatalf("stderr lines = %q, want none", lines)
+	}
+}
+
+func TestWriteMatch_OneStderrLinePerWarningRound(t *testing.T) {
+	in := openMatchFolder(t, map[string][]byte{"R01.rec": fixture(t), "R02.rec": lastByteFailure(t), "R03.rec": fixture(t)})
+	var buf bytes.Buffer
+	lines := captureStderr(t, func() {
+		if err := writeMatch(in, JSON, &buf); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if len(lines) != 1 || !strings.Contains(lines[0], "round 1: 2 distinct") {
+		t.Fatalf("stderr lines = %q, want one line naming round 1 (0-based, R02.rec)", lines)
 	}
 }
