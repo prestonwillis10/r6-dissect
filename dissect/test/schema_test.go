@@ -469,7 +469,6 @@ func TestSchema_RequiredNeverOmitempty(t *testing.T) {
 	}
 }
 
-// bigID reports whether n is an unsigned integer above math.MaxInt64.
 // TestSchema_EmptyAndNoResultRoundValidates covers two shapes no committed fixture has: a round
 // with no events (matchFeedback is [], never null) and a round without a result (no winCondition
 // or role on either team). Both are marshalled from the real output type.
@@ -507,6 +506,7 @@ func TestSchema_EmptyAndNoResultRoundValidates(t *testing.T) {
 	}
 }
 
+// bigID reports whether n is an unsigned integer above math.MaxInt64.
 func bigID(n json.Number) bool {
 	u, err := strconv.ParseUint(n.String(), 10, 64)
 	return err == nil && u > math.MaxInt64
