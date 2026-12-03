@@ -261,7 +261,7 @@ func TestScoreboardRecord_LiveRowWins(t *testing.T) {
 			t.Errorf("a3 score %d, want the live 980", got)
 		}
 	})
-	t.Run("record after a live row", func(t *testing.T) {
+	t.Run("live row without a record is not held", func(t *testing.T) {
 		r := emptyRecordReader(t)
 		writeScore(t, r, ghostEntity("a3"), 980) // an sbID with no held record is not held
 		addPlayer(r, "a3", 0, true)
