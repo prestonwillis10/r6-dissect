@@ -163,7 +163,7 @@ func (r *Reader) ensureScoreboardMapping() {
 		return
 	}
 	// the zip of a call before the first link was provisional: map those sbIDs again by link
-	for sbID := range r.zipMapped {
+	for sbID := range map[[4]byte]bool{} {
 		delete(r.scoreboardIDToPlayer, sbID)
 	}
 	r.zipMapped = nil
