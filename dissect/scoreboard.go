@@ -172,6 +172,7 @@ func readScoreboardKills(r *Reader) error {
 // a later call. A round without links falls back to zipping first-seen order with readPlayer
 // order, which shifts every later player when one entity has no player packet.
 func (r *Reader) ensureScoreboardMapping() {
+	defer r.applyHeldScores(false)
 	if len(r.scoreboardEntityOwner) == 0 {
 		r.zipScoreboardMapping()
 		return
@@ -399,42 +400,50 @@ func readScoreboardScoreY10S4(r *Reader, score uint32) error {
 	}
 
 	idx, found := r.scoreboardIDToPlayer[sbID]
-	username := "N/A"
-	if found && idx >= 0 && idx < len(r.Header.Players) {
-		username = r.Header.Players[idx].Username
-		r.scoreboardRow(idx).Score = score
-
-		// +100 score bonus identifies defuser planter/disabler; a snapshot is a restatement, not a bonus
-		if !snapshot && r.pendingDefuserPlantIdx >= 0 {
-			prevScore := r.lastPlayerScores[idx]
-			delta := score - prevScore
-			correctTeam := false
-			if r.pendingDefuserIsPlant {
-				atkIdx := r.getTeamByRole(Attack)
-				correctTeam = atkIdx >= 0 && r.Header.Players[idx].TeamIndex == atkIdx
-			} else {
-				defIdx := r.getTeamByRole(Defense)
-				correctTeam = defIdx >= 0 && r.Header.Players[idx].TeamIndex == defIdx
-			}
-			if prevScore > 0 && delta == 100 && correctTeam {
-				r.MatchFeedback[r.pendingDefuserPlantIdx].Username = username
-				r.lastDefuserPlayerIndex = idx
-				log.Debug().
-					Str("username", username).
-					Uint32("prevScore", prevScore).
-					Uint32("newScore", score).
-					Msg("defuser_player_identified_by_score")
-				r.pendingDefuserPlantIdx = -1
-			}
-		}
-
-		// +50 score bonus, matched with revives read from the health state
-		if prev, seen := r.lastPlayerScores[idx]; !snapshot && seen && score-prev == 50 && r.clock.started {
-			r.scoreRevives = append(r.scoreRevives, scoreRevive{player: idx, elapsed: r.elapsed()})
-		}
-
-		r.lastPlayerScores[idx] = score
+	if !found || idx < 0 || idx >= len(r.Header.Players) {
+		r.holdScore(sbID, score)
+		log.Debug().
+			Uint32("score", score).
+			Bool("snapshot", snapshot).
+			Str("sbID", hex.EncodeToString(sbID[:])).
+			Msg("scoreboard_score_held")
+		return nil
 	}
+	// this row is newer than any row held for the sbID
+	delete(r.heldScores, sbID)
+	username := r.Header.Players[idx].Username
+	r.scoreboardRow(idx).Score = score
+
+	// +100 score bonus identifies defuser planter/disabler; a snapshot is a restatement, not a bonus
+	if !snapshot && r.pendingDefuserPlantIdx >= 0 {
+		prevScore := r.lastPlayerScores[idx]
+		delta := score - prevScore
+		correctTeam := false
+		if r.pendingDefuserIsPlant {
+			atkIdx := r.getTeamByRole(Attack)
+			correctTeam = atkIdx >= 0 && r.Header.Players[idx].TeamIndex == atkIdx
+		} else {
+			defIdx := r.getTeamByRole(Defense)
+			correctTeam = defIdx >= 0 && r.Header.Players[idx].TeamIndex == defIdx
+		}
+		if prevScore > 0 && delta == 100 && correctTeam {
+			r.MatchFeedback[r.pendingDefuserPlantIdx].Username = username
+			r.lastDefuserPlayerIndex = idx
+			log.Debug().
+				Str("username", username).
+				Uint32("prevScore", prevScore).
+				Uint32("newScore", score).
+				Msg("defuser_player_identified_by_score")
+			r.pendingDefuserPlantIdx = -1
+		}
+	}
+
+	// +50 score bonus, matched with revives read from the health state
+	if prev, seen := r.lastPlayerScores[idx]; !snapshot && seen && score-prev == 50 && r.clock.started {
+		r.scoreRevives = append(r.scoreRevives, scoreRevive{player: idx, elapsed: r.elapsed()})
+	}
+
+	r.lastPlayerScores[idx] = score
 	log.Debug().
 		Uint32("score", score).
 		Str("username", username).
@@ -442,7 +451,46 @@ func readScoreboardScoreY10S4(r *Reader, score uint32) error {
 	return nil
 }
 
+// holdScore keeps a score row whose sbID is not mapped yet: the round-start snapshot row can come
+// before the round's player packets. A later row for the same sbID replaces it.
+func (r *Reader) holdScore(sbID [4]byte, score uint32) {
+	if r.heldScores == nil {
+		r.heldScores = make(map[[4]byte]uint32)
+	}
+	r.heldScores[sbID] = score
+}
+
+// applyHeldScores writes the held score rows whose sbIDs are mapped now. It runs at the end of
+// ensureScoreboardMapping, so a held row lands before the row being read, which is newer. A held
+// row restates a cumulative score at an unknown moment, so it is not a +100 or +50 bonus, but it
+// is the baseline the next row's delta is measured from. A zip mapping can still be replaced by
+// links, so a held row waits for a linked mapping, or for the round end (final), when the zip is
+// the mapping the round keeps.
+func (r *Reader) applyHeldScores(final bool) {
+	for sbID, score := range r.heldScores {
+		idx, found := r.scoreboardIDToPlayer[sbID]
+		if !found || idx < 0 || idx >= len(r.Header.Players) || (!final && r.zipMapped[sbID]) {
+			continue
+		}
+		delete(r.heldScores, sbID)
+		if _, seen := r.lastPlayerScores[idx]; seen {
+			continue // a row read after this one already wrote the player's score
+		}
+		r.scoreboardRow(idx).Score = score
+		r.lastPlayerScores[idx] = score
+		log.Debug().
+			Uint32("score", score).
+			Str("username", r.Header.Players[idx].Username).
+			Msg("scoreboard_score_held_applied")
+	}
+}
+
 func (r *Reader) reconcileKillsFromScoreboard() {
+	// round end: no row or link comes after this, so the mapping is as final as it gets
+	if len(r.heldScores) > 0 {
+		r.ensureScoreboardMapping()
+		r.applyHeldScores(true)
+	}
 	if len(r.scoreboardInitialKills) == 0 {
 		return
 	}
