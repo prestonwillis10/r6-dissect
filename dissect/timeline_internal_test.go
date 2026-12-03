@@ -319,3 +319,21 @@ func TestRead_TimelineAfterOperatorNaming(t *testing.T) {
 		t.Fatal("buildTimeline must run after nameUnknownSwapOperators")
 	}
 }
+
+// A plant whose player comes from the +100 score bonus is an inference: the sidecar marks it derived.
+func TestScoreBonus_DefuserActorIsDerived(t *testing.T) {
+	r := &Reader{
+		Header: Header{
+			Teams:   [2]Team{{Role: Attack}, {Role: Defense}},
+			Players: []Player{{Username: "a1", TeamIndex: 0}, {Username: "d1", TeamIndex: 1}},
+		},
+		MatchFeedback:          []MatchUpdate{{Type: DefuserPlantStart, Phase: ActionPhase, offset: 100}},
+		pendingDefuserPlantIdx: 0,
+		pendingDefuserIsPlant:  true,
+		lastPlayerScores:       map[int]uint32{0: 200},
+	}
+	r.scoreBonus(0, 300)
+	if u := r.MatchFeedback[0]; u.Username != "a1" || !u.derived || u.offset != 100 {
+		t.Fatalf("want the plant credited to a1, derived, offset kept: %+v", u)
+	}
+}
