@@ -243,3 +243,43 @@ func TestDefenseTeam(t *testing.T) {
 		t.Fatal("first defense team")
 	}
 }
+
+// A counter token that repeats the last value is no change: no observation, and it opens no
+// run, so a state token after it in the same tick is not credited to it.
+func TestReinforceTracker_RepeatedValueIgnored(t *testing.T) {
+	tr := newReinforceTracker(10, true)
+	tr.observe(100, u32Tok(reinfCtr, fieldReinforcementsLeft, 9))
+	tr.observe(100, u32Tok(reinfW1, fieldObjectState, 1))
+	tr.observe(200, u32Tok(reinfCtr, fieldReinforcementsLeft, 9))
+	tr.observe(200, u32Tok(reinfW2, fieldObjectState, 1))
+	obs, _, _, ok := tr.observations()
+	if !ok || len(obs) != 1 || !reflect.DeepEqual(obs[0].Objects, []wire.Handle{reinfW1}) {
+		t.Fatalf("want one change with [W1], got %+v", obs)
+	}
+}
+
+// Only a u32 state value joins the run: a state token of another width ends it.
+func TestReinforceTracker_StateMustBeU32(t *testing.T) {
+	tr := newReinforceTracker(10, true)
+	tr.observe(100, u32Tok(reinfCtr, fieldReinforcementsLeft, 9))
+	short := u32Tok(reinfW1, fieldObjectState, 1)
+	short.Value = short.Value[:1]
+	tr.observe(100, short)
+	tr.observe(100, u32Tok(reinfW2, fieldObjectState, 1))
+	obs, _, _, _ := tr.observations()
+	if len(obs) != 1 || len(obs[0].Objects) != 0 {
+		t.Fatalf("want one change with no objects, got %+v", obs)
+	}
+}
+
+// A reference token in the same tick neither feeds nor ends the run: only value tokens count.
+func TestReinforceTracker_RefTokenIgnored(t *testing.T) {
+	tr := newReinforceTracker(10, true)
+	tr.observe(100, u32Tok(reinfCtr, fieldReinforcementsLeft, 9))
+	tr.observe(100, wire.Token{Op: wire.OpRefNamed, Object: reinfW2, Field: wire.FieldID{1, 2, 3, 4}, Target: reinfW1})
+	tr.observe(100, u32Tok(reinfW1, fieldObjectState, 1))
+	obs, _, _, _ := tr.observations()
+	if len(obs) != 1 || !reflect.DeepEqual(obs[0].Objects, []wire.Handle{reinfW1}) {
+		t.Fatalf("want one change with [W1], got %+v", obs)
+	}
+}
