@@ -162,11 +162,6 @@ func (r *Reader) ensureScoreboardMapping() {
 		r.zipScoreboardMapping()
 		return
 	}
-	// the zip of a call before the first link was provisional: map those sbIDs again by link
-	for sbID := range r.zipMapped {
-		delete(r.scoreboardIDToPlayer, sbID)
-	}
-	r.zipMapped = nil
 	mappedPlayers := make(map[int]bool)
 	for _, idx := range r.scoreboardIDToPlayer {
 		mappedPlayers[idx] = true
@@ -199,24 +194,15 @@ func (r *Reader) zipScoreboardMapping() {
 	if maxZip > len(r.readPlayerOrder) {
 		maxZip = len(r.readPlayerOrder)
 	}
+	for i := 0; i < maxZip; i++ {
+		if _, exists := r.scoreboardIDToPlayer[r.pendingSBIDs[i]]; !exists {
+			r.scoreboardIDToPlayer[r.pendingSBIDs[i]] = r.readPlayerOrder[i]
+		}
+	}
+
 	mappedPlayers := make(map[int]bool)
 	for _, idx := range r.scoreboardIDToPlayer {
 		mappedPlayers[idx] = true
-	}
-	// every entry written here is provisional: links may still arrive, see ensureScoreboardMapping
-	setZip := func(sbID [4]byte, idx int) {
-		r.scoreboardIDToPlayer[sbID] = idx
-		mappedPlayers[idx] = true
-		if r.zipMapped == nil {
-			r.zipMapped = make(map[[4]byte]bool)
-		}
-		r.zipMapped[sbID] = true
-	}
-	for i := 0; i < maxZip; i++ {
-		idx := r.readPlayerOrder[i]
-		if _, exists := r.scoreboardIDToPlayer[r.pendingSBIDs[i]]; !exists && idx >= 0 && !mappedPlayers[idx] {
-			setZip(r.pendingSBIDs[i], idx)
-		}
 	}
 	for i := maxZip; i < len(r.pendingSBIDs); i++ {
 		sbID := r.pendingSBIDs[i]
@@ -226,7 +212,8 @@ func (r *Reader) zipScoreboardMapping() {
 		candidateID := []byte{sbID[0] + 4, sbID[1], sbID[2], sbID[3]}
 		idx := r.PlayerIndexByID(candidateID)
 		if idx >= 0 && !mappedPlayers[idx] {
-			setZip(sbID, idx)
+			r.scoreboardIDToPlayer[sbID] = idx
+			mappedPlayers[idx] = true
 		}
 	}
 }
