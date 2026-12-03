@@ -241,3 +241,17 @@ func TestTimeline_VersionOutsideRange(t *testing.T) {
 		}
 	})
 }
+
+// A revive is inferred at round end from the health transitions: it is derived and keeps the
+// offset of the packet that left the downed state, not the round-end offset.
+func TestRevive_DerivedWithPacketOffset(t *testing.T) {
+	downed, wounded := tr(0, healthStateDowned, 10), tr(0, healthStateWounded, 20)
+	downed.offset, wounded.offset = 100, 200
+	r := resolveReader([]healthTransition{downed, wounded}, down("a1", 10, 0))
+	r.offset = 999 // round end
+	r.resolveHealthEvents()
+	rv := findType(r, Revive)
+	if len(rv) != 1 || !rv[0].derived || rv[0].offset != 200 {
+		t.Fatalf("want one derived revive at offset 200, got %+v", rv)
+	}
+}

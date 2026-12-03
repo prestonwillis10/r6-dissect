@@ -270,7 +270,10 @@ func (r *Reader) resolveHealthEvents() {
 				ElapsedSeconds: t.elapsed,
 
 				healthTransition: d.healthTransition,
-				offset:           t.offset,
+				// inferred at round end from the health transitions; the offset is the
+				// packet that left the downed state
+				offset:  t.offset,
+				derived: true,
 			})
 			continue
 		}
