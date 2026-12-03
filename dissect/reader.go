@@ -292,12 +292,13 @@ func (r *Reader) Read() error {
 		r.applyLoadouts()
 		// after applyLoadouts, which it reads
 		r.classifyKillWeapons()
-		if r.timelineEnabled {
-			r.timeline, r.timelineErr = buildTimeline(r)
-		}
 	}
 	r.nameUnknownSwapOperators()
 	r.warnUnknownOperators()
+	if !r.readPartial && r.timelineEnabled {
+		// last, so the sidecar sees every event as the round JSON shows it
+		r.timeline, r.timelineErr = buildTimeline(r)
+	}
 	r.b = nil
 	return nil
 }
@@ -331,7 +332,7 @@ func (r *Reader) Listen(pattern []byte, callback func(r *Reader) error) {
 // Seek skips through the replay until the pattern is found and leaves the
 // offset just past it. If the pattern is not found, it returns io.EOF.
 //
-// Like a walk over r.Bytes(1), which reports io.EOF on reaching the last byte
+// Like the former walk over r.Bytes(1), which reported io.EOF on reaching the last byte
 // of r.b, Seek ignores a match that ends on that byte. On a miss the offset
 // moves to the end of r.b, or one byte on if it was already there.
 func (r *Reader) Seek(pattern []byte) error {

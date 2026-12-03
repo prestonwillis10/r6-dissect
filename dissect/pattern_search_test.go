@@ -146,7 +146,7 @@ func TestSeek_MatchInsideFailedPartial(t *testing.T) {
 }
 
 // TestSeek_KeepsWalkResults pins what the byte walk returned where it did not
-// miss a match, including its window: r.Bytes(1) reports io.EOF on reaching the
+// miss a match, including its window: the former r.Bytes(1) reported io.EOF on reaching the
 // last byte of r.b, so the walk never examined that byte.
 func TestSeek_KeepsWalkResults(t *testing.T) {
 	cases := []struct {

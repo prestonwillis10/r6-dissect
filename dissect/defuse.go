@@ -307,7 +307,7 @@ func readDefuserTimerY10S4(r *Reader, patternStart int, timer string) error {
 		(!run.active && (timerValue > prevTimer || state == defuserStatePlanting || state == defuserStateDisabling))
 	if newRun {
 		if run.active {
-			r.stopDefuserRun()
+			r.stopDefuserRun(false)
 		}
 		r.startDefuserRun(playerIndex, state)
 	}
@@ -326,7 +326,7 @@ func readDefuserTimerY10S4(r *Reader, patternStart int, timer string) error {
 	if strings.HasPrefix(timer, "0.00") {
 		r.completeDefuserRun()
 	} else if state == defuserStateIdle {
-		r.stopDefuserRun()
+		r.stopDefuserRun(false)
 	}
 	return nil
 }
@@ -427,17 +427,14 @@ func (r *Reader) completeDefuserRun() {
 // stopDefuserRunAtRoundEnd closes a plant/disable still in progress when the round ends. The stop is an
 // inference, not a packet: it has no buffer offset (-1) and is derived.
 func (r *Reader) stopDefuserRunAtRoundEnd() {
-	n := len(r.MatchFeedback)
-	r.stopDefuserRun()
-	for i := n; i < len(r.MatchFeedback); i++ {
-		r.MatchFeedback[i].offset = -1
-		r.MatchFeedback[i].derived = true
-	}
+	r.stopDefuserRun(true)
 }
 
 // stopDefuserRun ends an attempt that did not complete. The event is timed at the
 // last timer packet of the attempt.
-func (r *Reader) stopDefuserRun() {
+// atRoundEnd marks the stop as a round-end inference (offset -1, derived): insertByElapsed may
+// place it before later events, so it is marked here, not by its index.
+func (r *Reader) stopDefuserRun(atRoundEnd bool) {
 	run := &r.defuserRun
 	if !run.active {
 		return
@@ -457,6 +454,9 @@ func (r *Reader) stopDefuserRun() {
 		TimeInSeconds:  run.time,
 		Phase:          run.phase,
 		ElapsedSeconds: run.elapsed,
+	}
+	if atRoundEnd {
+		u.offset, u.derived = -1, true
 	}
 	// the stop can be noticed after later events were recorded
 	r.insertByElapsed(u)

@@ -247,7 +247,12 @@ func buildEvent(seq int, u MatchUpdate, tick uint32, clock *msClock) TimelineEve
 		data["teamKill"] = true
 	}
 	if u.Operator != 0 {
-		data["operator"] = u.Operator
+		if u.operatorName != "" {
+			// named from the header roleName, as MatchUpdate.MarshalJSON does
+			data["operator"] = stringerIntMarshal{Name: u.operatorName, ID: int(u.Operator)}
+		} else {
+			data["operator"] = u.Operator
+		}
 	}
 	if u.Message != "" {
 		data["message"] = u.Message

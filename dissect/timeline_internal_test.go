@@ -1,6 +1,7 @@
 package dissect
 
 import (
+	"encoding/json"
 	"errors"
 	"io"
 	"os"
@@ -253,5 +254,62 @@ func TestRevive_DerivedWithPacketOffset(t *testing.T) {
 	rv := findType(r, Revive)
 	if len(rv) != 1 || !rv[0].derived || rv[0].offset != 200 {
 		t.Fatalf("want one derived revive at offset 200, got %+v", rv)
+	}
+}
+
+// A plant still running at round end is stopped by insertByElapsed, which can place the stop
+// before events recorded after the last timer packet. Only the stop is the inference.
+func TestStopDefuserRunAtRoundEnd_InsertedMidSlice(t *testing.T) {
+	r := &Reader{pendingDefuserPlantIdx: -1}
+	r.Header.Players = []Player{{Username: "planter"}, {Username: "killer"}}
+	r.offset = 9999
+	r.MatchFeedback = []MatchUpdate{
+		{Type: DefuserPlantStart, Username: "planter", Phase: ActionPhase, ElapsedSeconds: 40, offset: 100},
+		{Type: Kill, Username: "killer", Target: "planter", Phase: ActionPhase, ElapsedSeconds: 50, offset: 200},
+	}
+	r.defuserRun = defuserRun{active: true, plant: true, playerIndex: 0, announced: true, phase: ActionPhase, elapsed: 42}
+	r.stopDefuserRunAtRoundEnd()
+	if len(r.MatchFeedback) != 3 || r.MatchFeedback[1].Type != DefuserPlantStop {
+		t.Fatalf("want the stop between the start and the kill, got %+v", r.MatchFeedback)
+	}
+	if stop := r.MatchFeedback[1]; !stop.derived || stop.offset != -1 {
+		t.Errorf("round-end stop: offset=%d derived=%v, want -1 and derived", stop.offset, stop.derived)
+	}
+	if kill := r.MatchFeedback[2]; kill.derived || kill.offset != 200 {
+		t.Errorf("kill read from a packet marked inferred: offset=%d derived=%v", kill.offset, kill.derived)
+	}
+}
+
+// The sidecar names an operator the way the round JSON does, including an unknown operator ID
+// named from the header roleName (operator_fallback.go).
+func TestBuildEvent_OperatorMatchesLegacyForUnknownOperator(t *testing.T) {
+	u := MatchUpdate{Type: OperatorSwap, Username: "p", Phase: PrepPhase, Operator: Operator(123456789), operatorName: "Solid Snake"}
+	legacy, err := json.Marshal(u)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var lm map[string]json.RawMessage
+	if err := json.Unmarshal(legacy, &lm); err != nil {
+		t.Fatal(err)
+	}
+	side, err := json.Marshal(buildEvent(0, u, 2, newMsClock()).Data["operator"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(side) != string(lm["operator"]) {
+		t.Fatalf("sidecar operator %s != round JSON operator %s", side, lm["operator"])
+	}
+}
+
+// buildTimeline runs after nameUnknownSwapOperators, so a named unknown operator reaches the sidecar.
+func TestRead_TimelineAfterOperatorNaming(t *testing.T) {
+	src, err := os.ReadFile("reader.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(src)
+	name, build := strings.Index(s, "r.nameUnknownSwapOperators()"), strings.Index(s, "buildTimeline(r)")
+	if name < 0 || build < 0 || build < name {
+		t.Fatalf("buildTimeline must run after nameUnknownSwapOperators (name=%d build=%d)", name, build)
 	}
 }
