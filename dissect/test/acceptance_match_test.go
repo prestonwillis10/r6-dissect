@@ -26,20 +26,24 @@ const (
 // knownFailure is a corpus folder that fails an invariant today because of a bug another issue owns.
 type knownFailure struct {
 	kind  string
+	count int // how many findings of this kind the folder produces today
 	owner string
 	// flaky marks a failure that depends on map iteration order, so one run may not show it.
-	// It is allowed to be absent but is never allowed to be a different kind.
+	// It is allowed to be absent but is never allowed to be a different kind, and when it is
+	// present its count must still match.
 	flaky bool
 }
 
 // knownMatchFailures lists the corpus folders (see scripts/corpus) that fail today. The test is
-// green while exactly these fail. If one starts passing, the test goes red and the entry must be
+// green while exactly these fail: each entry is matched by kind AND finding count, so a second
+// finding of a known kind turns it red. (Counts, not messages: messages carry round numbers and
+// scores, which change with every corpus refresh; the count is the stable cheap signal.) If one starts passing, the test goes red and the entry must be
 // removed; if any other folder or invariant fails, it goes red as well.
 var knownMatchFailures = map[string][]knownFailure{
 	// round 5 is decided, but the score reader drops the round-start snapshot row, so a player who
 	// scored nothing in that round reads 0 (rev-43 F3)
 	"nick-Match-2026-03-08_19-55-32-21916": {
-		{kind: kindScoreDrop, owner: "fork-ports candidate 6 (the Y10S4+ score reader drops round-start snapshot rows)"},
+		{kind: kindScoreDrop, count: 1, owner: "fork-ports candidate 6 (the Y10S4+ score reader drops round-start snapshot rows)"},
 	},
 }
 
@@ -66,7 +70,9 @@ func TestAcceptance_Matches(t *testing.T) {
 			if second := readMatchJSON(t, dir); !bytes.Equal(first, second) {
 				found = append(found, finding{kindNondet, "output differs between two reads of the same match"})
 			}
-			compareToKnown(t, found, knownMatchFailures[name])
+			for _, e := range knownMismatches(found, knownMatchFailures[name]) {
+				t.Error(e)
+			}
 		})
 	}
 	// An expected-failure entry for a folder that is not in the corpus is stale only when the
@@ -94,9 +100,9 @@ type finding struct {
 	msg  string
 }
 
-// compareToKnown fails when a finding is not expected, or an expected (non-flaky) one is missing.
-func compareToKnown(t *testing.T, found []finding, known []knownFailure) {
-	t.Helper()
+// knownMismatches returns one error per finding kind that is not expected, whose count differs
+// from the expected count, or that is expected (non-flaky) but missing.
+func knownMismatches(found []finding, known []knownFailure) []string {
 	got := map[string][]string{}
 	for _, f := range found {
 		got[f.kind] = append(got[f.kind], f.msg)
@@ -110,18 +116,55 @@ func compareToKnown(t *testing.T, found []finding, known []knownFailure) {
 		kinds = append(kinds, k)
 	}
 	sort.Strings(kinds)
+	var errs []string
 	for _, kind := range kinds {
 		msgs := got[kind]
-		if k, ok := want[kind]; ok {
-			t.Logf("expected failure (%s, %s): %d finding(s), first: %s", kind, k.owner, len(msgs), msgs[0])
-			continue
+		k, ok := want[kind]
+		switch {
+		case !ok:
+			errs = append(errs, fmt.Sprintf("unexpected %s failure: %s (and %d more)", kind, msgs[0], len(msgs)-1))
+		case len(msgs) != k.count:
+			errs = append(errs, fmt.Sprintf("%s: %d finding(s), expected %d (owner %s); first: %s; update count or fix the new finding", kind, len(msgs), k.count, k.owner, msgs[0]))
 		}
-		t.Errorf("unexpected %s failure: %s (and %d more)", kind, msgs[0], len(msgs)-1)
 	}
 	for _, k := range known {
 		if _, ok := got[k.kind]; !ok && !k.flaky {
-			t.Errorf("%s no longer fails (owner %s): remove it from knownMatchFailures", k.kind, k.owner)
+			errs = append(errs, fmt.Sprintf("%s no longer fails (owner %s): remove it from knownMatchFailures", k.kind, k.owner))
 		}
+	}
+	return errs
+}
+
+func TestKnownMismatches(t *testing.T) {
+	two := []finding{{kindScoreDrop, "a"}, {kindScoreDrop, "b"}}
+	one := two[:1]
+	cases := []struct {
+		name    string
+		found   []finding
+		known   []knownFailure
+		wantErr string // substring of the single expected error, "" for none
+	}{
+		{"extra same-kind finding", two, []knownFailure{{kind: kindScoreDrop, count: 1}}, "2 finding(s), expected 1"},
+		{"fewer than expected", one, []knownFailure{{kind: kindScoreDrop, count: 2}}, "1 finding(s), expected 2"},
+		{"count matches", two, []knownFailure{{kind: kindScoreDrop, count: 2}}, ""},
+		{"flaky absent", nil, []knownFailure{{kind: kindScoreDrop, count: 1, flaky: true}}, ""},
+		{"flaky present wrong count", two, []knownFailure{{kind: kindScoreDrop, count: 1, flaky: true}}, "expected 1"},
+		{"non-flaky absent", nil, []knownFailure{{kind: kindScoreDrop, count: 1}}, "no longer fails"},
+		{"unexpected kind", []finding{{kindWarnings, "w"}}, nil, "unexpected warnings failure"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			errs := knownMismatches(c.found, c.known)
+			if c.wantErr == "" {
+				if len(errs) != 0 {
+					t.Fatalf("errors = %q, want none", errs)
+				}
+				return
+			}
+			if len(errs) != 1 || !strings.Contains(errs[0], c.wantErr) {
+				t.Fatalf("errors = %q, want one containing %q", errs, c.wantErr)
+			}
+		})
 	}
 }
 
