@@ -140,11 +140,6 @@ func openRec(t *testing.T, path string) *Reader {
 	return r
 }
 
-func openFixtureReader(t *testing.T, name string) *Reader {
-	t.Helper()
-	return openRec(t, filepath.Join("test", "data", "replays", "valid", "Y11S3", name))
-}
-
 func TestMsClock_Fixtures(t *testing.T) {
 	base := filepath.Join("test", "data", "replays", "valid")
 	cases := []struct {

@@ -57,12 +57,6 @@ func fixture(t *testing.T, season, name string) string {
 	return p
 }
 
-// firstRec returns the basename of the first .rec of a season.
-func firstRec(t *testing.T, season string) string {
-	t.Helper()
-	return filepath.Base(fixtureRecs(t, season)[0])
-}
-
 // decompress opens path with dissect.NewReader and returns the decompressed buffer.
 func decompress(t *testing.T, path string) []byte {
 	t.Helper()
