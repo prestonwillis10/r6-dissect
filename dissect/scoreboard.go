@@ -536,7 +536,6 @@ func (r *Reader) holdScore(sbID [4]byte, score uint32) {
 	if r.heldScores == nil {
 		r.heldScores = make(map[[4]byte]uint32)
 	}
-	return // MUTANT: hold nothing
 	r.heldScores[sbID] = score
 }
 
