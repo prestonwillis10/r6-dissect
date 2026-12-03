@@ -1,0 +1,380 @@
+# r6-dissect discoverability and agent-readability — design
+
+Date: 2026-12-02 (revised the same day after the operator's scope decisions)
+Repo: `prestonwillis10/r6-dissect` (public fork of `redraskal/r6-dissect`), facts checked at `origin/main` `6d126a6`
+Status: scope set by the operator; plans follow
+
+## 1. Intent
+
+People building Rainbow Six Siege stats sites need a replay parser. The operator wants this
+repo to be the one they find and choose, whether a person finds it through Google or GitHub
+search, or an AI coding agent is asked to "parse a Siege replay" and has to pick a tool and
+write a correct consumer.
+
+Two readers matter, and they are mostly web developers (Python, JavaScript), not Go developers:
+
+- **A person** who searches "rainbow six siege replay parser", lands on the repo, and should be
+  parsing a replay within a minute.
+- **An agent** that is handed the repo URL and should be able to write a correct consumer
+  without reading Go source.
+
+## 2. Decisions made by the operator
+
+- The repo **stays a GitHub fork** for now. Detaching, renaming and changing the Go module path
+  are out of scope.
+- **No npm or PyPI packages.**
+- **No docs site yet.** The docs are written so that a site can be switched on later without
+  rewriting them (section 6.5).
+- Scope is what remains of items 2–8 of the 2026-12-02 suggestions: About box and README
+  opening, README structure, JSON Schema, `AGENTS.md`, user docs in `docs/`, a first release,
+  backlinks.
+
+## 3. Constraints
+
+| Constraint | Consequence in this design |
+|---|---|
+| `go.mod` says `module github.com/redraskal/r6-dissect` | `go get` and `go install` on the fork's path fail. Go users need a `replace` directive, which the docs must show. A pkg.go.dev page for the fork is impossible. |
+| The fork has 0 releases | There is nothing to download. A first fork release is in scope (section 6.6). |
+| GitHub repo search hides forks by default; code search skips a fork with fewer stars than its parent | GitHub-internal search will stay weak. The repo page itself is the surface Google indexes, so the About box, the README and the docs pages carry the work. A search for the target phrase on 2026-12-02 returned another fork (`f870103/r6-dissect`) first, so a fork can rank on the web. |
+| CI runs only on pull requests into `main` (operator rule, 2026-10-22) | No new workflow. Every new check runs inside the existing `go test ./...`. |
+| The lane skills and past issues cite `docs/runs/`, `docs/superpowers/`, `docs/research/` | Those directories are not moved (section 6.4). |
+| `CONTRIBUTING.md`: a change to the JSON shape needs an issue first | This work adds no field to the parser's JSON and changes none. |
+
+## 4. Goals, non-goals, anti-goals
+
+**Goals**
+
+1. The repo page says in plain words what this is, in the terms people search.
+2. A newcomer gets from landing to parsed JSON with one download and one command.
+3. The output contract is machine-readable (JSON Schema) and cannot drift from the parser.
+4. An agent given only the repo URL can find install, invocation, the contract and the known
+   caveats from `AGENTS.md` in one hop.
+5. Every statement and code sample in the new docs is checked against the code or a fixture.
+6. Turning on a docs site later is one small PR, not a rewrite.
+
+**Non-goals**
+
+- Detaching or renaming the repo, changing the module path, a pkg.go.dev page.
+- npm and PyPI packages, generated TypeScript or Python types, Homebrew, Scoop, winget.
+- A docs site, `llms.txt`, Search Console.
+- New parser features, new JSON fields, a browser/WASM build, a hosted API, an MCP server.
+- Moving the development records out of `docs/`.
+
+**Anti-goals** (it fails even if it ships)
+
+- Keyword stuffing, or a README that reads like an advert.
+- Any doc claim that was not checked. A wrong field description makes agents write wrong code,
+  which is worse than no description.
+- Rewording the reviewed field semantics while moving them. The text in today's README tables
+  was settled in review; it moves verbatim.
+- Hiding the upstream. Credit to `redraskal` and the other contributors stays prominent.
+
+## 5. Approaches
+
+**A. Metadata and README only.** Rewrite the About box, topics and README. One PR, a day.
+It helps people who already reach the page; it does nothing for agents.
+
+**B. Docs first, hand-written.** Guides and a reference in `docs/`, plus README. Good for
+people, but the output contract stays prose, and prose drifts. Agents still infer types.
+
+**C. Contract first, docs derived from it (chosen).** A hand-written JSON Schema is the single
+source of truth for the output. Tests tie it to the parser's fixtures. The field reference page
+and the agent docs derive from it, and the README and guides are built on top. More work than A
+or B, but it is the only one where the docs stay correct as the parser changes, and correctness
+is what makes an agent succeed on the first try.
+
+Rejected inside C: a schema generated by reflection from the Go structs. Five enum types and
+`Player` and `MatchUpdate` have custom `MarshalJSON`, so reflection gets their shape wrong
+without hook methods in the `dissect` package, and it cannot write the field descriptions,
+which are the point. Hand-written plus tests gives the same sync guarantee.
+
+## 6. Design
+
+### 6.1 About box, topics, repo settings
+
+- **Description:** `Rainbow Six Siege replay parser. Reads .rec match replay files and outputs JSON or Excel: kills, downs, plants, operators, loadouts, scoreboard and a round timeline. CLI, Go library and C shared library.`
+- **Homepage:** left empty until there is a site.
+- **Topics:** `rainbow-six-siege`, `rainbow6`, `r6`, `r6s`, `siege`, `replay-parser`,
+  `replay-analysis`, `match-replay`, `replay`, `esports`, `esports-analytics`, `game-stats`,
+  `parser`, `golang`, `go`, `cli`, `json`, `json-schema`, `dissect`, `r6-dissect`
+  (20 is GitHub's limit).
+- **Discussions:** enabled, with Q&A and Show-and-tell categories.
+- **Social preview image:** a 1280×640 PNG committed at `.github/social-preview.png` showing
+  the project name, the one-line description and a small JSON sample. GitHub has no API for
+  uploading it; the operator uploads it in Settings.
+- `FUNDING.yml` keeps pointing at `redraskal`. That is right for a fork.
+
+### 6.2 README
+
+The README becomes a landing page of roughly 120 lines. Order:
+
+1. `# r6-dissect: Rainbow Six Siege replay parser`
+2. Two sentences: what it reads, what it outputs, which seasons. Badges for latest release and
+   license. The pkg.go.dev badge is removed (it documents upstream's code). There is no CI
+   badge: the workflow runs only on pull requests, so a branch badge would show no status.
+3. One line: this is a maintained fork of `redraskal/r6-dissect`, with a link to
+   "What this fork adds".
+4. **Quickstart:** download a binary from this fork's releases, run it on a match folder, see
+   ten lines of real output.
+5. **What you get:** one table of data categories, each with its season availability.
+6. **What you can build:** stats sites, scrim review, tournament stats, broadcast overlays; then
+   a "Built with r6-dissect" list (6.7).
+7. **Use it from:** the CLI; Python and Node by calling the binary as a subprocess (a working
+   five-line sample each); Go, with the `replace` directive; Docker; any language through the
+   shared library. Each links to its guide page.
+8. **Docs:** links to the output reference, the schemas, the timeline page, the format page,
+   the stats-site guide and `AGENTS.md`.
+9. Contributing, credits (unchanged text), and a line that the project is not affiliated with
+   or endorsed by Ubisoft.
+
+Everything else in today's README moves **verbatim** into `docs/` pages (6.5): the field tables
+and the notes under them, round warnings, the timeline section, `dissect-lab`, operator data,
+tests. Field-table rows move into schema `description` strings (6.3) and reach the reference
+page from there. Every upstream link is repointed to the fork, except credit links. Links to
+the moved sections are fixed in the same PR (`CONTRIBUTING.md` links `README.md#tests`; a
+comment in `dissect/warning.go` cites the README's "Round warnings").
+
+Acceptance for the move: a check lists every sentence of the old README sections and finds each
+one, unchanged, in a schema description or a docs page.
+
+### 6.3 JSON Schema
+
+- Three schemas, JSON Schema draft 2020-12, hand-written, published in `docs/schema/`:
+  `round.schema.json` (the `RoundOutput` shape), `match.schema.json` (the match output,
+  including `rounds`, match `stats` and `skippedRounds`), `timeline.schema.json` (the sidecar,
+  `version` 1).
+- **Each published schema file is self-contained**, so it works offline and `--schema` prints
+  exactly the published file. To avoid writing shared definitions (player, operator, enum
+  objects of `name` and `id`, match-feedback event) three times, they are hand-written once in
+  a source directory, and `go generate` bundles them into the three published files; a test
+  fails when a published file is stale.
+- **Every property has a `description`.** It carries meaning, season availability, and the
+  caveats now in the README tables, verbatim. Enum-like fields list their known `name` values
+  as documentation, not as a closed `enum`, because new operators and maps appear every season
+  and the parser can emit names newer than its own table.
+- **Evidence rule for descriptions.** A description says "since <season>" only when the code
+  gates the field on a version or the reviewed README text says so. Otherwise it says which
+  tested seasons the field was seen in (committed fixtures cover Y8S1, Y8S2, Y9S1, Y11S2 and
+  Y11S3; the operator's corpus is used too when `R6_DISSECT_CORPUS` is set). Where a field's
+  meaning is not established, the description says that in plain words. Nothing is guessed.
+- The published schemas are **open** (unknown properties are allowed), so a consumer validating
+  against an older schema does not reject output from a newer parser.
+- **Sync tests**, run by the existing `go test ./...`:
+  1. Each fixture `.rec` under `dissect/test/data/replays/valid/` is parsed and its
+     `Reader.Output()` validates against the round schema. The golden `.rec.json` files are not
+     used for this and are not changed: they hold `{"header", "matchFeedback"}`, which is the
+     test's own shape, not the round output. Match output built from fixture rounds validates
+     against the match schema, and a timeline built from a Y11S2+ fixture validates against the
+     timeline schema.
+  2. No undeclared output: every key path present in any of those outputs is declared in the
+     schema. A new parser field fails this test until it is documented.
+  3. No dead schema: every declared property appears in at least one fixture output or is on a
+     short allowlist in the test, with a reason per entry.
+  The validator is a test-only dependency (`github.com/santhosh-tekuri/jsonschema`, current
+  major version).
+- **`$id`** is the file's raw GitHub URL,
+  `https://raw.githubusercontent.com/prestonwillis10/r6-dissect/main/docs/schema/<name>.schema.json`.
+  It resolves today and keeps resolving if a site is added later, so it never has to change
+  for the site. The base URL is one constant in the generator. The three schema files are also
+  attached to every release.
+- **CLI:** `r6-dissect --schema round|match|timeline` prints the embedded schema and exits 0, so
+  a binary describes its own output offline. The other CLI change is that `--version` prints
+  this fork's URL instead of upstream's.
+- **Generated reference:** the field tables in `docs/output-reference.md` are generated from
+  the schemas by a small Go generator under `go generate`; a test fails when the page is stale.
+  Prose sections of that page stay hand-written, between markers the generator leaves alone.
+
+### 6.4 `AGENTS.md` and the development records
+
+- **`AGENTS.md`** at the repo root, under 150 lines, in two parts.
+  *Using the parser:* what it is in two lines; install and invoke; where the contract is
+  (schema paths, raw URLs, `--schema`); exit codes; an index of the user docs; and the caveats
+  that cause wrong code if missed: order events by `elapsedSeconds`, not `time`; player
+  identity (below); fields gated by season; a teamkill is a death but not a kill; `warnings`,
+  `skippedRounds` and `timelineError` mean partial data, not failure.
+  *Player identity:* key a player across matches on `profileID` (the Ubisoft profile UUID, a
+  string). Inside one round, events and `stats` rows name players only by `username`. Do not
+  key on `players[].id`: it is a 64-bit unsigned integer that JavaScript's `JSON.parse` rounds,
+  and in older replays several players in a round share one value (5 of 10 distinct in a Y8S2
+  fixture, where all ten `profileID`s are distinct). The seasons in which `profileID` can be
+  absent are stated under the evidence rule in 6.3.
+  *Working on the parser:* the build, test and lint commands from `CONTRIBUTING.md`; how to
+  regenerate the golden files; the rule that a JSON-shape change needs an issue first and a
+  schema update in the same PR; the replay-file policy; and the statement that `docs/runs/`,
+  `docs/superpowers/` and `docs/research/fork-port-prototypes/` are development records, not
+  user documentation.
+- **`CLAUDE.md`** at the root with the single line `@AGENTS.md`, so Claude Code loads it too.
+- **Development records stay where they are.** Moving them would break the paths the lane
+  skills write to and the paths cited in closed issues and PRs. Instead `docs/README.md` (shown
+  by GitHub when browsing the folder) separates "User documentation" from "Development
+  records".
+
+### 6.5 User docs in `docs/`, ready for a site
+
+Plain Markdown pages, read on GitHub for now. Each targets a question someone types:
+
+| Page | Title / target | Source |
+|---|---|---|
+| `quickstart.md` | Parse your first Rainbow Six Siege replay | new |
+| `guides/python.md` | Parse a Rainbow Six Siege replay in Python | new (subprocess) |
+| `guides/node.md` | Parse a Siege replay in Node.js / TypeScript | new (subprocess) |
+| `guides/go.md` | Use r6-dissect as a Go library (with `replace`) | README, extended |
+| `guides/docker.md` | Run the parser in Docker | new |
+| `guides/ffi.md` | Call the shared library from any language | README |
+| `guides/build-a-stats-site.md` | Build a Siege stats site: upload, parse, store, aggregate | new |
+| `recipes.md` | K/D, headshot %, opening kills, trades, clutches, plants from the JSON | new |
+| `output-reference.md` | Every field of the round and match JSON | generated + README prose |
+| `timeline.md` | The round timeline sidecar | README, verbatim |
+| `season-support.md` | What is available in which season | new, from code and fixtures |
+| `rec-format.md` | The `.rec` replay file format | summary of the research doc, linking to it |
+| `fork.md` | What this fork adds over upstream | new, from merged PRs |
+| `faq.md` | Where replays are stored, what is not in a replay, common surprises | new |
+| `dissect-lab.md`, `development.md` | Research CLI; tests and operator data | README, verbatim |
+
+**Site-ready rules.** These cost nothing now and make a later site a one-PR job:
+
+- Every page opens with one `# ` title in the words of the table above, followed by a
+  one-sentence summary. A site generator can lift both into the page title and description.
+- Links between pages are relative (`../recipes.md`), never absolute GitHub URLs.
+- No `{{` or `{%` in page text, so a Jekyll build cannot misread it.
+- User pages sit at `docs/` and `docs/guides/`; schemas at `docs/schema/`. The development
+  records are in their own three directories, so a site can exclude them by name.
+- `docs/README.md` is the index and is written so it can become the site's home page.
+
+**Checked content.** Every code sample in the docs is a file under `examples/` that a test runs
+against a committed fixture and compares with expected output. The page carries a copy of the
+file in a fenced block, and a Go test fails when the copy differs from the file. Recipes
+compute only what the JSON supports and say which seasons each needs. `season-support.md` and
+`fork.md` cite the fixture, test or PR behind each row. An FAQ answer that cannot be backed by
+the repo or by the operator is left out. The three files in `examples/` today (2023–2024,
+untested) are replaced by samples and outputs produced from a committed fixture under this rule.
+
+**Where the sample checks run.** Go tests run the Python and Node samples by calling `python3`
+and `node`. When a runtime is missing the test skips, unless `R6_DISSECT_REQUIRE_RUNTIMES=1` is
+set, in which case it fails. The existing PR workflow sets that variable (GitHub's Ubuntu
+runners ship both runtimes), so the guarantee holds on every PR into `main` without a new
+workflow. Samples find the CLI through an `R6_DISSECT_BIN` override, falling back to `PATH`, so
+tests run against a freshly built binary.
+
+Because there are no packages, the Node guide states that `JSON.parse` rounds `players[].id`
+and `recordingPlayerID`, and that `profileID` is the field to use.
+
+The stats-site guide gives general advice (zip upload, one parse per match folder, idempotent
+re-import, how to treat `skippedRounds` and `warnings`, player identity, per-season gating).
+Its source is the ingestion code on `origin/main` of the private R6Stats repo (`api/`). It
+names CollegiateR6 as a user, which `CONTRIBUTING.md` already does publicly, and publishes no
+R6Stats code or table definitions.
+
+### 6.6 First fork release, and Docker
+
+- **Release `v0.25.0`**, one above the newest inherited upstream tag (`v0.24.0`). The existing
+  release workflow, which fires when a release is published, already builds binaries for Linux,
+  Windows and macOS on amd64 and arm64, and the shared library for Linux (amd64, arm64) and
+  Windows (amd64); there is no macOS shared library, and the docs say so. The release is
+  published as a full release, not a pre-release (every inherited upstream release is a
+  pre-release), so "latest" links resolve. Asset names drop the tag
+  (`r6-dissect-linux-amd64.tar.gz`), so `releases/latest/download/<asset>` is a stable URL for
+  the quickstart. Release notes describe what the fork adds in plain, searchable words. The
+  schemas are added to the release assets.
+- **Docker:** `ghcr.io/prestonwillis10/r6-dissect`, a static binary on a minimal base, built
+  and pushed by a job added to the existing release workflow (it runs only on a release). It is
+  the one install path that needs neither a download step nor a Go toolchain, and it suits the
+  server-side pipelines stats sites run. The operator did not rule on it; it is a small,
+  separable step and can be struck.
+- Go: no registry page while the module path is upstream's. `guides/go.md` shows the `replace`
+  directive pinned to the release tag.
+
+### 6.7 Backlinks and community
+
+- "Built with r6-dissect" list in the README, added to by pull request.
+  `replay.collegiater6.com` goes first once it is publicly reachable.
+- A "Powered by r6-dissect" footer link on the R6Stats site, filed as an R6Stats issue.
+- Drafted for the operator to post, since they go out under the operator's name: an
+  announcement for the Siege community spaces the operator chooses, and pull requests to
+  curated lists whose inclusion rules the project meets (verified per list before drafting).
+
+### 6.8 Order of work
+
+Each numbered step is one PR into `main`, except 1 and 6.
+
+1. **Repo settings** from 6.1 (description, topics, Discussions). Minutes of work, immediate
+   effect, no code.
+2. **Contract:** schemas, sync tests, `--schema`, `--version` URL, reference generator.
+3. **README and moved docs:** move the README sections into `docs/` verbatim, write the new
+   README, `AGENTS.md`, `CLAUDE.md`, `docs/README.md`, the quickstart, and the tested samples
+   that the README shows.
+4. **New docs pages:** the guides, recipes, season support, format page, fork page, FAQ.
+5. **Release:** stable asset names, schemas as assets, the Docker job; then publish `v0.25.0`.
+6. **Operator checklist:** social preview upload, announcement, list PRs, R6Stats footer issue.
+
+Step 3's README links to the releases page, which is empty until step 5. Steps 3 to 5 are
+therefore landed close together, and the README is not announced (step 6) before the release
+exists. The Docker section of the README and `guides/docker.md` land in step 5, with the job
+that publishes the image: a surface is documented in the PR that ships it.
+
+## 7. Success criteria
+
+- **Agent test.** A fresh general-purpose subagent gets the repo URL, one Y11S3 fixture replay
+  and a prebuilt `r6-dissect` on its PATH (the test measures the docs, not the install). It is
+  asked for a script that prints, for that round, each player's kills and whether they died,
+  and the opening kill (killer and victim; the first kill that is not a teamkill, the rule
+  `Reader.OpeningKill` uses). The builder computes the reference answer from the fixture in Go.
+  Three runs before step 2 as a baseline, three after step 3 with a binary built from that
+  commit. Pass: all three later runs print the reference answer on the script's first
+  execution, and the transcripts show no `.go` file was opened.
+- **Newcomer test.** From the README alone, after step 5: a parsed JSON file in two commands on
+  Linux and Windows. The macOS binaries are built but cannot be run on the operator's machine;
+  the release notes say they were not run.
+- `go test ./...` fails if the parser emits a field the schema lacks, if the schema declares a
+  field nothing emits, if a published schema or the reference page is stale, or if a docs code
+  sample stops working or differs from its file.
+- Measured monthly by the operator after launch: GitHub Insights traffic and referrers, stars,
+  and release download counts. No numeric target is set; the baseline today is zero stars.
+
+## 8. Open decision for the operator
+
+**Version of the first release.** `v0.25.0` continues upstream's numbering. Say so if the fork
+should number differently. It is needed only at step 5.
+
+## 9. Calls made in this document, for the operator to check
+
+These were not asked; each is a default the operator can strike.
+
+- A first fork release (`v0.25.0`, full release, stable asset names) is in scope, although
+  "cut a release" sat under the deferred item 1. Without it there is nothing to install.
+- A Docker image on GHCR, published by the release workflow.
+- The development records stay in `docs/`; they are labelled, not moved.
+- The schema is hand-written and test-enforced, not generated from the Go types.
+- The schemas' `$id` is the raw GitHub URL of the file on `main`.
+- Two small CLI changes: `--schema`, and `--version` printing the fork's URL.
+- The existing PR workflow gains one environment variable. It still runs only on pull requests
+  into `main`.
+- Docs tell consumers to key players on `profileID`, not `id`.
+- The stats-site guide is general advice drawn from the R6Stats ingestion code, names
+  CollegiateR6, and publishes no R6Stats code.
+- No CI badge, no change to `FUNDING.yml`.
+
+## 10. Deferred, with what was learned
+
+**Docs site.** When wanted: enable GitHub Pages from the `/docs` folder of `main` (Pages' own
+Jekyll build, so no workflow), add `docs/_config.yml` with the `just-the-docs` remote theme,
+`jekyll-seo-tag` and `jekyll-sitemap`, exclude `runs/`, `superpowers/` and `research/`, add
+`title` and `description` front matter to each page from its first two lines, add `llms.txt`,
+set the repo homepage, and register the site in Google Search Console. Pages builds with Jekyll
+3.10, which has no per-page switch to turn Liquid off; that is why the pages avoid `{{` and
+`{%`. MkDocs Material was ruled out (maintenance mode, security-fix window ended 2026-11-05),
+as was Astro Starlight (docs would have to leave `docs/`, and it needs a build workflow). A
+custom domain is a `docs/CNAME` file and one DNS record.
+
+**Packages.** As of 2026-12-02: `r6-dissect` is free on PyPI; on npm it belongs to `redraskal`
+(a Bun wrapper, last published 2024-01), and npm would reject `r6dissect` as too similar;
+`r6-replay-parser` is free on both. The sound shape is a wrapper that ships the CLI binary per
+platform and calls it as a subprocess, with the two 64-bit id fields returned as strings in
+JavaScript. Publishing under the upstream project's name while still a fork is worth a word
+with its author first.
+
+## 11. Left to the builder
+
+File-level layout of the generators and tests; the exact wording of new pages within the
+checked-content rule; the Dockerfile base image; the visual design of the social preview image;
+which FAQ entries survive the "can be backed" rule.
