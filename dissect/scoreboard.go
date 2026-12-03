@@ -174,7 +174,6 @@ func scoreboardShortFieldID(b []byte, fieldStart int) (id [4]byte, ok bool) {
 	}
 	// walk by each field's declared size, so a 0x22 inside a value is never read as a field
 	pos := row + scoreboardKillsRowSize
-	pos = fieldStart // MUTANT: no walk
 	for pos < fieldStart {
 		if pos+6 > fieldStart || b[pos] != 0x22 {
 			return id, false
