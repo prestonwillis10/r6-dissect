@@ -100,7 +100,7 @@ See example outputs in [/examples](https://github.com/redraskal/r6-dissect/tree/
 ### Stats fields
 | Field | Description |
 |---|---|
-| `damageTaken` | Y10S4+, on round and match `stats[]`. HP the player lost that round from any source (enemies, self, falls, teammates, Rook armor HP), read from the player's health component. Boost-health decay (Finka) is not counted, revives and armor are not subtracted, and overkill is not visible (clamped at the player's remaining HP). A match row sums its rounds. Absent before Y10S4 and in rounds without health data. |
+| `damageTaken` | Y10S4+, on round and match `stats[]`. HP the player lost that round from any source (enemies, self, falls, teammates, Rook armor HP), read from the player's health component. Boost-health decay (Finka) is not counted, revives and armor are not subtracted, and overkill is not visible (clamped at the player's remaining HP). A match row sums only the rounds that have health records, and nothing in the output says how many those were, so a match total can be a partial sum. Absent before Y10S4 and in rounds without health data. Not checked against replays with other heal sources (Doc's stim pistol, Thunderbird's Kóna station), Skopos body swaps, or disconnects and reconnects; treat the value as unvalidated for such rounds. |
 
 ### Match feedback fields
 | Field | Description |
