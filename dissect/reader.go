@@ -40,6 +40,7 @@ type Reader struct {
 	pendingSBIDs           [][4]byte           // Y10S4+: sbIDs in header-entry order for deferred mapping
 	readPlayerOrder        []int               // Y10S4+: player indices in readPlayer order
 	scoreboardIDToPlayer   map[[4]byte]int     // Y10S4+: maps scoreboard entry ID to player index
+	zipMapped              map[[4]byte]bool    // Y10S4+: sbIDs in scoreboardIDToPlayer that the link-less zip wrote, dropped when links arrive
 	scoreboardInitialKills map[[4]byte]uint32  // Y10S4+: cumulative kills at round start per sbID
 	scoreboardFinalKills   map[int]uint32      // Y10S4+: latest cumulative kills seen per player index
 	scoreboardEntityOwner  map[[4]byte]uint64  // Y10S4+: scoreboard entity ID -> owning player object handle
