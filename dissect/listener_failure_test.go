@@ -359,3 +359,18 @@ func TestRead_PlayerRecordFailureKeepsOtherPlayersStats(t *testing.T) {
 		})
 	}
 }
+
+func TestTimeline_ListenerFailureStillBuildsTimeline(t *testing.T) {
+	r := openFixture(t, "test/data/replays/valid/Y11S3/custom_clubhouse_short.rec")
+	r.EnableTimeline()
+	r.Listen(playerPattern, seekAbsent)
+	if err := r.Read(); err != nil {
+		t.Fatalf("Read: %v", err)
+	}
+	if tl, err := r.Timeline(); err != nil || tl == nil {
+		t.Fatalf("Timeline: got (%v, %v), want a timeline", tl, err)
+	}
+	if len(r.Warnings) != 1 {
+		t.Fatalf("want one warning, got %+v", r.Warnings)
+	}
+}
