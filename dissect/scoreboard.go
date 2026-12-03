@@ -214,7 +214,7 @@ func (r *Reader) zipScoreboardMapping() {
 	}
 	for i := 0; i < maxZip; i++ {
 		idx := r.readPlayerOrder[i]
-		if _, exists := r.scoreboardIDToPlayer[r.pendingSBIDs[i]]; !exists && idx >= 0 {
+		if _, exists := r.scoreboardIDToPlayer[r.pendingSBIDs[i]]; !exists && idx >= 0 && !mappedPlayers[idx] {
 			setZip(r.pendingSBIDs[i], idx)
 		}
 	}
