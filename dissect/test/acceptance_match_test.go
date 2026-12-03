@@ -35,8 +35,7 @@ type knownFailure struct {
 // knownMatchFailures lists the corpus folders (see scripts/corpus) that fail today. The test is
 // green while exactly these fail. If one starts passing, the test goes red and the entry must be
 // removed; if any other folder or invariant fails, it goes red as well.
-var knownMatchFailures = map[string][]knownFailure{
-}
+var knownMatchFailures = map[string][]knownFailure{}
 
 // TestAcceptance_Matches checks match-level invariants of the JSON output on real match folders
 // that are not committed (third-party data, or too large). Set R6_DISSECT_CORPUS to a directory
