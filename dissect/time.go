@@ -1,6 +1,7 @@
 package dissect
 
 import (
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -188,6 +189,17 @@ func readTime(r *Reader) error {
 	return nil
 }
 
+// unparsableClock drops the clock text that a strconv error embeds, so a broken clock
+// gives the same message on every tick and the warning merge key (see listenerFailed)
+// folds them into one warning. errors.Is(err, strconv.ErrSyntax / ErrRange) still holds.
+func unparsableClock(err error) error {
+	var ne *strconv.NumError
+	if errors.As(err, &ne) {
+		err = ne.Err
+	}
+	return fmt.Errorf("readY7Time: unparsable clock: %w", err)
+}
+
 func readY7Time(r *Reader) error {
 	time, err := r.String()
 	if err != nil {
@@ -197,7 +209,7 @@ func readY7Time(r *Reader) error {
 	if len(parts) == 1 {
 		seconds, err := strconv.ParseFloat(parts[0], 64)
 		if err != nil {
-			return err
+			return unparsableClock(err)
 		}
 		r.updateClock(seconds)
 		r.timeRaw = parts[0]
@@ -206,11 +218,11 @@ func readY7Time(r *Reader) error {
 	}
 	minutes, err := strconv.Atoi(parts[0])
 	if err != nil {
-		return err
+		return unparsableClock(err)
 	}
 	seconds, err := strconv.Atoi(parts[1])
 	if err != nil {
-		return err
+		return unparsableClock(err)
 	}
 	r.updateClock(float64((minutes * 60) + seconds))
 	r.timeRaw = time
