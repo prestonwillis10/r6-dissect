@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"sort"
+	"strings"
 
 	"github.com/redraskal/r6-dissect/dissect"
 	"github.com/redraskal/r6-dissect/dissect/wire"
@@ -317,37 +319,43 @@ func (l *lab) coverage(args []string) error {
 
 // readTimeline opens one round file, builds its timeline and returns it with the decompressed buffer.
 func readTimeline(path string) ([]byte, *dissect.Timeline, error) {
+	_, b, tl, err := readRound(path)
+	return b, tl, err
+}
+
+// readRound is readTimeline that also returns the round reader (header, players).
+func readRound(path string) (*dissect.Reader, []byte, *dissect.Timeline, error) {
 	st, err := os.Stat(path)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	if st.IsDir() {
-		return nil, nil, usageError("dissect-lab works on one round file")
+		return nil, nil, nil, usageError("dissect-lab works on one round file")
 	}
 	f, err := os.Open(path)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	defer f.Close()
 	zerolog.SetGlobalLevel(zerolog.Disabled)
 	r, err := dissect.NewReader(f)
 	if err != nil {
-		return nil, nil, fmt.Errorf("%s: %w", path, err)
+		return nil, nil, nil, fmt.Errorf("%s: %w", path, err)
 	}
 	r.EnableTimeline()
 	b := r.Data() // only available before Read
 	if err := r.Read(); !dissect.Ok(err) {
-		return nil, nil, fmt.Errorf("%s: %w", path, err)
+		return nil, nil, nil, fmt.Errorf("%s: %w", path, err)
 	}
 	tl, err := r.Timeline()
 	if err != nil {
 		var te *dissect.TimelineError
 		if errors.As(err, &te) {
-			return nil, nil, fmt.Errorf("%s: timeline: %s", path, te.Reason)
+			return nil, nil, nil, fmt.Errorf("%s: timeline: %s", path, te.Reason)
 		}
-		return nil, nil, fmt.Errorf("%s: %w", path, err)
+		return nil, nil, nil, fmt.Errorf("%s: %w", path, err)
 	}
-	return b, tl, nil
+	return r, b, tl, nil
 }
 
 type joinLine struct {
@@ -439,6 +447,174 @@ func (l *lab) graph(args []string) error {
 		if err := l.emit(ln); err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+// roundClock renders the milliseconds left in a phase as the in-game countdown (m:ss),
+// rounding up as a countdown display does.
+func roundClock(ms uint32) string {
+	s := (ms + 999) / 1000
+	return fmt.Sprintf("%d:%02d", s/60, s%60)
+}
+
+// fieldPlayerFlag is the player-object field whose 1-byte value goes to 00 on a defender just
+// after most reinforcement placements (issue #22). Its meaning is unknown.
+var fieldPlayerFlag = wire.FieldID{0xa4, 0xdc, 0x8d, 0xd4}
+
+// placerWindowTicks is the window [tick, tick+placerWindowTicks] searched after a counter change.
+const placerWindowTicks = 70
+
+type reinforceCandidate struct {
+	Player   string `json:"player"`
+	Dt       uint32 `json:"dt"`
+	Defender bool   `json:"defender"`
+}
+
+type reinforceLine struct {
+	Tick         uint32               `json:"tick"`
+	ElapsedMs    int64                `json:"elapsedMs"`
+	RoundClockMs uint32               `json:"roundClockMs"`
+	Clock        string               `json:"clock"`
+	Phase        dissect.RoundPhase   `json:"phase"`
+	Kind         string               `json:"kind"`
+	Count        int                  `json:"count"`
+	Remaining    int                  `json:"remaining"`
+	Objects      []string             `json:"objects"`
+	Candidates   []reinforceCandidate `json:"candidates"`
+	Rule         string               `json:"rule"` // earliest defender candidate of a start; "" on a tie or none
+}
+
+// reinforce lists the timeline's reinforcement events with the players whose fieldPlayerFlag
+// went to 00 in the window after each one (issue #22 research; nothing here is shipped).
+func (l *lab) reinforce(args []string) error {
+	var markdown bool
+	path, err := l.parse("reinforce", args, func(fs *flag.FlagSet) {
+		fs.BoolVar(&markdown, "markdown", false, "print a worksheet table instead of JSON lines")
+	})
+	if err != nil {
+		return err
+	}
+	r, b, tl, err := readRound(path)
+	if err != nil {
+		return err
+	}
+	if tl.Reinforcements == nil {
+		return fmt.Errorf("%s: no reinforcements section", path)
+	}
+	lay, err := wire.Walk(b)
+	if err != nil {
+		return fmt.Errorf("%s: %w", path, err)
+	}
+	players := map[wire.Handle]string{}
+	for _, en := range tl.Entities {
+		if en.Kind != "player" || en.Owner == "" {
+			continue
+		}
+		raw, err := hex.DecodeString(en.ID)
+		if err != nil || len(raw) != len(wire.Handle{}) {
+			return fmt.Errorf("%s: bad entity id %q", path, en.ID)
+		}
+		var h wire.Handle
+		copy(h[:], raw)
+		players[h] = en.Owner
+	}
+	defenders := map[string]bool{}
+	for _, p := range r.Header.Players {
+		if p.TeamIndex == tl.Reinforcements.Team {
+			defenders[p.Username] = true
+		}
+	}
+	flags := map[string][]uint32{} // player → ticks of a 00 value, in decode order (non-decreasing)
+	_, err = wire.DecodeTLV(b, lay, func(tick uint32, t wire.Token) error {
+		if isPlayerFlagClear(t) {
+			if name, ok := players[t.Object]; ok {
+				flags[name] = append(flags[name], tick)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return fmt.Errorf("%s: %w", path, err)
+	}
+	var lines []reinforceLine
+	for _, e := range tl.Reinforcements.Events {
+		ln := reinforceLine{
+			Tick: e.Tick, ElapsedMs: e.ElapsedMs, RoundClockMs: e.RoundClockMs, Clock: roundClock(e.RoundClockMs),
+			Phase: e.Phase, Kind: e.Kind, Count: e.Count, Remaining: e.Remaining, Objects: e.Objects,
+			Candidates: placerCandidates(flags, defenders, e.Tick),
+		}
+		if ln.Objects == nil {
+			ln.Objects = []string{}
+		}
+		if e.Kind == "start" {
+			ln.Rule = earliestDefender(ln.Candidates)
+		}
+		lines = append(lines, ln)
+	}
+	if markdown {
+		return l.reinforceTable(lines)
+	}
+	for _, ln := range lines {
+		if err := l.emit(ln); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// isPlayerFlagClear reports a 1-byte fieldPlayerFlag value of 00.
+func isPlayerFlagClear(t wire.Token) bool {
+	return t.Op.IsValue() && t.Field == fieldPlayerFlag && len(t.Value) == 1 && t.Value[0] == 0
+}
+
+// placerCandidates returns each player's first flag tick in [tick, tick+placerWindowTicks], sorted by dt then name.
+func placerCandidates(flags map[string][]uint32, defenders map[string]bool, tick uint32) []reinforceCandidate {
+	out := []reinforceCandidate{}
+	for name, ticks := range flags {
+		i := sort.Search(len(ticks), func(i int) bool { return ticks[i] >= tick })
+		if i < len(ticks) && ticks[i]-tick <= placerWindowTicks {
+			out = append(out, reinforceCandidate{Player: name, Dt: ticks[i] - tick, Defender: defenders[name]})
+		}
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Dt != out[j].Dt {
+			return out[i].Dt < out[j].Dt
+		}
+		return out[i].Player < out[j].Player
+	})
+	return out
+}
+
+// earliestDefender is the rule under test: the defender with the smallest dt, "" when two tie or none.
+func earliestDefender(cands []reinforceCandidate) string {
+	var defs []reinforceCandidate
+	for _, c := range cands {
+		if c.Defender {
+			defs = append(defs, c)
+		}
+	}
+	if len(defs) == 0 || (len(defs) > 1 && defs[1].Dt == defs[0].Dt) {
+		return ""
+	}
+	return defs[0].Player
+}
+
+func (l *lab) reinforceTable(lines []reinforceLine) error {
+	fmt.Fprintln(&l.out, "| # | Clock | Phase | Tick | Elapsed (s) | Kind | Count | Remaining | Rule's placer | Candidates (dt ticks; * = defender) | Actual placer (viewer) | Match ✓/✗ |")
+	fmt.Fprintln(&l.out, "|---:|---:|---|---:|---:|---|---:|---:|---|---|---|---|")
+	for i, ln := range lines {
+		var cs []string
+		for _, c := range ln.Candidates {
+			star := ""
+			if c.Defender {
+				star = "*"
+			}
+			cs = append(cs, fmt.Sprintf("%s%s %d", c.Player, star, c.Dt))
+		}
+		fmt.Fprintf(&l.out, "| %d | %s | %s | %d | %.1f | %s | %d | %d | %s | %s |  |  |\n",
+			i+1, ln.Clock, ln.Phase, ln.Tick, float64(ln.ElapsedMs)/1000, ln.Kind, ln.Count, ln.Remaining,
+			ln.Rule, strings.Join(cs, ", "))
 	}
 	return nil
 }
