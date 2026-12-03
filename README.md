@@ -119,6 +119,8 @@ On Y10S4+ replays, the defuser planter/disabler is read from the defuser packets
 ### Round warnings
 A round can carry `warnings` when a part of the replay could not be read, for example because a newer game build moved a marker the parser looks for. The packet that failed is skipped and the rest of the round is still read; each entry says what may be missing: `listener` (the parser function), `pattern` (the bytes it looks for), `error`, `count` (how many packets failed that way) and `firstOffset` (where the first failing match starts in the decompressed round). The key is absent when nothing failed.
 
+A `readPlayer` warning means a player record was lost: that player can be missing from `players` and `stats`, and events about them are either missing or credited by a fallback, not left empty. On Y10S4+, a plant or disable whose player cannot be resolved is credited to the last player alive on the acting team, which can be someone else when the lost player was the one planting; and a kill whose target is the lost player is never moved by the scoreboard correction, so it keeps the kill feed's credit.
+
 ## Importing a .rec file
 ```go
 package main
