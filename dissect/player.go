@@ -244,7 +244,10 @@ func readAtkOpSwap(r *Reader) error {
 		}
 	}
 	if !found && objectIndex > -1 {
+		// the packet was used through the player object, so a short read of
+		// the id after it is not a failure
 		r.swapOperator(objectIndex, o)
+		return nil
 	}
 	return err
 }
