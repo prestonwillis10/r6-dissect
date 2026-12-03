@@ -18,7 +18,7 @@ set -euo pipefail
 
 usage="usage: fetch.sh <out-dir> [manifest]"
 out=${1:?$usage}
-out_arg=${out%/}
+out_arg=$(realpath -ms -- "$out") # normalised (o//, o/., o/./ -> o) without following symlinks
 here=$(cd "$(dirname "$0")" && pwd)
 manifest=${2:-$here/y11s1-forks.tsv}
 repo=$(git -C "$here" rev-parse --show-toplevel)
@@ -89,6 +89,7 @@ while IFS=$'\t' read -r sha _build ref path target; do
     continue
   fi
   mkdir -p "$out/$(dirname "$target")"
+  rm -f "$out/$target" # a fresh inode, so a hardlink already at the target is not written through
   git -C "$objects" cat-file blob "$sha" > "$out/$target"
   got=$(git hash-object "$out/$target")
   if [ "$got" != "$sha" ]; then
