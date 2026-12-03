@@ -141,6 +141,9 @@ func (m *MatchReader) LastRound() (r *Reader, err error) {
 }
 
 func (m *MatchReader) RoundAt(i int) (r *Reader, err error) {
+	if i < 0 || i >= len(m.paths) {
+		return nil, ErrInvalidFile
+	}
 	if m.rounds[i] == nil {
 		if err := m.read(i); err != nil {
 			return nil, err
@@ -356,7 +359,7 @@ func (m *MatchReader) Data() any {
 	}
 	var skipped []SkippedRound
 	for _, e := range m.SkippedRounds() {
-		skipped = append(skipped, SkippedRound{File: path.Base(e.Path), Index: e.Index, Error: e.Err.Error()})
+		skipped = append(skipped, SkippedRound{File: path.Base(e.Path), Index: e.Index, Error: roundErrText(e.Err)})
 	}
 	return output{
 		Rounds:        rounds,
