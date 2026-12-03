@@ -95,6 +95,15 @@ func readPlayer(r *Reader) error {
 	if r.playersRead > 5 {
 		teamIndex = 1
 	}
+	// Records after the tenth are late joiners, which the record count would put on team 1
+	// whatever their side. Their operator, when it is a real one, names the side.
+	if r.playersRead > 10 {
+		if role := Operator(op).Role(); role == Attack || role == Defense {
+			if team := r.getTeamByRole(role); team >= 0 {
+				teamIndex = team
+			}
+		}
+	}
 	// ui id (y9s3+?)
 	// there seems to be more to this, but its a quick fix for atk op swaps for now
 	var uiID uint64
@@ -244,7 +253,10 @@ func readAtkOpSwap(r *Reader) error {
 		}
 	}
 	if !found && objectIndex > -1 {
+		// the packet was used through the player object, so a short read of
+		// the id after it is not a failure
 		r.swapOperator(objectIndex, o)
+		return nil
 	}
 	return err
 }
