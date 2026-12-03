@@ -60,7 +60,7 @@ func main() {
 		return
 	}
 	if stat.IsDir() {
-		if err := writeMatch(in, format, out); err != nil {
+		if err := writeMatch(in, format, out, viper.GetString("timeline")); err != nil {
 			log.Fatal().Err(err).Send()
 		}
 		return
@@ -68,7 +68,7 @@ func main() {
 	if format == Excel {
 		log.Fatal().Msg("Dissect will only export a match folder to Excel.")
 	}
-	if err = writeRound(in, out); err != nil {
+	if err = writeRound(in, out, viper.GetString("timeline")); err != nil {
 		log.Fatal().Err(err).Send()
 	}
 }
@@ -79,6 +79,7 @@ func setup() {
 	pflag.StringP("output", "o", "", "specifies the output path")
 	pflag.BoolP("debug", "d", false, "sets log level to debug")
 	pflag.BoolP("dump", "p", false, "dumps decompressed replay to the output")
+	pflag.String("timeline", "", "write a <round>.timeline.json sidecar per round into this directory")
 	pflag.Bool("info", false, "prints the replay header")
 	pflag.BoolP("version", "v", false, "prints the version")
 	pflag.Parse()
@@ -146,10 +147,15 @@ func printHead(in *os.File) error {
 	return nil
 }
 
-func writeMatch(in *os.File, format OutputFormat, out io.Writer) error {
+func writeMatch(in *os.File, format OutputFormat, out io.Writer, timelineDir string) error {
 	m, err := dissect.NewMatchReader(in)
 	if err != nil {
 		return err
+	}
+	// Excel output has no timeline: it ignores the flag.
+	withTimeline := timelineDir != "" && format != Excel
+	if withTimeline {
+		m.EnableTimeline()
 	}
 	if err := m.Read(); err != nil {
 		var incomplete *dissect.IncompleteMatchError
@@ -166,34 +172,78 @@ func writeMatch(in *os.File, format OutputFormat, out io.Writer) error {
 			logRoundWarnings(files[i], r.Warnings)
 		}
 	}
+	if withTimeline {
+		for i, r := range m.Rounds() {
+			if r == nil {
+				// a skipped round: no reader, no sidecar
+				continue
+			}
+			if err := writeRoundSidecar(timelineDir, m.Paths()[i], r); err != nil {
+				return err
+			}
+		}
+	}
 	if format == Excel {
 		return m.WriteExcel(out)
 	}
 	return m.WriteJSON(out)
 }
 
-func writeRound(in io.Reader, out io.Writer) error {
+// writeRoundSidecar writes the timeline of r. A round whose timeline could not be built
+// writes no sidecar; its error is reported in the round JSON, not here.
+func writeRoundSidecar(dir, recPath string, r *dissect.Reader) error {
+	tl, err := r.Timeline()
+	var te *dissect.TimelineError
+	if errors.As(err, &te) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return writeSidecar(dir, recPath, tl)
+}
+
+// sidecarPath is <dir>/<rec file name without extension>.timeline.json.
+func sidecarPath(dir, recPath string) string {
+	base := filepath.Base(recPath)
+	return filepath.Join(dir, strings.TrimSuffix(base, filepath.Ext(base))+".timeline.json")
+}
+
+// writeSidecar writes tl compact to sidecarPath(dir, recPath), creating dir.
+func writeSidecar(dir, recPath string, tl *dissect.Timeline) error {
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	f, err := os.Create(sidecarPath(dir, recPath))
+	if err != nil {
+		return err
+	}
+	if err := json.NewEncoder(f).Encode(tl); err != nil {
+		f.Close()
+		return err
+	}
+	return f.Close()
+}
+
+func writeRound(in *os.File, out io.Writer, timelineDir string) error {
 	r, err := dissect.NewReader(in)
 	if err != nil {
 		return err
 	}
-	type output struct {
-		dissect.Header
-		MatchFeedback []dissect.MatchUpdate      `json:"matchFeedback"`
-		PlayerStats   []dissect.PlayerRoundStats `json:"stats"`
-		Warnings      []dissect.ReadWarning      `json:"warnings,omitempty"`
+	if timelineDir != "" {
+		r.EnableTimeline()
 	}
 	if err := r.Read(); !dissect.Ok(err) {
 		return err
 	}
 	logRoundWarnings("round", r.Warnings)
-	encoder := json.NewEncoder(out)
-	return encoder.Encode(output{
-		r.Header,
-		r.MatchFeedback,
-		r.PlayerStats(),
-		r.Warnings,
-	})
+	if timelineDir != "" {
+		// a TimelineError is carried by the round output, not returned
+		if err := writeRoundSidecar(timelineDir, in.Name(), r); err != nil {
+			return err
+		}
+	}
+	return json.NewEncoder(out).Encode(r.Output())
 }
 
 // logRoundWarnings prints one stderr line for a round whose listeners failed. log.Log() has

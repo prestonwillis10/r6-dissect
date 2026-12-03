@@ -60,6 +60,19 @@ type MatchUpdate struct {
 	// Kill: the killer the kill packet names (the finisher), kept when the kill is credited to
 	// another player (Y10S4+ scoreboard reconciliation credits the downer)
 	feedKiller string
+	// offset is the buffer offset of the listener that produced the event; -1 when inferred at round end
+	offset int
+	// derived is set when the event or its actor was inferred rather than read from a packet
+	derived bool
+}
+
+// addUpdate stamps u with the current buffer offset and appends it to the match feedback.
+// An offset already set (-1 for round-end inferences) is kept.
+func (r *Reader) addUpdate(u MatchUpdate) {
+	if u.offset == 0 {
+		u.offset = r.offset
+	}
+	r.MatchFeedback = append(r.MatchFeedback, u)
 }
 
 func (i MatchUpdateType) MarshalJSON() (text []byte, err error) {
@@ -166,7 +179,7 @@ func readMatchFeedback(r *Reader) error {
 					TimeInSeconds: r.time,
 				}
 				r.stamp(&u)
-				r.MatchFeedback = append(r.MatchFeedback, u)
+				r.addUpdate(u)
 				log.Debug().Interface("match_update", u).Send()
 				log.Debug().Msg("kill username empty because of death")
 			}
@@ -232,7 +245,7 @@ func readMatchFeedback(r *Reader) error {
 		}
 		u.scoreboardKiller = r.lastScoreboardKiller
 		r.lastScoreboardKiller = ""
-		r.MatchFeedback = append(r.MatchFeedback, u)
+		r.addUpdate(u)
 		log.Debug().Interface("match_update", u).Send()
 		return nil
 	}
@@ -268,7 +281,7 @@ func readMatchFeedback(r *Reader) error {
 		TimeInSeconds: r.time,
 		Message:       msg,
 	}
-	r.MatchFeedback = append(r.MatchFeedback, u)
+	r.addUpdate(u)
 	log.Debug().Interface("match_update", u).Send()
 	return nil
 }
@@ -290,6 +303,9 @@ func (r *Reader) isDead(username string) bool {
 // in between (the player was downed again right after the revive). Used for events that are only
 // known after later events were recorded.
 func (r *Reader) insertByElapsed(u MatchUpdate) {
+	if u.offset == 0 {
+		u.offset = r.offset
+	}
 	at := 0
 	for i, e := range r.MatchFeedback {
 		if e.Phase == "" || e.ElapsedSeconds <= u.ElapsedSeconds {

@@ -514,6 +514,7 @@ func (r *Reader) scoreBonus(idx int, score uint32) {
 		}
 		if prevScore > 0 && delta == 100 && correctTeam {
 			r.MatchFeedback[r.pendingDefuserPlantIdx].Username = username
+			r.MatchFeedback[r.pendingDefuserPlantIdx].derived = true
 			r.lastDefuserPlayerIndex = idx
 			log.Debug().
 				Str("username", username).

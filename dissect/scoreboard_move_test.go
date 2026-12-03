@@ -74,7 +74,7 @@ func TestDeriveTeamRoles_DefuserRunOfRemovedPlayer(t *testing.T) {
 	if r.defuserRun.playerIndex != -1 {
 		t.Errorf("defuserRun.playerIndex %d, want -1 for a removed player", r.defuserRun.playerIndex)
 	}
-	r.stopDefuserRun() // must not panic or name a shifted player
+	r.stopDefuserRun(false) // must not panic or name a shifted player
 	if got := findType(r, DefuserPlantStop); len(got) != 0 {
 		t.Errorf("no stop expected, got %+v", got)
 	}

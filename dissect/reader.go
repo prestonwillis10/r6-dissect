@@ -58,6 +58,9 @@ type Reader struct {
 	MatchFeedback          []MatchUpdate       `json:"matchFeedback"`
 	Warnings               []ReadWarning       `json:"warnings,omitempty"` // listeners that failed, see ReadWarning
 	Scoreboard             Scoreboard
+	timelineEnabled        bool
+	timeline               *Timeline
+	timelineErr            *TimelineError
 }
 
 // NewReader decompresses in using zstd and
@@ -281,7 +284,7 @@ func (r *Reader) Read() error {
 	if !r.readPartial {
 		n := len(r.MatchFeedback)
 		// a plant/disable still in progress when the round ends did not complete
-		r.stopDefuserRun()
+		r.stopDefuserRunAtRoundEnd()
 		r.roundEnd()
 		r.stampNew(n)
 		// after roundEnd, so that kills corrected from the scoreboard credit the downs
@@ -294,6 +297,10 @@ func (r *Reader) Read() error {
 	}
 	r.nameUnknownSwapOperators()
 	r.warnUnknownOperators()
+	if !r.readPartial && r.timelineEnabled {
+		// last, so the sidecar sees every event as the round JSON shows it
+		r.timeline, r.timelineErr = buildTimeline(r)
+	}
 	r.b = nil
 	return nil
 }
@@ -327,7 +334,7 @@ func (r *Reader) Listen(pattern []byte, callback func(r *Reader) error) {
 // Seek skips through the replay until the pattern is found and leaves the
 // offset just past it. If the pattern is not found, it returns io.EOF.
 //
-// Like a walk over r.Bytes(1), which reports io.EOF on reaching the last byte
+// Like the former walk over r.Bytes(1), which reported io.EOF on reaching the last byte
 // of r.b, Seek ignores a match that ends on that byte. On a miss the offset
 // moves to the end of r.b, or one byte on if it was already there.
 func (r *Reader) Seek(pattern []byte) error {
@@ -357,9 +364,12 @@ func (r *Reader) Skip(n int) error {
 	return nil
 }
 
+// Bytes reads the next n bytes. A read that ends exactly on the last byte of the buffer
+// succeeds; one that runs past it returns io.EOF (the offset still moves, as with Skip).
 func (r *Reader) Bytes(n int) ([]byte, error) {
-	if err := r.Skip(n); err != nil {
-		return []byte{}, err
+	r.offset += n
+	if r.offset > len(r.b) {
+		return []byte{}, io.EOF
 	}
 	return r.b[r.offset-n : r.offset], nil
 }
@@ -405,6 +415,10 @@ func (r *Reader) Uint64() (uint64, error) {
 	}
 	return binary.LittleEndian.Uint64(b), nil
 }
+
+// Data returns the decompressed replay. It is only available between NewReader and Read,
+// which releases the buffer.
+func (r *Reader) Data() []byte { return r.b }
 
 func (r *Reader) Write(w io.Writer) (n int, err error) {
 	return w.Write(r.b)

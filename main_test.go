@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -32,6 +33,21 @@ func openMatchFolder(t *testing.T, files map[string][]byte) *os.File {
 		}
 	}
 	f, err := os.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { f.Close() })
+	return f
+}
+
+// tempRec writes b to a .rec file and opens it: writeRound needs a named file.
+func tempRec(t *testing.T, b []byte) *os.File {
+	t.Helper()
+	p := filepath.Join(t.TempDir(), "round.rec")
+	if err := os.WriteFile(p, b, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.Open(p)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -91,7 +107,7 @@ func hasWarning(ws []dissect.ReadWarning, want dissect.ReadWarning) bool {
 
 func TestWriteRound_ListenerFailureIsInWarnings(t *testing.T) {
 	var buf bytes.Buffer
-	if err := writeRound(bytes.NewReader(lastByteFailure(t)), &buf); err != nil {
+	if err := writeRound(tempRec(t, lastByteFailure(t)), &buf, ""); err != nil {
 		t.Fatalf("writeRound: %v", err)
 	}
 	var out struct {
@@ -113,7 +129,7 @@ func TestWriteRound_ListenerFailureIsInWarnings(t *testing.T) {
 
 func TestWriteRound_CleanRoundHasNoWarningsKey(t *testing.T) {
 	var buf bytes.Buffer
-	if err := writeRound(bytes.NewReader(fixture(t)), &buf); err != nil {
+	if err := writeRound(tempRec(t, fixture(t)), &buf, ""); err != nil {
 		t.Fatalf("writeRound: %v", err)
 	}
 	if bytes.Contains(buf.Bytes(), []byte(`"warnings"`)) {
@@ -124,7 +140,7 @@ func TestWriteRound_CleanRoundHasNoWarningsKey(t *testing.T) {
 func TestWriteMatch_ListenerFailureIsInWarnings(t *testing.T) {
 	in := openMatchFolder(t, map[string][]byte{"R01.rec": lastByteFailure(t), "R02.rec": fixture(t)})
 	var buf bytes.Buffer
-	if err := writeMatch(in, JSON, &buf); err != nil {
+	if err := writeMatch(in, JSON, &buf, ""); err != nil {
 		t.Fatalf("writeMatch: %v", err)
 	}
 	var out struct {
@@ -150,7 +166,7 @@ func TestWriteMatch_ListenerFailureIsInWarnings(t *testing.T) {
 func TestWriteMatch_SkipsEmptyRoundFile(t *testing.T) {
 	in := openMatchFolder(t, map[string][]byte{"R01.rec": fixture(t), "R02.rec": {}})
 	var buf bytes.Buffer
-	if err := writeMatch(in, JSON, &buf); err != nil {
+	if err := writeMatch(in, JSON, &buf, ""); err != nil {
 		t.Fatalf("writeMatch: %v", err)
 	}
 	var out struct {
@@ -170,7 +186,7 @@ func TestWriteMatch_SkipsEmptyRoundFile(t *testing.T) {
 func TestWriteMatch_FailsWhenNoRoundIsReadable(t *testing.T) {
 	in := openMatchFolder(t, map[string][]byte{"R01.rec": {}, "R02.rec": {}})
 	var buf bytes.Buffer
-	if err := writeMatch(in, JSON, &buf); err == nil {
+	if err := writeMatch(in, JSON, &buf, ""); err == nil {
 		t.Fatal("writeMatch = nil, want error")
 	}
 	if buf.Len() != 0 {
@@ -184,6 +200,256 @@ func TestPrintHead_EmptyFirstRoundFile(t *testing.T) {
 	var re *dissect.RoundError
 	if !errors.As(err, &re) {
 		t.Fatalf("printHead = %v, want *RoundError", err)
+	}
+}
+
+const (
+	validDir   = "dissect/test/data/replays/valid"
+	clubhouse  = validDir + "/Y11S3/custom_clubhouse_short.rec"
+	legacyRec  = validDir + "/Y8S1/quick_1.rec"
+	y11s3Rec   = validDir + "/Y11S3"
+	sidecarExt = ".timeline.json"
+)
+
+func openFixture(t *testing.T, path string) *os.File {
+	t.Helper()
+	f, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { f.Close() })
+	return f
+}
+
+func decodeMap(t *testing.T, b []byte) map[string]any {
+	t.Helper()
+	var m map[string]any
+	if err := json.Unmarshal(b, &m); err != nil {
+		t.Fatal(err)
+	}
+	return m
+}
+
+func TestWriteRound_Sidecar(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "made", "on", "demand")
+	var out bytes.Buffer
+	if err := writeRound(openFixture(t, clubhouse), &out, dir); err != nil {
+		t.Fatal(err)
+	}
+	round := decodeMap(t, out.Bytes())
+	if _, has := round["timelineError"]; has {
+		t.Fatal(round["timelineError"])
+	}
+	if _, has := round["timeline"]; has {
+		t.Fatal("timeline must not be embedded")
+	}
+	b, err := os.ReadFile(filepath.Join(dir, "custom_clubhouse_short"+sidecarExt))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var tl dissect.Timeline
+	if json.Unmarshal(b, &tl) != nil || tl.Version != 1 || len(tl.Events) == 0 {
+		t.Fatal("bad sidecar")
+	}
+	if bytes.Contains(bytes.TrimRight(b, "\n"), []byte("\n")) {
+		t.Fatal("sidecar must not be indented")
+	}
+	if fi, err := os.Stat(dir); err != nil || !fi.IsDir() || (runtime.GOOS != "windows" && fi.Mode().Perm() != 0o755) {
+		t.Fatal(fi, err) // Windows reports 0o777 for every directory
+	}
+	if len(round["matchFeedback"].([]any)) != len(tl.Events) {
+		t.Fatal("round and sidecar disagree on the event count")
+	}
+}
+
+func TestWriteRound_LegacyGetsTimelineError(t *testing.T) {
+	dir := t.TempDir()
+	var out bytes.Buffer
+	if err := writeRound(openFixture(t, legacyRec), &out, dir); err != nil {
+		t.Fatal(err)
+	}
+	round := decodeMap(t, out.Bytes())
+	te, ok := round["timelineError"].(map[string]any)
+	if !ok || te["reason"] == "" {
+		t.Fatal(round["timelineError"])
+	}
+	if entries, _ := os.ReadDir(dir); len(entries) != 0 {
+		t.Fatalf("no sidecar on error, found %d entries", len(entries))
+	}
+}
+
+func TestWriteRound_NoFlagNoField(t *testing.T) {
+	var out bytes.Buffer
+	if err := writeRound(openFixture(t, legacyRec), &out, ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, has := decodeMap(t, out.Bytes())["timelineError"]; has {
+		t.Fatal("timelineError without --timeline")
+	}
+}
+
+func TestWriteMatch_Sidecars(t *testing.T) {
+	folder := t.TempDir()
+	recs, err := filepath.Glob(filepath.Join(y11s3Rec, "*.rec"))
+	if err != nil || len(recs) != 3 {
+		t.Fatal(recs, err)
+	}
+	for _, p := range recs {
+		b, err := os.ReadFile(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(folder, filepath.Base(p)), b, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	dir := t.TempDir()
+	var out, plain bytes.Buffer
+	if err := writeMatch(openFixture(t, folder), JSON, &out, dir); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeMatch(openFixture(t, folder), JSON, &plain, ""); err != nil {
+		t.Fatal(err)
+	}
+	entries, _ := os.ReadDir(dir)
+	if len(entries) != 3 {
+		t.Fatalf("%d sidecars", len(entries))
+	}
+	for _, p := range recs {
+		base := filepath.Base(p)
+		if _, err := os.Stat(filepath.Join(dir, base[:len(base)-len(".rec")]+sidecarExt)); err != nil {
+			t.Error(err)
+		}
+	}
+	match := decodeMap(t, out.Bytes())
+	if _, has := match["timeline"]; has || len(match["rounds"].([]any)) != 3 {
+		t.Fatal("match JSON shape")
+	}
+	if !bytes.Equal(out.Bytes(), plain.Bytes()) {
+		t.Fatal("match JSON changed by --timeline")
+	}
+}
+
+func TestWriteMatch_ExcelIgnoresTimeline(t *testing.T) {
+	folder := t.TempDir()
+	b, err := os.ReadFile(clubhouse)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(folder, "r1.rec"), b, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(t.TempDir(), "tl")
+	if err := writeMatch(openFixture(t, folder), Excel, io.Discard, dir); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(dir); !os.IsNotExist(err) {
+		t.Fatal("excel run wrote a timeline", err)
+	}
+}
+
+func TestSidecarPath(t *testing.T) {
+	got := sidecarPath("out", filepath.Join("a b", "Match-R01.rec"))
+	if want := filepath.Join("out", "Match-R01.timeline.json"); got != want {
+		t.Fatal(got)
+	}
+}
+
+func TestWriteMatch_LegacyRoundGetsTimelineError(t *testing.T) {
+	folder := t.TempDir()
+	for name, src := range map[string]string{"a_legacy.rec": legacyRec, "b_modern.rec": clubhouse} {
+		b, err := os.ReadFile(src)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(folder, name), b, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	dir := t.TempDir()
+	var out bytes.Buffer
+	if err := writeMatch(openFixture(t, folder), JSON, &out, dir); err != nil {
+		t.Fatal(err)
+	}
+	rounds := decodeMap(t, out.Bytes())["rounds"].([]any)
+	if _, has := rounds[0].(map[string]any)["timelineError"]; !has {
+		t.Error("legacy round has no timelineError")
+	}
+	if _, has := rounds[1].(map[string]any)["timelineError"]; has {
+		t.Error("modern round has a timelineError")
+	}
+	if entries, _ := os.ReadDir(dir); len(entries) != 1 || entries[0].Name() != "b_modern.timeline.json" {
+		t.Fatal(entries)
+	}
+}
+
+// matchRound0 returns the bytes of the first entry of a match JSON's rounds.
+func matchRound0(t *testing.T, b []byte) []byte {
+	t.Helper()
+	var m struct {
+		Rounds []json.RawMessage `json:"rounds"`
+	}
+	if err := json.Unmarshal(b, &m); err != nil || len(m.Rounds) == 0 {
+		t.Fatalf("match JSON: %v, %d rounds", err, len(m.Rounds))
+	}
+	return m.Rounds[0]
+}
+
+// The CLI single-round output and the round in the CLI match output are the same bytes
+// (candidate 20 of PR #53). The FFI half is TestReadJSON_SingleEqualsMatchRound in exports;
+// both match outputs marshal MatchReader.Data.
+func TestWriteRound_EqualsMatchRound(t *testing.T) {
+	legacy, err := os.ReadFile(legacyRec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct {
+		name     string
+		rec      []byte
+		timeline bool
+		key      string // a key the round must carry, so the case is not vacuous
+	}{
+		{"clean", fixture(t), false, "matchFeedback"},
+		{"warnings", lastByteFailure(t), false, "warnings"},
+		{"timelineError", legacy, true, "timelineError"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := ""
+			if tc.timeline {
+				dir = t.TempDir()
+			}
+			var single, match bytes.Buffer
+			if err := writeRound(tempRec(t, tc.rec), &single, dir); err != nil {
+				t.Fatal(err)
+			}
+			if err := writeMatch(openMatchFolder(t, map[string][]byte{"R01.rec": tc.rec}), JSON, &match, dir); err != nil {
+				t.Fatal(err)
+			}
+			got := bytes.TrimSuffix(single.Bytes(), []byte("\n"))
+			want := matchRound0(t, match.Bytes())
+			if !bytes.Equal(got, want) {
+				t.Fatalf("single (%d bytes) != match round (%d bytes)", len(got), len(want))
+			}
+			if _, has := decodeMap(t, got)[tc.key]; !has {
+				t.Fatalf("round has no %q", tc.key)
+			}
+		})
+	}
+}
+
+// A round file that cannot be read is skipped; --timeline still writes the other rounds'
+// sidecars (C-RT-14: the sidecar loop must not dereference the skipped round).
+func TestWriteMatch_TimelineSkipsUnreadableRound(t *testing.T) {
+	dir := t.TempDir()
+	in := openMatchFolder(t, map[string][]byte{"R01.rec": fixture(t), "R02.rec": {}})
+	var buf bytes.Buffer
+	if err := writeMatch(in, JSON, &buf, dir); err != nil {
+		t.Fatal(err)
+	}
+	entries, _ := os.ReadDir(dir)
+	if len(entries) != 1 || entries[0].Name() != "R01"+sidecarExt {
+		t.Fatalf("want one sidecar R01%s, got %v", sidecarExt, entries)
 	}
 }
 
@@ -208,11 +474,11 @@ func captureStderr(t *testing.T, fn func()) []string {
 
 func TestWriteRound_WarningsPrintOneStderrLine(t *testing.T) {
 	var quiet, loud bytes.Buffer
-	if err := writeRound(bytes.NewReader(lastByteFailure(t)), &quiet); err != nil { // level Disabled (TestMain)
+	if err := writeRound(tempRec(t, lastByteFailure(t)), &quiet, ""); err != nil { // level Disabled (TestMain)
 		t.Fatal(err)
 	}
 	lines := captureStderr(t, func() {
-		if err := writeRound(bytes.NewReader(lastByteFailure(t)), &loud); err != nil {
+		if err := writeRound(tempRec(t, lastByteFailure(t)), &loud, ""); err != nil {
 			t.Fatal(err)
 		}
 	})
@@ -226,7 +492,7 @@ func TestWriteRound_WarningsPrintOneStderrLine(t *testing.T) {
 
 func TestWriteRound_CleanRoundPrintsNoStderrLine(t *testing.T) {
 	lines := captureStderr(t, func() {
-		if err := writeRound(bytes.NewReader(fixture(t)), io.Discard); err != nil {
+		if err := writeRound(tempRec(t, fixture(t)), io.Discard, ""); err != nil {
 			t.Fatal(err)
 		}
 	})
@@ -239,7 +505,7 @@ func TestWriteMatch_OneStderrLinePerWarningRound(t *testing.T) {
 	in := openMatchFolder(t, map[string][]byte{"R01.rec": fixture(t), "R02.rec": lastByteFailure(t), "R03.rec": fixture(t)})
 	var buf bytes.Buffer
 	lines := captureStderr(t, func() {
-		if err := writeMatch(in, JSON, &buf); err != nil {
+		if err := writeMatch(in, JSON, &buf, ""); err != nil {
 			t.Fatal(err)
 		}
 	})
@@ -253,7 +519,7 @@ func TestWriteMatch_WarningLineNamesFileAfterSkippedRound(t *testing.T) {
 	in := openMatchFolder(t, map[string][]byte{"R01.rec": []byte("garbage"), "R02.rec": lastByteFailure(t), "R03.rec": fixture(t)})
 	var buf bytes.Buffer
 	lines := captureStderr(t, func() {
-		if err := writeMatch(in, JSON, &buf); err != nil {
+		if err := writeMatch(in, JSON, &buf, ""); err != nil {
 			t.Fatal(err)
 		}
 	})
@@ -275,7 +541,7 @@ func TestWriteRound_WarningLineHasConsoleLevel(t *testing.T) {
 	log.Logger = zerolog.New(zerolog.ConsoleWriter{Out: &buf, NoColor: true})
 	zerolog.SetGlobalLevel(zerolog.ErrorLevel)
 	defer func() { log.Logger = oldLogger; zerolog.SetGlobalLevel(oldLevel) }()
-	if err := writeRound(bytes.NewReader(lastByteFailure(t)), io.Discard); err != nil {
+	if err := writeRound(tempRec(t, lastByteFailure(t)), io.Discard, ""); err != nil {
 		t.Fatal(err)
 	}
 	if got := buf.String(); !strings.Contains(got, "WRN round: 2 distinct") || strings.Contains(got, "???") {

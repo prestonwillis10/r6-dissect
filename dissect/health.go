@@ -53,6 +53,7 @@ type healthTransition struct {
 	timeRaw string
 	time    float64
 	phase   RoundPhase
+	offset  int // buffer offset of the health-state packet
 }
 
 // scoreRevive is a +50 score update, the score bonus for a revive.
@@ -158,6 +159,7 @@ func readHealthState(r *Reader) error {
 		timeRaw: r.timeRaw,
 		time:    r.time,
 		phase:   r.clock.phase,
+		offset:  r.offset,
 	})
 	log.Debug().
 		Str("username", r.Header.Players[idx].Username).
@@ -175,7 +177,7 @@ func readHealthState(r *Reader) error {
 		healthTransition: len(r.healthTransitions),
 	}
 	r.stamp(&u)
-	r.MatchFeedback = append(r.MatchFeedback, u)
+	r.addUpdate(u)
 	log.Debug().Interface("match_update", u).Msg("dbno from health state")
 	return nil
 }
@@ -268,6 +270,10 @@ func (r *Reader) resolveHealthEvents() {
 				ElapsedSeconds: t.elapsed,
 
 				healthTransition: d.healthTransition,
+				// inferred at round end from the health transitions; the offset is the
+				// packet that left the downed state
+				offset:  t.offset,
+				derived: true,
 			})
 			continue
 		}

@@ -225,7 +225,7 @@ func readDefuserTimerLegacy(r *Reader, timer string) error {
 				Time:          r.timeRaw,
 				TimeInSeconds: r.time,
 			}
-			r.MatchFeedback = append(r.MatchFeedback, u)
+			r.addUpdate(u)
 			log.Debug().Interface("match_update", u).Send()
 			r.lastDefuserPlayerIndex = playerIndex
 		}
@@ -267,7 +267,7 @@ func readDefuserTimerLegacy(r *Reader, timer string) error {
 	} else {
 		r.stamp(&u)
 	}
-	r.MatchFeedback = append(r.MatchFeedback, u)
+	r.addUpdate(u)
 	if u.Type == DefuserPlantComplete {
 		r.startPostPlant()
 	}
@@ -307,7 +307,7 @@ func readDefuserTimerY10S4(r *Reader, patternStart int, timer string) error {
 		(!run.active && (timerValue > prevTimer || state == defuserStatePlanting || state == defuserStateDisabling))
 	if newRun {
 		if run.active {
-			r.stopDefuserRun()
+			r.stopDefuserRun(false)
 		}
 		r.startDefuserRun(playerIndex, state)
 	}
@@ -326,7 +326,7 @@ func readDefuserTimerY10S4(r *Reader, patternStart int, timer string) error {
 	if strings.HasPrefix(timer, "0.00") {
 		r.completeDefuserRun()
 	} else if state == defuserStateIdle {
-		r.stopDefuserRun()
+		r.stopDefuserRun(false)
 	}
 	return nil
 }
@@ -339,8 +339,10 @@ func (r *Reader) startDefuserRun(playerIndex int, state int) {
 	case defuserStateDisabling:
 		plant = false
 	}
+	derived := false
 	if playerIndex < 0 {
 		playerIndex = r.lastAliveDefuserPlayer(plant)
+		derived = playerIndex >= 0
 	}
 	r.defuserRun = defuserRun{
 		active:      true,
@@ -359,8 +361,9 @@ func (r *Reader) startDefuserRun(playerIndex int, state int) {
 		Username:      r.Header.Players[playerIndex].Username,
 		Time:          r.timeRaw,
 		TimeInSeconds: r.time,
+		derived:       derived,
 	}
-	r.MatchFeedback = append(r.MatchFeedback, u)
+	r.addUpdate(u)
 	log.Debug().Interface("match_update", u).Send()
 	r.defuserRun.announced = true
 }
@@ -409,7 +412,7 @@ func (r *Reader) completeDefuserRun() {
 	} else {
 		r.stamp(&u)
 	}
-	r.MatchFeedback = append(r.MatchFeedback, u)
+	r.addUpdate(u)
 	if u.Type == DefuserPlantComplete {
 		r.startPostPlant()
 	}
@@ -421,9 +424,17 @@ func (r *Reader) completeDefuserRun() {
 	}
 }
 
+// stopDefuserRunAtRoundEnd closes a plant/disable still in progress when the round ends. The stop is an
+// inference, not a packet: it has no buffer offset (-1) and is derived.
+func (r *Reader) stopDefuserRunAtRoundEnd() {
+	r.stopDefuserRun(true)
+}
+
 // stopDefuserRun ends an attempt that did not complete. The event is timed at the
 // last timer packet of the attempt.
-func (r *Reader) stopDefuserRun() {
+// atRoundEnd marks the stop as a round-end inference (offset -1, derived): insertByElapsed may
+// place it before later events, so it is marked here, not by its index.
+func (r *Reader) stopDefuserRun(atRoundEnd bool) {
 	run := &r.defuserRun
 	if !run.active {
 		return
@@ -443,6 +454,9 @@ func (r *Reader) stopDefuserRun() {
 		TimeInSeconds:  run.time,
 		Phase:          run.phase,
 		ElapsedSeconds: run.elapsed,
+	}
+	if atRoundEnd {
+		u.offset, u.derived = -1, true
 	}
 	// the stop can be noticed after later events were recorded
 	r.insertByElapsed(u)
