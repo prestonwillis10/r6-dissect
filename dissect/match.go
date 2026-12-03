@@ -145,6 +145,9 @@ func (m *MatchReader) LastRound() (r *Reader, err error) {
 }
 
 func (m *MatchReader) RoundAt(i int) (r *Reader, err error) {
+	if i < 0 || i >= len(m.paths) {
+		return nil, ErrInvalidFile
+	}
 	if m.rounds[i] == nil {
 		if err := m.read(i); err != nil {
 			return nil, err
@@ -201,6 +204,7 @@ func (m *MatchReader) WriteExcel(out io.Writer) error {
 		c.Right(1).Str("Headshots")
 		c.Right(1).Str("1vX")
 		c.Right(1).Str("Operator")
+		c.Right(1).Str("Damage taken")
 
 		winningTeamIndex := 0
 		if r.Header.Teams[1].Won {
@@ -217,6 +221,7 @@ func (m *MatchReader) WriteExcel(out io.Writer) error {
 			c.Right(1).Int(s.Headshots)
 			c.Right(1).Int(s.OneVx)
 			c.Right(1).Str(s.Operator)
+			c.Right(1).OptInt(s.DamageTaken)
 			log.Debug().Interface("round_player_stats", s).Send()
 		}
 
@@ -288,7 +293,7 @@ func (m *MatchReader) WriteExcel(out io.Writer) error {
 			c.Right(1).Bool(headshot)
 		}
 
-		c.Reset().Right(10).Heading("Trades")
+		c.Reset().Right(11).Heading("Trades")
 		c.Down(1).Str("Player 1")
 		c.Right(1).Str("Player 2")
 		c.Right(1).Str("Time")
@@ -311,6 +316,7 @@ func (m *MatchReader) WriteExcel(out io.Writer) error {
 	c.Right(1).Str("Assists")
 	c.Right(1).Str("Hs%")
 	c.Right(1).Str("Headshots")
+	c.Right(1).Str("Damage taken")
 
 	for _, s := range m.PlayerStats() {
 		c.Down(1).Left(10).Str(s.Username)
@@ -321,6 +327,7 @@ func (m *MatchReader) WriteExcel(out io.Writer) error {
 		c.Right(1).Int(s.Assists)
 		c.Right(1).Float(s.HeadshotPercentage, 3)
 		c.Right(1).Int(s.Headshots)
+		c.Right(1).OptInt(s.DamageTaken)
 		log.Debug().Interface("match_player_stats", s).Send()
 	}
 
@@ -349,7 +356,7 @@ func (m *MatchReader) Data() any {
 	}
 	var skipped []SkippedRound
 	for _, e := range m.SkippedRounds() {
-		skipped = append(skipped, SkippedRound{File: path.Base(e.Path), Index: e.Index, Error: e.Err.Error()})
+		skipped = append(skipped, SkippedRound{File: path.Base(e.Path), Index: e.Index, Error: roundErrText(e.Err)})
 	}
 	return output{
 		Rounds:        rounds,

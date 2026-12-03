@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -165,6 +166,12 @@ func writeMatch(in *os.File, format OutputFormat, out io.Writer, timelineDir str
 			log.Error().Err(s.Err).Str("file", filepath.Base(s.Path)).Msg("round skipped: the file could not be read")
 		}
 	}
+	files := roundFileNames(in.Name(), m.NumRounds())
+	for i := 0; i < m.NumRounds(); i++ {
+		if r, err := m.RoundAt(i); err == nil {
+			logRoundWarnings(files[i], r.Warnings)
+		}
+	}
 	if withTimeline {
 		for i, r := range m.Rounds() {
 			if r == nil {
@@ -229,6 +236,7 @@ func writeRound(in *os.File, out io.Writer, timelineDir string) error {
 	if err := r.Read(); !dissect.Ok(err) {
 		return err
 	}
+	logRoundWarnings("round", r.Warnings)
 	if timelineDir != "" {
 		// a TimelineError is carried by the round output, not returned
 		if err := writeRoundSidecar(timelineDir, in.Name(), r); err != nil {
@@ -236,6 +244,50 @@ func writeRound(in *os.File, out io.Writer, timelineDir string) error {
 		}
 	}
 	return json.NewEncoder(out).Encode(r.Output())
+}
+
+// logRoundWarnings prints one stderr line for a round whose listeners failed. log.Log() has
+// no level (zerolog.NoLevel, above ErrorLevel), so it is shown at the default level without
+// changing the global level; zerolog.Disabled still silences it. With --debug the per-packet
+// warn lines from dissect/warning.go come first and this summary follows them.
+func logRoundWarnings(round string, ws []dissect.ReadWarning) {
+	if len(ws) == 0 {
+		return
+	}
+	total := 0
+	for _, w := range ws {
+		total += w.Count
+	}
+	hint := ", run with --debug to see each one"
+	if zerolog.GlobalLevel() <= zerolog.DebugLevel {
+		hint = ""
+	}
+	// NoLevel passes the default ErrorLevel filter; the level field makes the console writer print WRN.
+	log.Log().Str(zerolog.LevelFieldName, zerolog.WarnLevel.String()).
+		Msgf("%s: %d distinct listener warnings (%d failed packets in total); the output may be missing data%s", round, len(ws), total, hint)
+}
+
+// roundFileNames names the rounds of the match folder dir in MatchReader's file order, so a
+// warning line names the file even when an earlier round was skipped (the JSON rounds array
+// leaves skipped rounds out). It falls back to "round <index>" if the folder cannot be listed again.
+func roundFileNames(dir string, n int) []string {
+	names := make([]string, n)
+	for i := range names {
+		names[i] = fmt.Sprintf("round %d", i)
+	}
+	f, err := os.Open(dir)
+	if err != nil {
+		return names
+	}
+	defer f.Close()
+	paths, err := dissect.ListReplayFiles(f)
+	if err != nil || len(paths) != n {
+		return names
+	}
+	for i, p := range paths {
+		names[i] = filepath.Base(p)
+	}
+	return names
 }
 
 func writeRoundDump(in io.Reader, out *os.File) error {
