@@ -2,6 +2,7 @@ package test
 
 import (
 	"bytes"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -148,5 +149,38 @@ func TestWriteExcel_TradesKeepsSpacerColumn(t *testing.T) {
 		if j2 != "Damage taken" || k1 != "" || k2 != "" || l1 != "Trades" {
 			t.Errorf("%s: J2=%q K1=%q K2=%q L1=%q, want Damage taken, blank spacer column K, Trades at L1", sheet, j2, k1, k2, l1)
 		}
+	}
+}
+
+// Trade rows return to column L, so column K stays blank on every row of a match that has
+// trades (the Y8S2 fixtures do; rev-72 round 2 F2).
+func TestWriteExcel_TradeRowsKeepSpacerColumn(t *testing.T) {
+	paths, _ := filepath.Glob(filepath.Join("data", "replays", "valid", "Y8S2", "*.rec"))
+	if len(paths) == 0 {
+		t.Fatal("no Y8S2 fixtures")
+	}
+	files := map[string]string{}
+	for i, p := range paths {
+		files[fmt.Sprintf("R%02d.rec", i+1)] = p
+	}
+	x := writeMatchXLSX(t, files)
+	tradeRows := 0
+	for i := range paths {
+		sheet := "Round " + strconv.Itoa(i+1)
+		rows, err := x.GetRows(sheet)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for r, row := range rows {
+			if len(row) > 10 && row[10] != "" {
+				t.Errorf("%s row %d: column K = %q, want blank", sheet, r+1, row[10])
+			}
+			if r >= 2 && len(row) > 11 && row[11] != "" {
+				tradeRows++
+			}
+		}
+	}
+	if tradeRows == 0 {
+		t.Fatal("no trade rows in the Y8S2 match; the test needs a match with trades")
 	}
 }
