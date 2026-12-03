@@ -243,7 +243,42 @@ func TestWriteMatch_OneStderrLinePerWarningRound(t *testing.T) {
 			t.Fatal(err)
 		}
 	})
-	if len(lines) != 1 || !strings.Contains(lines[0], "round 1: 2 distinct") {
-		t.Fatalf("stderr lines = %q, want one line naming round 1 (0-based, R02.rec)", lines)
+	if len(lines) != 1 || !strings.Contains(lines[0], "R02.rec: 2 distinct") {
+		t.Fatalf("stderr lines = %q, want one line naming R02.rec", lines)
+	}
+}
+
+// A skipped earlier file must not shift the name: the warning round is still R02.rec (rev-68 F2).
+func TestWriteMatch_WarningLineNamesFileAfterSkippedRound(t *testing.T) {
+	in := openMatchFolder(t, map[string][]byte{"R01.rec": []byte("garbage"), "R02.rec": lastByteFailure(t), "R03.rec": fixture(t)})
+	var buf bytes.Buffer
+	lines := captureStderr(t, func() {
+		if err := writeMatch(in, JSON, &buf); err != nil {
+			t.Fatal(err)
+		}
+	})
+	var warn []string
+	for _, l := range lines {
+		if strings.Contains(l, "distinct listener warnings") {
+			warn = append(warn, l)
+		}
+	}
+	if len(warn) != 1 || !strings.Contains(warn[0], "R02.rec: 2 distinct") {
+		t.Fatalf("warning lines = %q (all stderr %q), want one naming R02.rec", warn, lines)
+	}
+}
+
+// The console writer (the CLI's stderr format) must render the summary with a level, not "???" (rev-68 F1).
+func TestWriteRound_WarningLineHasConsoleLevel(t *testing.T) {
+	var buf bytes.Buffer
+	oldLogger, oldLevel := log.Logger, zerolog.GlobalLevel()
+	log.Logger = zerolog.New(zerolog.ConsoleWriter{Out: &buf, NoColor: true})
+	zerolog.SetGlobalLevel(zerolog.ErrorLevel)
+	defer func() { log.Logger = oldLogger; zerolog.SetGlobalLevel(oldLevel) }()
+	if err := writeRound(bytes.NewReader(lastByteFailure(t)), io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	if got := buf.String(); !strings.Contains(got, "WRN round: 2 distinct") || strings.Contains(got, "???") {
+		t.Fatalf("console stderr = %q, want a WRN summary line", got)
 	}
 }

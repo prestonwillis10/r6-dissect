@@ -160,9 +160,10 @@ func writeMatch(in *os.File, format OutputFormat, out io.Writer) error {
 			log.Error().Err(s.Err).Str("file", filepath.Base(s.Path)).Msg("round skipped: the file could not be read")
 		}
 	}
+	files := roundFileNames(in.Name(), m.NumRounds())
 	for i := 0; i < m.NumRounds(); i++ {
 		if r, err := m.RoundAt(i); err == nil {
-			logRoundWarnings(fmt.Sprintf("round %d", i), r.Warnings)
+			logRoundWarnings(files[i], r.Warnings)
 		}
 	}
 	if format == Excel {
@@ -207,7 +208,36 @@ func logRoundWarnings(round string, ws []dissect.ReadWarning) {
 	for _, w := range ws {
 		total += w.Count
 	}
-	log.Log().Msgf("%s: %d distinct listener warnings (%d failed packets in total); the output may be missing data, run with --debug to see each one", round, len(ws), total)
+	hint := ", run with --debug to see each one"
+	if zerolog.GlobalLevel() <= zerolog.DebugLevel {
+		hint = ""
+	}
+	// NoLevel passes the default ErrorLevel filter; the level field makes the console writer print WRN.
+	log.Log().Str(zerolog.LevelFieldName, zerolog.WarnLevel.String()).
+		Msgf("%s: %d distinct listener warnings (%d failed packets in total); the output may be missing data%s", round, len(ws), total, hint)
+}
+
+// roundFileNames names the rounds of the match folder dir in MatchReader's file order, so a
+// warning line names the file even when an earlier round was skipped (the JSON rounds array
+// leaves skipped rounds out). It falls back to "round <index>" if the folder cannot be listed again.
+func roundFileNames(dir string, n int) []string {
+	names := make([]string, n)
+	for i := range names {
+		names[i] = fmt.Sprintf("round %d", i)
+	}
+	f, err := os.Open(dir)
+	if err != nil {
+		return names
+	}
+	defer f.Close()
+	paths, err := dissect.ListReplayFiles(f)
+	if err != nil || len(paths) != n {
+		return names
+	}
+	for i, p := range paths {
+		names[i] = filepath.Base(p)
+	}
+	return names
 }
 
 func writeRoundDump(in io.Reader, out *os.File) error {
