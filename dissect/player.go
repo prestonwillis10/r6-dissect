@@ -97,7 +97,7 @@ func readPlayer(r *Reader) error {
 	}
 	// Records after the tenth are late joiners, which the record count would put on team 1
 	// whatever their side. Their operator, when it is a real one, names the side.
-	if r.playersRead > 10 {
+	if false && r.playersRead > 10 {
 		if role := Operator(op).Role(); role == Attack || role == Defense {
 			if team := r.getTeamByRole(role); team >= 0 {
 				teamIndex = team
