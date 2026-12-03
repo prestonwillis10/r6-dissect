@@ -54,7 +54,7 @@
           "type": "string"
         },
         "recordingPlayerID": {
-          "description": "The replay header's `recordingplayerid`. Its meaning is not established: in some tested fixtures it equals one `players[].id` (the Y8S1 and Y11S3 ones), in others none (the Y11S2 ones and some Y8S2 ones), and `players[].id` is not unique in older replays. An unsigned 64-bit integer (Go `uint64`): JavaScript's `JSON.parse` rounds values above 2^53 − 1 (`Number.MAX_SAFE_INTEGER`), so read it as a string or a BigInt there.",
+          "description": "The replay header's `recordingplayerid`. Its meaning is not established: in some tested fixtures it equals one `players[].id` (the Y8S1, Y9S1 and Y11S3 ones and the Y8S2 defender-recorded ones), in others none (the Y11S2 ones and the Y8S2 attacker-recorded and spectator-recorded ones), and `players[].id` is not unique in older replays. An unsigned 64-bit integer (Go `uint64`): JavaScript's `JSON.parse` rounds values above 2^53 − 1 (`Number.MAX_SAFE_INTEGER`), so read it as a string or a BigInt there.",
           "type": "integer",
           "minimum": 0
         },
@@ -170,7 +170,7 @@
           "type": "boolean"
         },
         "winCondition": {
-          "description": "How the winning team won. The parser sets `KilledOpponents`, `DefusedBomb`, `DisabledDefuser` or `Time`; the code also declares `SecuredArea` and `ExtractedHostage` but never sets them. Omitted on the losing team, on a round without a result, and when no condition applies (a Y9S4+ Hostage round that the defense won on time).",
+          "description": "How the winning team won. The parser sets `KilledOpponents`, `DefusedBomb`, `DisabledDefuser` or `Time`; the code also declares `SecuredArea` and `ExtractedHostage` but never sets them. Omitted on the losing team, on a round without a result, and when no condition applies (for example a Y9S4+ Hostage round that the defense won on time).",
           "type": "string"
         },
         "role": {
@@ -281,8 +281,7 @@
         },
         "id": {
           "description": "The numeric id read from the replay.",
-          "type": "integer",
-          "minimum": 0
+          "type": "integer"
         }
       }
     },

@@ -388,8 +388,11 @@ func TestSchema_NoDeadProperties(t *testing.T) {
 // struct, pointer, slice and array types.
 func jsonFields(typ reflect.Type, path string, visit func(parent, name string, omitempty bool), seen map[reflect.Type]int) {
 	for typ.Kind() == reflect.Pointer || typ.Kind() == reflect.Slice || typ.Kind() == reflect.Array {
+		// only an array adds a path segment: a pointer marshals as the object itself
+		if typ.Kind() != reflect.Pointer {
+			path += "[]"
+		}
 		typ = typ.Elem()
-		path += "[]"
 	}
 	if typ.Kind() != reflect.Struct || seen[typ] > 2 {
 		return
@@ -467,6 +470,43 @@ func TestSchema_RequiredNeverOmitempty(t *testing.T) {
 }
 
 // bigID reports whether n is an unsigned integer above math.MaxInt64.
+// TestSchema_EmptyAndNoResultRoundValidates covers two shapes no committed fixture has: a round
+// with no events (matchFeedback is [], never null) and a round without a result (no winCondition
+// or role on either team). Both are marshalled from the real output type.
+func TestSchema_EmptyAndNoResultRoundValidates(t *testing.T) {
+	r, err := dissect.NewReader(bytes.NewReader(readFixture(t, "data/replays/valid/Y11S3/custom_fortress_plant.rec")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Read(); !dissect.Ok(err) {
+		t.Fatal(err)
+	}
+	o := r.Output()
+	o.MatchFeedback = []dissect.MatchUpdate{}
+	for i := range o.Teams {
+		o.Teams[i].Won = false
+		o.Teams[i].WinCondition = ""
+		o.Teams[i].Role = ""
+	}
+	b, err := json.Marshal(o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var top map[string]json.RawMessage
+	if err := json.Unmarshal(b, &top); err != nil {
+		t.Fatal(err)
+	}
+	if string(top["matchFeedback"]) != "[]" {
+		t.Fatalf("matchFeedback = %s, want []", top["matchFeedback"])
+	}
+	if bytes.Contains(top["teams"], []byte("winCondition")) || bytes.Contains(top["teams"], []byte(`"role"`)) {
+		t.Fatalf("teams still carry winCondition or role: %s", top["teams"])
+	}
+	if err := compiled(t, "round").Validate(decodeNumbers(t, b)); err != nil {
+		t.Errorf("empty, no-result round: %v", err)
+	}
+}
+
 func bigID(n json.Number) bool {
 	u, err := strconv.ParseUint(n.String(), 10, 64)
 	return err == nil && u > math.MaxInt64

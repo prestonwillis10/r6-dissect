@@ -57,8 +57,7 @@
         },
         "id": {
           "description": "The numeric id read from the replay.",
-          "type": "integer",
-          "minimum": 0
+          "type": "integer"
         }
       }
     },
