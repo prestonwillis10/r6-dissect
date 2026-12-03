@@ -530,8 +530,8 @@ func (r *Reader) scoreBonus(idx int, score uint32) {
 	}
 }
 
-// holdScore keeps a score row whose sbID is not mapped yet: the round-start snapshot row can come
-// before the round's player packets. A later row for the same sbID replaces it.
+// holdScore keeps a score row whose sbID is not mapped yet: a round-start record can come before
+// the round's player packets. A later row for the same sbID replaces it.
 func (r *Reader) holdScore(sbID [4]byte, score uint32) {
 	if r.heldScores == nil {
 		r.heldScores = make(map[[4]byte]uint32)
@@ -553,7 +553,7 @@ func (r *Reader) applyHeldScores(final bool) {
 		}
 		delete(r.heldScores, sbID)
 		if _, seen := r.lastPlayerScores[idx]; seen {
-			continue // a row read after this one already wrote the player's score
+			continue // a mapped row wrote the player's score while this one waited, so it is newer
 		}
 		r.scoreboardRow(idx).Score = score
 		r.lastPlayerScores[idx] = score
