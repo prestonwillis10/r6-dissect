@@ -100,7 +100,7 @@ See example outputs in [/examples](https://github.com/redraskal/r6-dissect/tree/
 ### Stats fields
 | Field | Description |
 |---|---|
-| `damageTaken` | Y10S4+, on round and match `stats[]`. HP the player lost that round from any source (enemies, self, falls, teammates, Rook armor HP), read from the player's health component. Boost-health decay (Finka) is not counted, revives and armor are not subtracted, and overkill is not visible (clamped at the player's remaining HP). A match row sums its rounds. Absent before Y10S4 and in rounds without health data. |
+| `damageTaken` | Y10S4+, on round and match `stats[]`. HP the player lost that round from any source (enemies, self, falls, teammates, Rook armor HP), read from the player's health component. Boost-health decay (Finka) is not counted, revives and armor are not subtracted, and overkill is not visible (clamped at the player's remaining HP). A match row sums only the rounds in which that player has health records, so a match total can be a partial sum: the match-level `stats[]` row's `rounds` counts every round the player appears in, and no field says how many of them the `damageTaken` sum covers, but that count can be read from `rounds[].stats[]`, where a player's row carries `damageTaken` only in those rounds. Absent before Y10S4 and in rounds without health data. Not checked against replays with other heal sources (Doc's stim pistol, Thunderbird's Kóna station), Skopos body swaps, or disconnects and reconnects; treat the value as unvalidated for such rounds. |
 
 ### Match feedback fields
 | Field | Description |
@@ -118,6 +118,11 @@ On Y10S4+ replays, the defuser planter/disabler is read from the defuser packets
 
 ### Round warnings
 A round can carry `warnings` when a part of the replay could not be read, for example because a newer game build moved a marker the parser looks for. The packet that failed is skipped and the rest of the round is still read; each entry says what may be missing: `listener` (the parser function), `pattern` (the bytes it looks for), `error`, `count` (how many packets failed that way) and `firstOffset` (where the first failing match starts in the decompressed round). The key is absent when nothing failed.
+
+A `readPlayer` warning means a player record was lost. That player can be missing from `players` and `stats`, and events about them can be missing, left without a `username`, or credited to another player by one of the parser's fallbacks. For example:
+- On Y10S4+, a plant or disable whose player cannot be resolved can be credited to the only player still alive on the acting team, or to an acting-team player whose score then rises by exactly 100 (the plant/disable bonus).
+- A kill whose target is the lost player is never moved by the scoreboard correction, so it keeps the kill feed's credit.
+- In a round without scoreboard entity links, scoreboard values (score, kills, assists) are paired with players in the order the player records were read, so a player read after a lost record can get another player's values.
 
 ## Timeline
 

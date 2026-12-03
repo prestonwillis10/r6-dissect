@@ -126,6 +126,14 @@ func (c *excelCompass) Int(n int) *excelCompass {
 	return c
 }
 
+// OptInt writes n, or leaves the cell empty when n is nil (unknown, as opposed to 0).
+func (c *excelCompass) OptInt(n *int) *excelCompass {
+	if n != nil {
+		c.Int(*n)
+	}
+	return c
+}
+
 func (c *excelCompass) Float(n float64, precision int) *excelCompass {
 	c.f.SetCellFloat(c.s, c.Cell(), n, precision, 64)
 	return c

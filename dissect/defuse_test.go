@@ -92,7 +92,7 @@ func TestDefuserY10S4AttributesFromPawn(t *testing.T) {
 	// disable interrupted by the end of the round
 	d.timer(t, defPawn, defuserStateDisabling, 1, "6.983")
 	d.timer(t, defPawn, -1, 0.9, "6.300")
-	d.r.stopDefuserRun()
+	d.r.stopDefuserRun(false)
 	// unresolvable pawn and no fallback (both teams alive): no start event
 	d.timer(t, unknownPawn, defuserStateDisabling, 1, "6.983")
 

@@ -8,11 +8,13 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/klauspost/compress/zstd"
 	"github.com/redraskal/r6-dissect/dissect"
 	"github.com/rs/zerolog"
+	"github.com/rs/zerolog/log"
 )
 
 const earlyPlant = "dissect/test/data/replays/valid/Y11S2/custom_early_plant.rec"
@@ -442,5 +444,116 @@ func TestWriteRound_EqualsMatchRound(t *testing.T) {
 				t.Fatalf("round has no %q", tc.key)
 			}
 		})
+	}
+}
+
+// A round file that cannot be read is skipped; --timeline still writes the other rounds'
+// sidecars (C-RT-14: the sidecar loop must not dereference the skipped round).
+func TestWriteMatch_TimelineSkipsUnreadableRound(t *testing.T) {
+	dir := t.TempDir()
+	in := openMatchFolder(t, map[string][]byte{"R01.rec": fixture(t), "R02.rec": {}})
+	var buf bytes.Buffer
+	if err := writeMatch(in, JSON, &buf, dir); err != nil {
+		t.Fatal(err)
+	}
+	entries, _ := os.ReadDir(dir)
+	if len(entries) != 1 || entries[0].Name() != "R01"+sidecarExt {
+		t.Fatalf("want one sidecar R01%s, got %v", sidecarExt, entries)
+	}
+}
+
+// captureStderr runs fn with the CLI's default log level (ErrorLevel) and returns what the
+// logger wrote, as non-empty lines.
+func captureStderr(t *testing.T, fn func()) []string {
+	t.Helper()
+	var buf bytes.Buffer
+	oldLogger, oldLevel := log.Logger, zerolog.GlobalLevel()
+	log.Logger = zerolog.New(&buf)
+	zerolog.SetGlobalLevel(zerolog.ErrorLevel)
+	defer func() { log.Logger = oldLogger; zerolog.SetGlobalLevel(oldLevel) }()
+	fn()
+	var lines []string
+	for _, l := range strings.Split(buf.String(), "\n") {
+		if l != "" {
+			lines = append(lines, l)
+		}
+	}
+	return lines
+}
+
+func TestWriteRound_WarningsPrintOneStderrLine(t *testing.T) {
+	var quiet, loud bytes.Buffer
+	if err := writeRound(tempRec(t, lastByteFailure(t)), &quiet, ""); err != nil { // level Disabled (TestMain)
+		t.Fatal(err)
+	}
+	lines := captureStderr(t, func() {
+		if err := writeRound(tempRec(t, lastByteFailure(t)), &loud, ""); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if len(lines) != 1 || !strings.Contains(lines[0], "round: 2 distinct listener warnings (4 failed packets") {
+		t.Fatalf("stderr lines = %q, want exactly one summary line", lines)
+	}
+	if !bytes.Equal(quiet.Bytes(), loud.Bytes()) {
+		t.Fatal("stdout JSON differs when the stderr line is printed")
+	}
+}
+
+func TestWriteRound_CleanRoundPrintsNoStderrLine(t *testing.T) {
+	lines := captureStderr(t, func() {
+		if err := writeRound(tempRec(t, fixture(t)), io.Discard, ""); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if len(lines) != 0 {
+		t.Fatalf("stderr lines = %q, want none", lines)
+	}
+}
+
+func TestWriteMatch_OneStderrLinePerWarningRound(t *testing.T) {
+	in := openMatchFolder(t, map[string][]byte{"R01.rec": fixture(t), "R02.rec": lastByteFailure(t), "R03.rec": fixture(t)})
+	var buf bytes.Buffer
+	lines := captureStderr(t, func() {
+		if err := writeMatch(in, JSON, &buf, ""); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if len(lines) != 1 || !strings.Contains(lines[0], "R02.rec: 2 distinct") {
+		t.Fatalf("stderr lines = %q, want one line naming R02.rec", lines)
+	}
+}
+
+// A skipped earlier file must not shift the name: the warning round is still R02.rec (rev-68 F2).
+func TestWriteMatch_WarningLineNamesFileAfterSkippedRound(t *testing.T) {
+	in := openMatchFolder(t, map[string][]byte{"R01.rec": []byte("garbage"), "R02.rec": lastByteFailure(t), "R03.rec": fixture(t)})
+	var buf bytes.Buffer
+	lines := captureStderr(t, func() {
+		if err := writeMatch(in, JSON, &buf, ""); err != nil {
+			t.Fatal(err)
+		}
+	})
+	var warn []string
+	for _, l := range lines {
+		if strings.Contains(l, "distinct listener warnings") {
+			warn = append(warn, l)
+		}
+	}
+	if len(warn) != 1 || !strings.Contains(warn[0], "R02.rec: 2 distinct") {
+		t.Fatalf("warning lines = %q (all stderr %q), want one naming R02.rec", warn, lines)
+	}
+}
+
+// The console writer (the CLI's stderr format) must render the summary with a level, not "???" (rev-68 F1).
+func TestWriteRound_WarningLineHasConsoleLevel(t *testing.T) {
+	var buf bytes.Buffer
+	oldLogger, oldLevel := log.Logger, zerolog.GlobalLevel()
+	log.Logger = zerolog.New(zerolog.ConsoleWriter{Out: &buf, NoColor: true})
+	zerolog.SetGlobalLevel(zerolog.ErrorLevel)
+	defer func() { log.Logger = oldLogger; zerolog.SetGlobalLevel(oldLevel) }()
+	if err := writeRound(tempRec(t, lastByteFailure(t)), io.Discard, ""); err != nil {
+		t.Fatal(err)
+	}
+	if got := buf.String(); !strings.Contains(got, "WRN round: 2 distinct") || strings.Contains(got, "???") {
+		t.Fatalf("console stderr = %q, want a WRN summary line", got)
 	}
 }

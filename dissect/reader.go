@@ -40,12 +40,14 @@ type Reader struct {
 	pendingSBIDs           [][4]byte           // Y10S4+: sbIDs in header-entry order for deferred mapping
 	readPlayerOrder        []int               // Y10S4+: player indices in readPlayer order
 	scoreboardIDToPlayer   map[[4]byte]int     // Y10S4+: maps scoreboard entry ID to player index
+	zipMapped              map[[4]byte]bool    // Y10S4+: sbIDs in scoreboardIDToPlayer that the link-less zip wrote, dropped when links arrive
 	scoreboardInitialKills map[[4]byte]uint32  // Y10S4+: cumulative kills at round start per sbID
 	scoreboardFinalKills   map[int]uint32      // Y10S4+: latest cumulative kills seen per player index
 	scoreboardEntityOwner  map[[4]byte]uint64  // Y10S4+: scoreboard entity ID -> owning player object handle
 	pendingDefuserPlantIdx int                 // Y10S4+: index into MatchFeedback for DefuserPlantComplete/DisableComplete with unknown player (-1 = none)
 	pendingDefuserIsPlant  bool                // Y10S4+: true if pending event is plant (attacker), false if disable (defender)
 	lastPlayerScores       map[int]uint32      // Y10S4+: last known score per player index (for detecting +100 plant/disable bonus)
+	heldScores             map[[4]byte]uint32  // Y10S4+: latest score row per sbID read before the sbID could be mapped, see holdScore
 	inventory              *inventoryState     // Y8S1+: player inventories for loadouts
 	healthToSlot           map[[4]byte][4]byte // Y10S4+: maps a health component entity ID to its player slot entity ID
 	healthState            map[int]uint32      // Y10S4+: last health state per player index
@@ -292,12 +294,13 @@ func (r *Reader) Read() error {
 		r.applyLoadouts()
 		// after applyLoadouts, which it reads
 		r.classifyKillWeapons()
-		if r.timelineEnabled {
-			r.timeline, r.timelineErr = buildTimeline(r)
-		}
 	}
 	r.nameUnknownSwapOperators()
 	r.warnUnknownOperators()
+	if !r.readPartial && r.timelineEnabled {
+		// last, so the sidecar sees every event as the round JSON shows it
+		r.timeline, r.timelineErr = buildTimeline(r)
+	}
 	r.b = nil
 	return nil
 }
@@ -331,7 +334,7 @@ func (r *Reader) Listen(pattern []byte, callback func(r *Reader) error) {
 // Seek skips through the replay until the pattern is found and leaves the
 // offset just past it. If the pattern is not found, it returns io.EOF.
 //
-// Like a walk over r.Bytes(1), which reports io.EOF on reaching the last byte
+// Like the former walk over r.Bytes(1), which reported io.EOF on reaching the last byte
 // of r.b, Seek ignores a match that ends on that byte. On a miss the offset
 // moves to the end of r.b, or one byte on if it was already there.
 func (r *Reader) Seek(pattern []byte) error {

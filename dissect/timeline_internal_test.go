@@ -1,6 +1,7 @@
 package dissect
 
 import (
+	"encoding/json"
 	"errors"
 	"io"
 	"os"
@@ -253,5 +254,86 @@ func TestRevive_DerivedWithPacketOffset(t *testing.T) {
 	rv := findType(r, Revive)
 	if len(rv) != 1 || !rv[0].derived || rv[0].offset != 200 {
 		t.Fatalf("want one derived revive at offset 200, got %+v", rv)
+	}
+}
+
+// A plant still running at round end is stopped by insertByElapsed, which can place the stop
+// before events recorded after the last timer packet. Only the stop is the inference.
+func TestStopDefuserRunAtRoundEnd_InsertedMidSlice(t *testing.T) {
+	r := &Reader{pendingDefuserPlantIdx: -1}
+	r.Header.Players = []Player{{Username: "planter"}, {Username: "killer"}}
+	r.offset = 9999
+	r.MatchFeedback = []MatchUpdate{
+		{Type: DefuserPlantStart, Username: "planter", Phase: ActionPhase, ElapsedSeconds: 40, offset: 100},
+		{Type: Kill, Username: "killer", Target: "planter", Phase: ActionPhase, ElapsedSeconds: 50, offset: 200},
+	}
+	r.defuserRun = defuserRun{active: true, plant: true, playerIndex: 0, announced: true, phase: ActionPhase, elapsed: 42}
+	r.stopDefuserRunAtRoundEnd()
+	if len(r.MatchFeedback) != 3 || r.MatchFeedback[1].Type != DefuserPlantStop {
+		t.Fatalf("want the stop between the start and the kill, got %+v", r.MatchFeedback)
+	}
+	if stop := r.MatchFeedback[1]; !stop.derived || stop.offset != -1 {
+		t.Errorf("round-end stop: offset=%d derived=%v, want -1 and derived", stop.offset, stop.derived)
+	}
+	if kill := r.MatchFeedback[2]; kill.derived || kill.offset != 200 {
+		t.Errorf("kill read from a packet marked inferred: offset=%d derived=%v", kill.offset, kill.derived)
+	}
+}
+
+// The sidecar names an operator the way the round JSON does, including an unknown operator ID
+// named from the header roleName (operator_fallback.go).
+func TestBuildEvent_OperatorMatchesLegacyForUnknownOperator(t *testing.T) {
+	u := MatchUpdate{Type: OperatorSwap, Username: "p", Phase: PrepPhase, Operator: Operator(123456789), operatorName: "Solid Snake"}
+	legacy, err := json.Marshal(u)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var lm map[string]json.RawMessage
+	if err := json.Unmarshal(legacy, &lm); err != nil {
+		t.Fatal(err)
+	}
+	side, err := json.Marshal(buildEvent(0, u, 2, newMsClock()).Data["operator"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(side) != string(lm["operator"]) {
+		t.Fatalf("sidecar operator %s != round JSON operator %s", side, lm["operator"])
+	}
+}
+
+// buildTimeline runs after nameUnknownSwapOperators, so a named unknown operator reaches the
+// sidecar. No fixture holds an unknown operator, so the order is pinned on the two call
+// statements in Read (each must occur exactly once as a statement, not in a comment).
+func TestRead_TimelineAfterOperatorNaming(t *testing.T) {
+	src, err := os.ReadFile("reader.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(src)
+	const name = "\n\tr.nameUnknownSwapOperators()\n"
+	const build = "\n\t\tr.timeline, r.timelineErr = buildTimeline(r)\n"
+	if strings.Count(s, name) != 1 || strings.Count(s, build) != 1 {
+		t.Fatalf("want one call statement each: name=%d build=%d", strings.Count(s, name), strings.Count(s, build))
+	}
+	if strings.Index(s, build) < strings.Index(s, name) {
+		t.Fatal("buildTimeline must run after nameUnknownSwapOperators")
+	}
+}
+
+// A plant whose player comes from the +100 score bonus is an inference: the sidecar marks it derived.
+func TestScoreBonus_DefuserActorIsDerived(t *testing.T) {
+	r := &Reader{
+		Header: Header{
+			Teams:   [2]Team{{Role: Attack}, {Role: Defense}},
+			Players: []Player{{Username: "a1", TeamIndex: 0}, {Username: "d1", TeamIndex: 1}},
+		},
+		MatchFeedback:          []MatchUpdate{{Type: DefuserPlantStart, Phase: ActionPhase, offset: 100}},
+		pendingDefuserPlantIdx: 0,
+		pendingDefuserIsPlant:  true,
+		lastPlayerScores:       map[int]uint32{0: 200},
+	}
+	r.scoreBonus(0, 300)
+	if u := r.MatchFeedback[0]; u.Username != "a1" || !u.derived || u.offset != 100 {
+		t.Fatalf("want the plant credited to a1, derived, offset kept: %+v", u)
 	}
 }

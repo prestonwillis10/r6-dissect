@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"path/filepath"
 
 	"github.com/klauspost/compress/zstd"
@@ -24,7 +25,16 @@ type RoundError struct {
 }
 
 func (e *RoundError) Error() string {
-	return fmt.Sprintf("dissect: round file %s: %v", filepath.Base(e.Path), e.Err)
+	return fmt.Sprintf("dissect: round file %s: %v", filepath.Base(e.Path), roundErrText(e.Err))
+}
+
+// roundErrText renders a round file's error without the directories of its path.
+func roundErrText(err error) string {
+	var pe *fs.PathError
+	if errors.As(err, &pe) {
+		return fmt.Sprintf("%s %s: %v", pe.Op, filepath.Base(pe.Path), pe.Err)
+	}
+	return err.Error()
 }
 
 func (e *RoundError) Unwrap() error { return e.Err }
