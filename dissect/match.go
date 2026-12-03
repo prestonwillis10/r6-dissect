@@ -289,7 +289,7 @@ func (m *MatchReader) WriteExcel(out io.Writer) error {
 			c.Right(1).Bool(headshot)
 		}
 
-		c.Reset().Right(10).Heading("Trades")
+		c.Reset().Right(11).Heading("Trades")
 		c.Down(1).Str("Player 1")
 		c.Right(1).Str("Player 2")
 		c.Right(1).Str("Time")

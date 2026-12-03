@@ -135,3 +135,18 @@ func lastCol(sheet string) string {
 	}
 	return "Operator"
 }
+
+// The Trades table keeps one blank spacer column after the player table, so the two tables
+// stay separate ranges in a spreadsheet (rev-72 F1).
+func TestWriteExcel_TradesKeepsSpacerColumn(t *testing.T) {
+	x := writeMatchXLSX(t, map[string]string{"R01.rec": earlyPlant, "R02.rec": solidSnake})
+	for _, sheet := range []string{"Round 1", "Round 2"} {
+		j2, _ := x.GetCellValue(sheet, "J2")
+		k1, _ := x.GetCellValue(sheet, "K1")
+		k2, _ := x.GetCellValue(sheet, "K2")
+		l1, _ := x.GetCellValue(sheet, "L1")
+		if j2 != "Damage taken" || k1 != "" || k2 != "" || l1 != "Trades" {
+			t.Errorf("%s: J2=%q K1=%q K2=%q L1=%q, want Damage taken, blank spacer column K, Trades at L1", sheet, j2, k1, k2, l1)
+		}
+	}
+}
