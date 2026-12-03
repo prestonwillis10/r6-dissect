@@ -239,7 +239,7 @@
 				}
 			},
 			{
-				"id": 6366317606386794496,
+				"id": 15382517788704268404,
 				"profileID": "4c85c133-eeed-4ed2-b713-b65d0f7e7b80",
 				"username": "Yoejinzera.NKG",
 				"teamIndex": 0,
@@ -247,7 +247,11 @@
 					"name": "Glaz",
 					"id": 92270642084
 				},
-				"alliance": 0,
+				"heroName": 423855885,
+				"alliance": 3,
+				"roleImage": 2461366781,
+				"roleName": "GLAZ",
+				"rolePortrait": 27880706788,
 				"spawn": "Stable",
 				"loadout": {
 					"primary": 9817293379,
@@ -257,7 +261,65 @@
 				}
 			}
 		],
-		"gmSettings": [],
+		"gmSettings": [
+			33993530151,
+			33993530151,
+			33993530151,
+			33993530151,
+			33993530151,
+			33993530151,
+			33993530151,
+			33993530151,
+			33993530151,
+			33993530151,
+			33993530151,
+			33993530151,
+			33993530151,
+			414278501814,
+			415183360850,
+			105840262521,
+			78755046870,
+			78755046860,
+			78755046880,
+			78755046850,
+			78755047171,
+			78755047172,
+			78755047173,
+			78755047174,
+			256357319586,
+			256357289834,
+			256357289843,
+			100403906336,
+			100403906338,
+			100403906340,
+			105840275846,
+			105840277785,
+			105840280627,
+			371595133456,
+			371595133461,
+			371595133463,
+			215036121816,
+			368855647276,
+			360152026833,
+			24649450715,
+			383000040154,
+			383000148921,
+			383000242418,
+			429499963272,
+			429499963276,
+			24649477363,
+			24649493050,
+			24649491325,
+			38039355806,
+			24649469014,
+			24649469737,
+			24649468293,
+			46460990289,
+			24649473011,
+			24649471035,
+			24649474968,
+			46460992624
+		],
 		"matchID": "c9c2270b-c0a4-4447-b3be-15fb3393a11c"
 	},
 	"matchFeedback": [
@@ -287,7 +349,9 @@
 			"time": "1:46",
 			"timeInSeconds": 106,
 			"phase": "Action",
-			"elapsedSeconds": 73
+			"elapsedSeconds": 73,
+			"weaponID": 1366019496,
+			"weaponSlot": "secondary"
 		},
 		{
 			"type": {
@@ -300,7 +364,9 @@
 			"time": "1:40",
 			"timeInSeconds": 100,
 			"phase": "Action",
-			"elapsedSeconds": 79
+			"elapsedSeconds": 79,
+			"weaponID": 78526932130,
+			"weaponSlot": "secondary"
 		},
 		{
 			"type": {
@@ -313,7 +379,9 @@
 			"time": "1:29",
 			"timeInSeconds": 89,
 			"phase": "Action",
-			"elapsedSeconds": 90
+			"elapsedSeconds": 90,
+			"weaponID": 9817293379,
+			"weaponSlot": "primary"
 		},
 		{
 			"type": {
@@ -326,7 +394,21 @@
 			"time": "0:53",
 			"timeInSeconds": 53,
 			"phase": "Action",
-			"elapsedSeconds": 126
+			"elapsedSeconds": 126,
+			"weaponID": 1366019508,
+			"weaponSlot": "primary"
+		},
+		{
+			"type": {
+				"name": "DBNO",
+				"id": 11
+			},
+			"username": "scorpion.NKG",
+			"target": "ZagHLB.HRC",
+			"time": "0:46",
+			"timeInSeconds": 46,
+			"phase": "Action",
+			"elapsedSeconds": 133
 		},
 		{
 			"type": {
@@ -339,7 +421,9 @@
 			"time": "0:46",
 			"timeInSeconds": 46,
 			"phase": "Action",
-			"elapsedSeconds": 133
+			"elapsedSeconds": 133,
+			"weaponID": 1366019328,
+			"weaponSlot": "primary"
 		},
 		{
 			"type": {
@@ -352,7 +436,9 @@
 			"time": "0:45",
 			"timeInSeconds": 45,
 			"phase": "Action",
-			"elapsedSeconds": 134
+			"elapsedSeconds": 134,
+			"weaponID": 78526932130,
+			"weaponSlot": "secondary"
 		},
 		{
 			"type": {
@@ -365,7 +451,9 @@
 			"time": "0:29",
 			"timeInSeconds": 29,
 			"phase": "Action",
-			"elapsedSeconds": 150
+			"elapsedSeconds": 150,
+			"weaponID": 39149214668,
+			"weaponSlot": "secondary"
 		},
 		{
 			"type": {
@@ -400,7 +488,9 @@
 			"time": "0:00",
 			"timeInSeconds": 0,
 			"phase": "PostPlant",
-			"elapsedSeconds": 170
+			"elapsedSeconds": 170,
+			"weaponID": 1366019328,
+			"weaponSlot": "primary"
 		}
 	]
 }

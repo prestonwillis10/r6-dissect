@@ -161,6 +161,22 @@ func (r *Reader) backfillLeadingUpdates() {
 	}
 }
 
+// relabelPostPlantWithoutPlant labels events Action when the round had no plant. Any upward
+// timer jump in the action phase is read as the defuser countdown, but when the action timer
+// runs out without a plant, the next countdown is the end of the round.
+func (r *Reader) relabelPostPlantWithoutPlant() {
+	for _, u := range r.MatchFeedback {
+		if u.Type == DefuserPlantComplete {
+			return
+		}
+	}
+	for i := range r.MatchFeedback {
+		if r.MatchFeedback[i].Phase == PostPlantPhase {
+			r.MatchFeedback[i].Phase = ActionPhase
+		}
+	}
+}
+
 func readTime(r *Reader) error {
 	time, err := r.Uint32()
 	if err != nil {
@@ -174,6 +190,9 @@ func readTime(r *Reader) error {
 
 func readY7Time(r *Reader) error {
 	time, err := r.String()
+	if err != nil {
+		return err
+	}
 	parts := strings.Split(time, ":")
 	if len(parts) == 1 {
 		seconds, err := strconv.ParseFloat(parts[0], 64)
@@ -199,6 +218,22 @@ func readY7Time(r *Reader) error {
 	return nil
 }
 
+// headerWinner returns the index of the only team whose header score rose this
+// round, or -1 when neither score (or both) rose: the round was abandoned,
+// remade, or recorded without its end.
+func (r *Reader) headerWinner() int {
+	winner := -1
+	for i, team := range r.Header.Teams {
+		if team.StartingScore < team.Score {
+			if winner >= 0 {
+				return -1
+			}
+			winner = i
+		}
+	}
+	return winner
+}
+
 func (r *Reader) roundEnd() {
 	log.Debug().Msg("round_end")
 
@@ -215,10 +250,12 @@ func (r *Reader) roundEnd() {
 		roles[p.TeamIndex] = r.Header.Teams[p.TeamIndex].Role
 	}
 
+	decided := true
 	if r.Header.CodeVersion >= Y9S4 {
-		team0Won := r.Header.Teams[0].StartingScore < r.Header.Teams[0].Score
-		r.Header.Teams[0].Won = team0Won
-		r.Header.Teams[1].Won = !team0Won
+		winner := r.headerWinner()
+		decided = winner >= 0
+		r.Header.Teams[0].Won = winner == 0
+		r.Header.Teams[1].Won = winner == 1
 	}
 
 	if r.Header.CodeVersion >= Y10S4 {
@@ -233,7 +270,6 @@ func (r *Reader) roundEnd() {
 				dead[u.Target] = true
 				deaths[r.Header.Players[ti].TeamIndex]++
 			}
-			break
 		case Death:
 			if ti := r.PlayerIndexByUsername(u.Username); ti >= 0 && !dead[u.Username] {
 				dead[u.Username] = true
@@ -243,12 +279,13 @@ func (r *Reader) roundEnd() {
 			// the planter may be unknown, the defuser was planted regardless
 			planted = true
 			planter = r.PlayerIndexByUsername(u.Username)
-			break
 		case DefuserDisableStart:
 			disabler = r.PlayerIndexByUsername(u.Username)
-			break
 		case DefuserDisableComplete:
 			if r.Header.CodeVersion >= Y9S4 {
+				if !decided {
+					continue
+				}
 				winningTeam := 0
 				if r.Header.Teams[1].Won {
 					winningTeam = 1
@@ -274,6 +311,10 @@ func (r *Reader) roundEnd() {
 
 	// since Y9S4, the header tells us who won. Only the win condition needs to be determined.
 	if r.Header.CodeVersion >= Y9S4 {
+		if !decided {
+			log.Debug().Msg("round has no result: neither header score moved")
+			return
+		}
 		winner := 0
 		if r.Header.Teams[1].Won {
 			winner = 1

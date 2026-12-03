@@ -156,11 +156,21 @@ func writeMatch(in *os.File, format OutputFormat, out io.Writer, timelineDir str
 	if withTimeline {
 		m.EnableTimeline()
 	}
-	if err := m.Read(); !dissect.Ok(err) {
-		return err
+	if err := m.Read(); err != nil {
+		var incomplete *dissect.IncompleteMatchError
+		if !errors.As(err, &incomplete) || len(incomplete.Skipped) == incomplete.Total {
+			return err
+		}
+		for _, s := range incomplete.Skipped {
+			log.Error().Err(s.Err).Str("file", filepath.Base(s.Path)).Msg("round skipped: the file could not be read")
+		}
 	}
 	if withTimeline {
 		for i, r := range m.Rounds() {
+			if r == nil {
+				// a skipped round: no reader, no sidecar
+				continue
+			}
 			if err := writeRoundSidecar(timelineDir, m.Paths()[i], r); err != nil {
 				return err
 			}
@@ -218,6 +228,7 @@ func writeRound(in *os.File, out io.Writer, timelineDir string) error {
 		MatchFeedback []dissect.MatchUpdate      `json:"matchFeedback"`
 		PlayerStats   []dissect.PlayerRoundStats `json:"stats"`
 		TimelineError *dissect.TimelineError     `json:"timelineError,omitempty"`
+		Warnings      []dissect.ReadWarning      `json:"warnings,omitempty"`
 	}
 	if timelineDir != "" {
 		r.EnableTimeline()
@@ -229,6 +240,7 @@ func writeRound(in *os.File, out io.Writer, timelineDir string) error {
 		Header:        r.Header,
 		MatchFeedback: r.MatchFeedback,
 		PlayerStats:   r.PlayerStats(),
+		Warnings:      r.Warnings,
 	}
 	if timelineDir != "" {
 		tl, err := r.Timeline()

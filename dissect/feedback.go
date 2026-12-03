@@ -2,6 +2,7 @@ package dissect
 
 import (
 	"bytes"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"strings"
@@ -24,8 +25,7 @@ const (
 	Battleye
 	PlayerLeave
 	Other
-	// DBNO and Revive are reserved and not currently emitted; they keep the numeric
-	// IDs of DefuserPlantStop and DefuserDisableStop stable.
+	// DBNO and Revive are read from the player health state (Y10S4+), see health.go.
 	DBNO
 	Revive
 	DefuserPlantStop
@@ -44,8 +44,22 @@ type MatchUpdate struct {
 	Message        string          `json:"message,omitempty"`
 	Operator       Operator        `json:"operator,omitempty"`
 	TeamKill       bool            `json:"teamKill,omitempty"`
+	// Kill: the asset ID of the item that dealt the finishing blow, read from the kill packet. It
+	// uses the same IDs as Loadout, and may be another player's item (e.g. a deployed gadget).
+	WeaponID uint64 `json:"weaponID,omitempty"`
+	// Kill: the slot that holds WeaponID in the loadout of the player the kill packet names, ""
+	// for an item outside that loadout
+	WeaponSlot WeaponSlot `json:"weaponSlot,omitempty"`
 	// Y10S4+: the player whose scoreboard kill counter increased right before this kill packet
 	scoreboardKiller string
+	// Y10S4+: for a DBNO read from the health state, the index+1 of its transition in
+	// Reader.healthTransitions (0 otherwise); for a Revive, that of the down it ends
+	healthTransition int
+	// names an Operator id newer than the operator table, from the header roleName
+	operatorName string
+	// Kill: the killer the kill packet names (the finisher), kept when the kill is credited to
+	// another player (Y10S4+ scoreboard reconciliation credits the downer)
+	feedKiller string
 	// offset is the buffer offset of the listener that produced the event; -1 when inferred at round end
 	offset int
 	// derived is set when the event or its actor was inferred rather than read from a packet
@@ -79,6 +93,22 @@ func (i *MatchUpdateType) UnmarshalJSON(data []byte) (err error) {
 
 var activity2 = []byte{0x00, 0x00, 0x00, 0x22, 0xe3, 0x09, 0x00, 0x79}
 var killIndicator = []byte{0x22, 0xd9, 0x13, 0x3c, 0xba}
+
+// killWeaponField is the tag and size byte of the field right after a kill packet's headshot
+// byte; the value is the weapon's asset ID as a uint64 (little-endian). Verified on Y8S1, Y8S2,
+// Y9S1, Y11S1, Y11S2 and Y11S3.
+var killWeaponField = []byte{0x22, 0xF8, 0x6C, 0xDD, 0x65, 0x08}
+
+// peekKillWeapon returns the weapon asset ID of the kill packet field at r.offset, or 0 if the
+// field is not there or does not fit in the buffer. It never moves r.offset and never fails, so
+// an unknown packet layout cannot abort the round.
+func peekKillWeapon(r *Reader) uint64 {
+	value := r.offset + len(killWeaponField)
+	if value+8 > len(r.b) || !bytes.Equal(r.b[r.offset:value], killWeaponField) {
+		return 0
+	}
+	return binary.LittleEndian.Uint64(r.b[value : value+8])
+}
 
 func readMatchFeedback(r *Reader) error {
 	if r.Header.CodeVersion >= Y9S1Update3 {
@@ -175,6 +205,11 @@ func readMatchFeedback(r *Reader) error {
 			*headshotPtr = true
 		}
 		u.Headshot = headshotPtr
+		u.WeaponID = peekKillWeapon(r)
+		u.feedKiller = username
+		if u.WeaponID == 0 {
+			log.Debug().Str("killer", username).Msg("kill weapon field not found")
+		}
 		log.Debug().
 			Str("killer", username).
 			Str("target", target).
@@ -260,4 +295,41 @@ func (r *Reader) isDead(username string) bool {
 		}
 	}
 	return false
+}
+
+// insertByElapsed inserts u in time order: after the last event with a phase whose
+// elapsedSeconds is not later than u's. Events recorded before the clock started (no phase)
+// stay first. A Revive goes before a DBNO of its target at the same time, even with other events
+// in between (the player was downed again right after the revive). Used for events that are only
+// known after later events were recorded.
+func (r *Reader) insertByElapsed(u MatchUpdate) {
+	if u.offset == 0 {
+		u.offset = r.offset
+	}
+	at := 0
+	for i, e := range r.MatchFeedback {
+		if e.Phase == "" || e.ElapsedSeconds <= u.ElapsedSeconds {
+			at = i + 1
+		}
+	}
+	if u.Type == Revive {
+		// Walk back across the whole run of events at u's second and stop before the target's
+		// next DBNO, whatever sits between. The revive's own DBNO (same healthTransition) is a
+		// floor: the revive never goes before the down it ends.
+		for i := at - 1; i >= 0; i-- {
+			e := r.MatchFeedback[i]
+			if e.Phase == "" || e.ElapsedSeconds != u.ElapsedSeconds || (e.Type == DBNO && e.healthTransition == u.healthTransition) {
+				break
+			}
+			if e.Type == DBNO && e.Target == u.Target {
+				at = i
+			}
+		}
+	}
+	r.MatchFeedback = append(r.MatchFeedback, MatchUpdate{})
+	copy(r.MatchFeedback[at+1:], r.MatchFeedback[at:])
+	r.MatchFeedback[at] = u
+	if r.pendingDefuserPlantIdx >= 0 && at <= r.pendingDefuserPlantIdx {
+		r.pendingDefuserPlantIdx++
+	}
 }

@@ -285,3 +285,17 @@ NEXT: dispatch `rev-2-b` (Opus) into `/home/prest/r6-dissect-worktrees/rev-2` fo
 - 2026-10-20 18:38Z Landing PR #10 head moved to `ec8bee4` (W7 merged + boundary). Gates re-run green; parity re-sweep: 14/14 fixtures byte-identical to main, 5 sidecars + 9 timelineError; 3 folders match-identical, 7/12/4 sidecars, 0 timelineError. Body updated (eight slot PRs, W7 row, scope statement, candidates 1–9 with C-RT-15 and repaired shapes, gap table incl. the 1.421 s post-plant case, sweep output); preflight above; rev-landing resumed for round 2 (delta 2a5dffb..ec8bee4); ci-settle armed.
 - 2026-10-20 18:39Z ci-settle on landing PR #10 head `ec8bee4`: SETTLED PASS ec8bee45240ca9e2a406028abfc (6 jobs green).
 - 2026-10-20 18:42Z rev-landing round 2 on PR #10 @ ec8bee4: MERGE-WITH-NITS (L-1…L-6, A-1…A-3 FIXED; composed invariants re-verified: byte-identity 14/14 + 23/23 incl. --timeline, legacy 9 × no TLV channels, folders 7/12/4 sidecars; R2-1/R2-2 prose nits in the candidate text → fixed here and in the body; R2-3/R2-4 → O-RT-7/8). Run log committed below; the landing head moves by this docs-only commit; ci-settle re-armed; merge GATED ON THE USER.
+- 2026-10-20 18:45Z ci-settle on landing PR #10 final head `fdaab61`: SETTLED PASS fdaab616fdbaf324edf1337eba1 (6 jobs green). Lane paused at the user gate: merge #10 on the user's go.
+
+## Resume 2026-12-02 (R6-A, assigned by R6-DESK)
+
+| item | run-log claim | ground truth (probe) | agree? | next action |
+|------|---------------|----------------------|--------|-------------|
+| origin/main | 2df8f2c at Stage 6 | 98e6a68 (CI-linux #13–15, fork-ports #53 landed since) | no — moved | merge origin/main into track (merge commit) |
+| PR #10 | fdaab61, SETTLED PASS, user gate | OPEN, DIRTY (conflicting), head fdaab61 | head agrees; mergeability changed | resolve conflicts + desk 2026-10-29 carry list |
+| worktree orchestrator | fdaab61 | fdaab61, 1 uncommitted line (ci-settle note) | yes | commit with the merge work |
+| worktree rev-landing | rev-landing @ ec8bee4 | ec8bee4 detached, clean | yes | reuse for fresh integration review |
+| reviewers | rev-landing round 2 done | no agents listed in this session | n/a | fresh /deduce-pr on new head |
+| processes | none | no ci-settle for this lane | yes | — |
+
+NEXT: merge origin/main (98e6a68) into track/rec-timeline; apply desk items 1–4 from the 2026-10-29 PR #10 comment.

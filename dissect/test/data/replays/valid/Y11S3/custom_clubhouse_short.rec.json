@@ -240,7 +240,7 @@
 				}
 			},
 			{
-				"id": 6366317606386794496,
+				"id": 17433283580599059032,
 				"profileID": "4a42c3a3-a930-4c12-8a56-3fd60af304c1",
 				"username": "EvilFqrtMan",
 				"teamIndex": 1,
@@ -248,7 +248,11 @@
 					"name": "Brava",
 					"id": 288200866821
 				},
-				"alliance": 0,
+				"heroName": 392233463630,
+				"alliance": 3,
+				"roleImage": 288200866784,
+				"roleName": "BRAVA",
+				"rolePortrait": 288200866808,
 				"spawn": "Shipping Dock",
 				"loadout": {
 					"primary": 38581443640,
@@ -258,7 +262,69 @@
 				}
 			}
 		],
-		"gmSettings": [],
+		"gmSettings": [
+			33993530151,
+			33993530151,
+			33993530151,
+			33993530151,
+			33993530151,
+			33993530151,
+			33993530151,
+			33993530151,
+			33993530151,
+			33993530151,
+			33993530151,
+			33993530151,
+			33993530151,
+			414278501814,
+			415183360850,
+			105840262521,
+			78755046862,
+			78755046852,
+			78755046872,
+			78755046842,
+			78755047171,
+			78755047172,
+			78755047173,
+			78755047174,
+			256357289827,
+			256357289835,
+			256357289843,
+			32950246394,
+			32950246414,
+			32950246434,
+			46704783375,
+			100403906336,
+			100403906338,
+			100403906340,
+			105840275843,
+			105840277782,
+			105840280624,
+			371595133456,
+			371595133461,
+			371595133463,
+			215036121816,
+			368855647276,
+			360152026833,
+			24649450715,
+			383000043243,
+			383000148921,
+			383000242418,
+			429499963273,
+			429499963280,
+			24649477363,
+			24649493050,
+			24649491325,
+			38039355806,
+			24649469014,
+			24649469737,
+			24649468293,
+			46460990289,
+			24649473011,
+			24649471035,
+			24649474968,
+			46460992624
+		],
 		"matchID": "279e636a-426e-47a4-a5eb-fef4139ea828"
 	},
 	"matchFeedback": [
@@ -279,12 +345,11 @@
 		},
 		{
 			"type": {
-				"name": "Kill",
-				"id": 0
+				"name": "DBNO",
+				"id": 11
 			},
 			"username": "EvilFqrtMan",
 			"target": "Mako.NKG",
-			"headshot": false,
 			"time": "2:02",
 			"timeInSeconds": 122,
 			"phase": "Action",
@@ -295,9 +360,50 @@
 				"name": "Kill",
 				"id": 0
 			},
+			"username": "EvilFqrtMan",
+			"target": "Mako.NKG",
+			"headshot": false,
+			"time": "2:02",
+			"timeInSeconds": 122,
+			"phase": "Action",
+			"elapsedSeconds": 57,
+			"weaponID": 38581443640,
+			"weaponSlot": "primary"
+		},
+		{
+			"type": {
+				"name": "Kill",
+				"id": 0
+			},
 			"username": "Zeria.67",
 			"target": "scorpion.NKG",
 			"headshot": true,
+			"time": "1:56",
+			"timeInSeconds": 116,
+			"phase": "Action",
+			"elapsedSeconds": 63,
+			"weaponID": 1366019220,
+			"weaponSlot": "primary"
+		},
+		{
+			"type": {
+				"name": "DBNO",
+				"id": 11
+			},
+			"username": "Yoejinzera.NKG",
+			"target": "Spycey.LH",
+			"time": "1:56",
+			"timeInSeconds": 116,
+			"phase": "Action",
+			"elapsedSeconds": 63
+		},
+		{
+			"type": {
+				"name": "DBNO",
+				"id": 11
+			},
+			"username": "NickB2A",
+			"target": "Note.LV",
 			"time": "1:56",
 			"timeInSeconds": 116,
 			"phase": "Action",
@@ -314,7 +420,9 @@
 			"time": "1:56",
 			"timeInSeconds": 116,
 			"phase": "Action",
-			"elapsedSeconds": 63
+			"elapsedSeconds": 63,
+			"weaponID": 1366019652,
+			"weaponSlot": "primary"
 		},
 		{
 			"type": {
@@ -327,7 +435,9 @@
 			"time": "1:55",
 			"timeInSeconds": 115,
 			"phase": "Action",
-			"elapsedSeconds": 64
+			"elapsedSeconds": 64,
+			"weaponID": 1366019400,
+			"weaponSlot": "secondary"
 		},
 		{
 			"type": {
@@ -340,7 +450,9 @@
 			"time": "1:53",
 			"timeInSeconds": 113,
 			"phase": "Action",
-			"elapsedSeconds": 66
+			"elapsedSeconds": 66,
+			"weaponID": 38581443640,
+			"weaponSlot": "primary"
 		},
 		{
 			"type": {
@@ -353,7 +465,9 @@
 			"time": "1:40",
 			"timeInSeconds": 100,
 			"phase": "Action",
-			"elapsedSeconds": 79
+			"elapsedSeconds": 79,
+			"weaponID": 1366019652,
+			"weaponSlot": "primary"
 		},
 		{
 			"type": {
@@ -366,7 +480,32 @@
 			"time": "1:32",
 			"timeInSeconds": 92,
 			"phase": "Action",
-			"elapsedSeconds": 87
+			"elapsedSeconds": 87,
+			"weaponID": 1366019652,
+			"weaponSlot": "primary"
+		},
+		{
+			"type": {
+				"name": "DBNO",
+				"id": 11
+			},
+			"target": "NickB2A",
+			"time": "0:46",
+			"timeInSeconds": 46,
+			"phase": "Action",
+			"elapsedSeconds": 133
+		},
+		{
+			"type": {
+				"name": "DBNO",
+				"id": 11
+			},
+			"username": "FallacyAsTR.NKG",
+			"target": "Berry.LH",
+			"time": "0:41",
+			"timeInSeconds": 41,
+			"phase": "Action",
+			"elapsedSeconds": 138
 		},
 		{
 			"type": {
@@ -379,7 +518,9 @@
 			"time": "0:41",
 			"timeInSeconds": 41,
 			"phase": "Action",
-			"elapsedSeconds": 138
+			"elapsedSeconds": 138,
+			"weaponID": 161289761794,
+			"weaponSlot": "primary"
 		}
 	]
 }
