@@ -193,3 +193,75 @@ func TestAtkOpSwapByPlayerObject(t *testing.T) {
 		t.Fatalf("unexpected match feedback: %+v", r.MatchFeedback)
 	}
 }
+
+// opSwapRound builds a round that ends tail bytes after a Y11S2-style operator swap
+// property (23 <player object> F93911F2 08 <u64> 22 A9260BE4 08 <op>), so the packet
+// is cut short of the 402 bytes readAtkOpSwap skips.
+func opSwapRound(playerObj uint64, tail int) []byte {
+	var b inventoryBuilder
+	b.WriteByte(0x23)
+	b.handle(playerObj)
+	b.Write([]byte{0xF9, 0x39, 0x11, 0xF2, 0x08})
+	b.handle(358196448678)
+	b.Write([]byte{0x22, 0xA9, 0x26, 0x0B, 0xE4, 0x08})
+	b.handle(uint64(Grim))
+	b.Write(make([]byte, tail))
+	return b.Bytes()
+}
+
+func readOpSwapRound(t *testing.T, b []byte, tracked bool) *Reader {
+	t.Helper()
+	quiet(t)
+	const playerObj = 0xF0066F72
+	r := &Reader{
+		b: b,
+		Header: Header{
+			CodeVersion: Y11S1,
+			Players:     []Player{{Username: "attacker", DissectID: []byte{2, 0, 0, 0}, Operator: Twitch}},
+		},
+		inventory: newInventoryState(),
+	}
+	if tracked {
+		r.trackPlayerObject(playerObj, r.Header.Players[0])
+	}
+	r.Listen([]byte{0x22, 0xA9, 0x26, 0x0B, 0xE4}, readAtkOpSwap)
+	if err := r.Read(); err != nil {
+		t.Fatal(err)
+	}
+	return r
+}
+
+func opSwapWarnings(r *Reader) (n int) {
+	for _, w := range r.Warnings {
+		if w.Listener == "readAtkOpSwap" {
+			n++
+		}
+	}
+	return n
+}
+
+// A swap packet cut short by the end of the round was still used: the swap is kept
+// and no warning is recorded.
+func TestReadAtkOpSwap_PacketAtBufferEndIsNotAWarning(t *testing.T) {
+	r := readOpSwapRound(t, opSwapRound(0xF0066F72, 20), true)
+	if r.Header.Players[0].Operator != Grim {
+		t.Fatalf("got operator %v, want Grim", r.Header.Players[0].Operator)
+	}
+	if len(r.MatchFeedback) != 1 || r.MatchFeedback[0].Type != OperatorSwap || r.MatchFeedback[0].Username != "attacker" || r.MatchFeedback[0].Operator != Grim {
+		t.Fatalf("unexpected match feedback: %+v", r.MatchFeedback)
+	}
+	if opSwapWarnings(r) != 0 {
+		t.Fatalf("want no readAtkOpSwap warning, got %+v", r.Warnings)
+	}
+}
+
+// When no swap can be applied at all, the cut-short packet is still reported.
+func TestReadAtkOpSwap_UnappliedPacketAtBufferEndWarns(t *testing.T) {
+	r := readOpSwapRound(t, opSwapRound(0xF0066F72, 20), false)
+	if r.Header.Players[0].Operator == Grim || len(r.MatchFeedback) != 0 {
+		t.Fatalf("no swap should apply: op %v, feedback %+v", r.Header.Players[0].Operator, r.MatchFeedback)
+	}
+	if opSwapWarnings(r) != 1 {
+		t.Fatalf("want one readAtkOpSwap warning, got %+v", r.Warnings)
+	}
+}
