@@ -47,6 +47,7 @@ type Reader struct {
 	pendingDefuserPlantIdx int                 // Y10S4+: index into MatchFeedback for DefuserPlantComplete/DisableComplete with unknown player (-1 = none)
 	pendingDefuserIsPlant  bool                // Y10S4+: true if pending event is plant (attacker), false if disable (defender)
 	lastPlayerScores       map[int]uint32      // Y10S4+: last known score per player index (for detecting +100 plant/disable bonus)
+	heldScores             map[[4]byte]uint32  // Y10S4+: latest score row per sbID read before the sbID could be mapped, see holdScore
 	inventory              *inventoryState     // Y8S1+: player inventories for loadouts
 	healthToSlot           map[[4]byte][4]byte // Y10S4+: maps a health component entity ID to its player slot entity ID
 	healthState            map[int]uint32      // Y10S4+: last health state per player index
