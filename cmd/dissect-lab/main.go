@@ -7,7 +7,7 @@ import (
 	"os"
 )
 
-const commandList = "segments, tlv, movement, coverage, join, graph"
+const commandList = "segments, tlv, movement, coverage, join, graph, reinforce"
 
 func main() {
 	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
@@ -34,6 +34,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		cmd = (*lab).join
 	case "graph":
 		cmd = (*lab).graph
+	case "reinforce":
+		cmd = (*lab).reinforce
 	default:
 		fmt.Fprintf(stderr, "dissect-lab: unknown command %q (want %s)\n", args[0], commandList)
 		return 2

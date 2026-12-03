@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -155,6 +156,9 @@ func TestRun_Errors(t *testing.T) { // Review Focus 5
 		{[]string{"graph", "/nonexistent.rec"}, 1, "nonexistent"},
 		{[]string{"join"}, 2, "missing"},
 		{[]string{"graph", t.TempDir()}, 2, "one round file"},
+		{[]string{"reinforce", "/nonexistent.rec"}, 1, "nonexistent"},
+		{[]string{"reinforce"}, 2, "missing"},
+		{[]string{"reinforce", "-h"}, 2, "[--markdown]"},
 		{[]string{"tlv", "-h"}, 2, "[--limit N]"},
 		{[]string{"movement", "--help", fixture(t, "Y11S3", "custom_clubhouse_short.rec")}, 2, "[--no-payload]"},
 	} {
@@ -288,6 +292,134 @@ func TestRun_GraphLegacy(t *testing.T) {
 	code := run([]string{"graph", fixture(t, "Y8S1", "quick_1.rec")}, &out, &errb)
 	if code != 1 || out.Len() != 0 || len(nonEmptyLines(errb.String())) != 1 || !strings.Contains(errb.String(), "no TLV channels") {
 		t.Errorf("code=%d out=%q err=%q", code, clip(out.String()), errb.String())
+	}
+}
+
+func TestRun_Reinforce(t *testing.T) {
+	path := fixture(t, "Y11S3", "custom_fortress_plant.rec")
+	var out, errb bytes.Buffer
+	if code := run([]string{"reinforce", path}, &out, &errb); code != 0 {
+		t.Fatal(code, errb.String())
+	}
+	lines := nonEmptyLines(out.String())
+	if len(lines) != 12 {
+		t.Fatalf("lines = %d", len(lines))
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	r, err := dissect.NewReader(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Read(); !dissect.Ok(err) {
+		t.Fatal(err)
+	}
+	defenders := map[string]bool{}
+	for _, p := range r.Header.Players {
+		if p.TeamIndex == 1 { // fortress: team 1 defends
+			defenders[p.Username] = true
+		}
+	}
+	withRule := 0
+	for i, ln := range lines {
+		var e struct {
+			Tick       uint32   `json:"tick"`
+			Kind       string   `json:"kind"`
+			Count      int      `json:"count"`
+			Remaining  int      `json:"remaining"`
+			Clock      string   `json:"clock"`
+			Phase      string   `json:"phase"`
+			Objects    []string `json:"objects"`
+			Candidates []struct {
+				Player   string `json:"player"`
+				Dt       int    `json:"dt"`
+				Defender bool   `json:"defender"`
+			} `json:"candidates"`
+			Rule string `json:"rule"`
+		}
+		if err := json.Unmarshal([]byte(ln), &e); err != nil {
+			t.Fatal(err)
+		}
+		if (i == 6 || i == 9) != (e.Kind == "cancel") || e.Count != 1 || len(e.Objects) != 1 || e.Clock == "" || e.Phase == "" {
+			t.Errorf("line %d: %s", i, ln)
+		}
+		last := -1
+		for _, c := range e.Candidates {
+			if c.Dt < 0 || c.Dt > 70 || c.Dt < last || c.Player == "" || c.Defender != defenders[c.Player] {
+				t.Errorf("line %d candidate %+v", i, c)
+			}
+			last = c.Dt
+		}
+		if e.Rule != "" {
+			withRule++
+			if e.Kind != "start" || !defenders[e.Rule] {
+				t.Errorf("line %d rule %q", i, e.Rule)
+			}
+		}
+	}
+	if withRule < 8 {
+		t.Errorf("rule names a placer on %d of 10 starts", withRule)
+	}
+	out.Reset()
+	if code := run([]string{"reinforce", "--markdown", path}, &out, &errb); code != 0 {
+		t.Fatal(code, errb.String())
+	}
+	md := nonEmptyLines(out.String())
+	if len(md) != 2+12 || !strings.HasPrefix(md[0], "| # |") || !strings.Contains(md[2+6], "cancel") {
+		t.Fatalf("markdown:\n%s", out.String())
+	}
+}
+
+func TestRoundClock(t *testing.T) {
+	for _, tc := range []struct {
+		ms   uint32
+		want string
+	}{{0, "0:00"}, {1, "0:01"}, {1000, "0:01"}, {44000, "0:44"}, {44001, "0:45"}, {179917, "3:00"}, {60000, "1:00"}} {
+		if got := roundClock(tc.ms); got != tc.want {
+			t.Errorf("roundClock(%d) = %s, want %s", tc.ms, got, tc.want)
+		}
+	}
+}
+
+func TestPlacerCandidates(t *testing.T) {
+	flags := map[string][]uint32{"atk": {95, 100}, "d1": {99, 170}, "d2": {171}, "d3": {130}, "d4": {130}}
+	got := placerCandidates(flags, map[string]bool{"d1": true, "d2": true, "d3": true, "d4": true}, 100)
+	want := []reinforceCandidate{{"atk", 0, false}, {"d3", 30, true}, {"d4", 30, true}, {"d1", 70, true}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %+v, want %+v", got, want)
+	}
+	if r := earliestDefender(got); r != "" {
+		t.Errorf("tie: %q", r)
+	}
+	if r := earliestDefender(want[:2]); r != "d3" {
+		t.Errorf("earlier attacker must not win: %q", r)
+	}
+	if r := earliestDefender(want[:1]); r != "" {
+		t.Errorf("no defender: %q", r)
+	}
+	if r := earliestDefender([]reinforceCandidate{{"d1", 5, true}, {"d2", 6, true}}); r != "d1" {
+		t.Errorf("unique earliest: %q", r)
+	}
+}
+
+func TestIsPlayerFlagClear(t *testing.T) {
+	for _, tc := range []struct {
+		tok  wire.Token
+		want bool
+	}{
+		{wire.Token{Op: wire.OpValueNamed, Field: fieldPlayerFlag, Value: []byte{0}}, true},
+		{wire.Token{Op: wire.OpValue, Field: fieldPlayerFlag, Value: []byte{0}}, true},
+		{wire.Token{Op: wire.OpValueNamed, Field: fieldPlayerFlag, Value: []byte{1}}, false},
+		{wire.Token{Op: wire.OpValueNamed, Field: fieldPlayerFlag, Value: []byte{0, 0, 0, 0}}, false},
+		{wire.Token{Op: wire.OpValueNamed, Field: wire.FieldID{1, 2, 3, 4}, Value: []byte{0}}, false},
+		{wire.Token{Op: wire.OpRefNamed, Field: fieldPlayerFlag}, false},
+	} {
+		if got := isPlayerFlagClear(tc.tok); got != tc.want {
+			t.Errorf("%+v: %v", tc.tok, got)
+		}
 	}
 }
 
