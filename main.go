@@ -82,6 +82,7 @@ func setup() {
 	pflag.String("timeline", "", "write a <round>.timeline.json sidecar per round into this directory")
 	pflag.Bool("info", false, "prints the replay header")
 	pflag.BoolP("version", "v", false, "prints the version")
+	pflag.String("schema", "", "prints the JSON Schema of an output: round, match or timeline")
 	pflag.Parse()
 	if err := viper.BindPFlags(pflag.CommandLine); err != nil {
 		log.Fatal().Err(err)
@@ -94,8 +95,11 @@ func setup() {
 	if viper.GetBool("version") {
 		zerolog.SetGlobalLevel(zerolog.InfoLevel)
 		log.Info().Msgf("r6-dissect version: %s", Version)
-		log.Info().Msg("https://github.com/redraskal/r6-dissect")
+		log.Info().Msg("https://github.com/prestonwillis10/r6-dissect")
 		os.Exit(0)
+	}
+	if pflag.CommandLine.Changed("schema") {
+		os.Exit(printSchema(os.Stdout, os.Stderr, viper.GetString("schema"), len(pflag.Args())))
 	}
 	extra := len(pflag.Args())
 	if extra < 1 && !piped(os.Stdin) {

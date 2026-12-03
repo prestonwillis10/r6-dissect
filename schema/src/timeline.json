@@ -1,0 +1,44 @@
+{
+  "title": "r6-dissect round timeline (version 1)",
+  "description": "`--timeline <dir>` writes one sidecar per round next to the normal output. The round or match JSON is unchanged. The sidecar is named after the `.rec` file without its extension plus `.timeline.json`, and `<dir>` is created if missing. It is compact JSON. Excel output ignores the flag. The schema is open: a newer parser can add properties.",
+  "type": "object",
+  "required": [
+    "version",
+    "clock",
+    "entities",
+    "events",
+    "coverage"
+  ],
+  "properties": {
+    "version": {
+      "description": "The sidecar format version: 1 for this schema.",
+      "type": "integer"
+    },
+    "clock": {
+      "description": "The round clock: the tick range of the round and where each clock phase starts.",
+      "$ref": "#/$defs/timelineClock"
+    },
+    "entities": {
+      "description": "`entities` lists the player objects and the defuser pawns that resolve to a player (`owner`).",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/timelineEntity"
+      }
+    },
+    "events": {
+      "description": "`events` has one entry per `matchFeedback` entry, in the same order, with the same `type`, `actor`/`target` and `phase`. `seq` is the index into `matchFeedback`.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/timelineEvent"
+      }
+    },
+    "reinforcements": {
+      "description": "`reinforcements` (Y11S2+, omitted when the round has no single reinforcement counter) is the defending team's pool: `team` (header team index), `initial` (`initialStatus` `observed` from the round-start snapshot, or `assumed`), `remaining`, `used` (`initial − remaining`), `started` and `cancelled` (`started − cancelled == used`). Its `events` hold one entry per counter change, `kind` `start` or `cancel`, with `tick`, `elapsedMs`, `roundClockMs`, `phase`, `count`, `remaining` and the round-local `objects` whose state changed in that tick. The sidecar does not say who placed a reinforcement.",
+      "$ref": "#/$defs/timelineReinforcements"
+    },
+    "coverage": {
+      "description": "How much of the round the decoders read. A round whose coverage voids the timeline gets no sidecar but a `timelineError` with these fields (see the round schema).",
+      "$ref": "#/$defs/timelineCoverage"
+    }
+  }
+}

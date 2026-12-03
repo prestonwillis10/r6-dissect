@@ -1,0 +1,5 @@
+{
+  "title": "r6-dissect round output",
+  "description": "The JSON r6-dissect writes for one round (`r6-dissect <round>.rec`). The schema is open: a newer parser can add properties.",
+  "$ref": "#/$defs/round"
+}

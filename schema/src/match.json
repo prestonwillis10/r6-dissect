@@ -1,0 +1,32 @@
+{
+  "title": "r6-dissect match output",
+  "description": "The JSON r6-dissect writes for a match folder (`r6-dissect <match folder>`). The schema is open: a newer parser can add properties.",
+  "type": "object",
+  "required": [
+    "rounds",
+    "stats"
+  ],
+  "properties": {
+    "rounds": {
+      "description": "The rounds that could be read, in file order. A skipped round is left out and listed in `skippedRounds`.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/round"
+      }
+    },
+    "stats": {
+      "description": "One row per player over the match, matched across rounds by `username`.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/matchStats"
+      }
+    },
+    "skippedRounds": {
+      "description": "A round file that cannot be read (empty, unreadable, or cut inside a zstd frame) is skipped: the match JSON lists it under `skippedRounds` (`file`, `index` = its 0-based position in the folder, `error`), stderr gets a `round skipped` line, and the CLI still exits 0. If no round file in the folder can be read, it exits 1. A file cut exactly at a zstd frame boundary is not detected: it reads as a shorter round, with no warning.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/skippedRound"
+      }
+    }
+  }
+}
