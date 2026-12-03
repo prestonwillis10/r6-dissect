@@ -435,3 +435,18 @@ func TestWriteRound_EqualsMatchRound(t *testing.T) {
 		})
 	}
 }
+
+// A round file that cannot be read is skipped; --timeline still writes the other rounds'
+// sidecars (C-RT-14: the sidecar loop must not dereference the skipped round).
+func TestWriteMatch_TimelineSkipsUnreadableRound(t *testing.T) {
+	dir := t.TempDir()
+	in := openMatchFolder(t, map[string][]byte{"R01.rec": fixture(t), "R02.rec": {}})
+	var buf bytes.Buffer
+	if err := writeMatch(in, JSON, &buf, dir); err != nil {
+		t.Fatal(err)
+	}
+	entries, _ := os.ReadDir(dir)
+	if len(entries) != 1 || entries[0].Name() != "R01"+sidecarExt {
+		t.Fatalf("want one sidecar R01%s, got %v", sidecarExt, entries)
+	}
+}
