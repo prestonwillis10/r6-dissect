@@ -100,7 +100,7 @@ func readPlayer(r *Reader) error {
 	if r.playersRead > 10 {
 		if role := Operator(op).Role(); role == Attack || role == Defense {
 			if team := r.getTeamByRole(role); team >= 0 {
-				teamIndex = team
+				teamIndex = 0
 			}
 		}
 	}
