@@ -301,15 +301,21 @@ func TestBuildEvent_OperatorMatchesLegacyForUnknownOperator(t *testing.T) {
 	}
 }
 
-// buildTimeline runs after nameUnknownSwapOperators, so a named unknown operator reaches the sidecar.
+// buildTimeline runs after nameUnknownSwapOperators, so a named unknown operator reaches the
+// sidecar. No fixture holds an unknown operator, so the order is pinned on the two call
+// statements in Read (each must occur exactly once as a statement, not in a comment).
 func TestRead_TimelineAfterOperatorNaming(t *testing.T) {
 	src, err := os.ReadFile("reader.go")
 	if err != nil {
 		t.Fatal(err)
 	}
 	s := string(src)
-	name, build := strings.Index(s, "r.nameUnknownSwapOperators()"), strings.Index(s, "buildTimeline(r)")
-	if name < 0 || build < 0 || build < name {
-		t.Fatalf("buildTimeline must run after nameUnknownSwapOperators (name=%d build=%d)", name, build)
+	const name = "\n\tr.nameUnknownSwapOperators()\n"
+	const build = "\n\t\tr.timeline, r.timelineErr = buildTimeline(r)\n"
+	if strings.Count(s, name) != 1 || strings.Count(s, build) != 1 {
+		t.Fatalf("want one call statement each: name=%d build=%d", strings.Count(s, name), strings.Count(s, build))
+	}
+	if strings.Index(s, build) < strings.Index(s, name) {
+		t.Fatal("buildTimeline must run after nameUnknownSwapOperators")
 	}
 }
