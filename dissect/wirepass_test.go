@@ -1,6 +1,7 @@
 package dissect
 
 import (
+	"encoding/json"
 	"fmt"
 	"path/filepath"
 	"reflect"
@@ -243,5 +244,58 @@ func TestReinforce_InitialFromPrelude(t *testing.T) {
 				t.Errorf("%s: snapshot lookups %d, initial %d (observed %v)", path, got.snapshotLookups, got.initial, got.haveInitial)
 			}
 		}
+	}
+}
+
+// A panic in a tracker the sidecar is assembled from loses the sidecar, not the round.
+func TestWirePass_CoreTrackerPanic(t *testing.T) {
+	resetWireTrackers(t)
+	registerWireTracker(10, true, newClockGraphTracker)
+	registerWireTracker(20, true, func(p *wirePass) wireTracker {
+		p.reinf = newReinforceTracker(0, false)
+		return &reinforceWireTracker{} // nil tracker: its first stream token panics
+	})
+	r := readFixtureRound(t, wirePassFixture("Y11S3", "custom_lair_plant_stop.rec"), true)
+	if len(r.Warnings) != 1 || r.Warnings[0].Listener != "wirePass" || !strings.Contains(r.Warnings[0].Error, "reinforceWireTracker") {
+		t.Fatalf("warnings %+v", r.Warnings)
+	}
+	if _, err := r.Timeline(); err == nil || !strings.Contains(err.Error(), "wire pass: panic in tracker") {
+		t.Fatalf("timeline error %v", err)
+	}
+}
+
+func TestOutput_Bans(t *testing.T) {
+	keyOf := func(r *Reader) (json.RawMessage, bool) {
+		b, err := json.Marshal(r.Output())
+		if err != nil {
+			t.Fatal(err)
+		}
+		var m map[string]json.RawMessage
+		if err := json.Unmarshal(b, &m); err != nil {
+			t.Fatal(err)
+		}
+		v, ok := m["bans"]
+		return v, ok
+	}
+	if v, ok := keyOf(&Reader{}); ok {
+		t.Errorf("not read: bans = %s, want the key absent", v)
+	}
+	if v, ok := keyOf(&Reader{bansRead: true}); !ok || string(v) != "[]" {
+		t.Errorf("read, none: bans = %s (present %v), want []", v, ok)
+	}
+	kapkan := Operator(92270641980)
+	unknown := Operator(123456789)
+	r := &Reader{bansRead: true, bans: []OperatorBan{
+		{TeamIndex: 0, Side: Defense, Slot: 0, Operator: &kapkan, PortraitID: 27880706822},
+		{TeamIndex: 1, Side: Attack, Slot: 2, PortraitID: 1},
+		{TeamIndex: 1, Side: Attack, Slot: 1, Operator: &unknown, PortraitID: 2, operatorName: "NewOp"},
+	}}
+	v, _ := keyOf(r)
+	want := `[{"teamIndex":0,"side":"Defense","slot":0,"operator":{"name":"` + kapkan.String() + `","id":92270641980},"portraitID":27880706822},` +
+		`{"teamIndex":1,"side":"Attack","slot":2,"portraitID":1},` +
+		// a renamed operator's key moves to the end, as Player and MatchUpdate do
+		`{"teamIndex":1,"side":"Attack","slot":1,"portraitID":2,"operator":{"name":"NewOp","id":123456789}}]`
+	if string(v) != want {
+		t.Errorf("bans = %s\nwant   %s", v, want)
 	}
 }
