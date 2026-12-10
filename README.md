@@ -154,6 +154,7 @@ The sidecar is named after the `.rec` file without its extension plus `.timeline
 - `phases` lists the clock phases (`Prep`, `Action`, `PostPlant`) with the tick and clock value where each starts.
 - `entities` lists the player objects and the defuser pawns that resolve to a player (`owner`).
 - `reinforcements` (Y11S2+, omitted when the round has no single reinforcement counter) is the defending team's pool: `team` (header team index), `initial` (`initialStatus` `observed` from the round-start snapshot, or `assumed`), `remaining`, `used` (`initial − remaining`), `started` and `cancelled` (`started − cancelled == used`). Its `events` hold one entry per counter change, `kind` `start` or `cancel`, with `tick`, `elapsedMs`, `roundClockMs`, `phase`, `count`, `remaining` and the round-local `objects` whose state changed in that tick. The sidecar does not say who placed a reinforcement.
+- `timeSeconds` (on `events`, `clock.phases` and `reinforcements.events`) is the recording time of a tick, in seconds since the first frame, read from the replay's frame time table; it is omitted when the replay has no such table or the table does not cover the tick. Ticks are frames of the recording player's game, so the tick rate differs between recordings (between about 120 and 220 ticks per second on the Y11 files we measured); `clock.ticksPerSecond` is the round's average. `clock.end` (`tick`, and `timeSeconds` when the table covers it) is the tick the round was decided.
 
 ### timelineError
 
