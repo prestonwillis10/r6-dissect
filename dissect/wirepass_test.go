@@ -183,7 +183,7 @@ func TestWirePass_TrackerPanic(t *testing.T) {
 	}
 }
 
-func TestWirePass_PanicInCoreTracker(t *testing.T) {
+func TestWirePass_ConstructorPanic(t *testing.T) {
 	// A panic in the pass itself (here: a tracker constructor) loses the wire facts, not the round.
 	saved := wireTrackers
 	t.Cleanup(func() { wireTrackers = saved })
@@ -242,6 +242,34 @@ func TestReinforce_InitialFromPrelude(t *testing.T) {
 			}
 			if got.snapshotLookups != 0 || !got.haveInitial || got.initial != 10 {
 				t.Errorf("%s: snapshot lookups %d, initial %d (observed %v)", path, got.snapshotLookups, got.initial, got.haveInitial)
+			}
+		}
+	}
+}
+
+// When the HUD prelude carries no counter token, the counter's initial value comes from the byte
+// search before the first TLV envelope, as it did before the wire pass.
+func TestReinforce_InitialFallback(t *testing.T) {
+	for _, season := range []string{"Y11S2", "Y11S3"} {
+		paths, err := filepath.Glob(filepath.Join(wirePassFixtureDir, season, "*.rec"))
+		if err != nil || len(paths) == 0 {
+			t.Fatal(season, err)
+		}
+		for _, path := range paths {
+			var got *reinforceTracker
+			// The hook runs before Read releases the buffer, so the search sees the round's bytes.
+			setWirePassHook(t, func(p *wirePass) {
+				w := &reinforceWireTracker{t: newReinforceTracker(0, false)}
+				w.preludeDone(p)
+				got = w.t
+			})
+			readFixtureRound(t, path, true)
+			if got == nil {
+				t.Errorf("%s: the wire pass did not run", path)
+				continue
+			}
+			if got.snapshotLookups != 1 || !got.haveInitial || got.initial != 10 {
+				t.Errorf("%s: snapshot lookups %d, initial %d (found %v)", path, got.snapshotLookups, got.initial, got.haveInitial)
 			}
 		}
 	}
