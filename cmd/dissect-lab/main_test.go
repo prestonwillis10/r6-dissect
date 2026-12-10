@@ -455,7 +455,7 @@ func clip(s string) string {
 }
 
 func TestRegistry(t *testing.T) {
-	want := []string{"bans", "coverage", "graph", "join", "movement", "reinforce", "segments", "tlv"}
+	want := []string{"bans", "coverage", "graph", "join", "movement", "refrule", "reinforce", "segments", "tlv"}
 	if got := commandNames(); !reflect.DeepEqual(got, want) {
 		t.Fatalf("registered %v, want %v", got, want)
 	}
@@ -527,5 +527,36 @@ func TestRun_BansNoViewModel(t *testing.T) {
 	}
 	if out.Len() != 0 {
 		t.Errorf("Y9S1 printed bans: %s", out.String())
+	}
+}
+
+func TestRun_RefRule(t *testing.T) {
+	var out, errb bytes.Buffer
+	if code := run([]string{"refrule", fixture(t, "Y11S3", "custom_lair_plant_stop.rec")}, &out, &errb); code != 0 {
+		t.Fatal(code, errb.String())
+	}
+	lines := nonEmptyLines(out.String())
+	if len(lines) != 1 {
+		t.Fatalf("lines = %d", len(lines))
+	}
+	var obj map[string]any
+	if err := json.Unmarshal([]byte(lines[0]), &obj); err != nil {
+		t.Fatal(err)
+	}
+	for _, k := range []string{"tokensAfterRef", "fieldsMultiClassTarget", "fieldsMultiClassOwner"} {
+		v, ok := obj[k].(float64)
+		if !ok || v < 0 || v != float64(int64(v)) {
+			t.Errorf("%s = %v, want a non-negative integer", k, obj[k])
+		}
+	}
+	if obj["tokensAfterRef"].(float64) == 0 {
+		t.Error("no value token follows a reference")
+	}
+	for _, args := range [][]string{{"refrule"}, {"refrule", "/nonexistent.rec"}} {
+		out.Reset()
+		errb.Reset()
+		if code := run(args, &out, &errb); code == 0 || out.Len() != 0 {
+			t.Errorf("%v: code %d out %q", args, code, out.String())
+		}
 	}
 }

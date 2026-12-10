@@ -23,14 +23,25 @@ type Timeline struct {
 }
 
 type TimelineClock struct {
-	TickFirst uint32          `json:"tickFirst"`
-	TickLast  uint32          `json:"tickLast"`
-	Phases    []TimelinePhase `json:"phases"`
+	TickFirst uint32 `json:"tickFirst"`
+	TickLast  uint32 `json:"tickLast"`
+	// End is the tick the round ended, when the replay says so.
+	End *TimelineClockEnd `json:"end,omitempty"`
+	// TicksPerSecond is the round's mean tick rate, when the frame time table is present.
+	TicksPerSecond float64         `json:"ticksPerSecond,omitempty"`
+	Phases         []TimelinePhase `json:"phases"`
+}
+
+// TimelineClockEnd is the end of the round.
+type TimelineClockEnd struct {
+	Tick        uint32   `json:"tick"`
+	TimeSeconds *float64 `json:"timeSeconds,omitempty"`
 }
 
 type TimelinePhase struct {
 	Phase        RoundPhase `json:"phase"`
 	Tick         uint32     `json:"tick"`
+	TimeSeconds  *float64   `json:"timeSeconds,omitempty"` // seconds since the first frame of the recording
 	RoundClockMs uint32     `json:"roundClockMs"`
 }
 
@@ -46,6 +57,7 @@ type TimelineEntity struct {
 type TimelineEvent struct {
 	Seq          int             `json:"seq"`
 	Tick         uint32          `json:"tick"`
+	TimeSeconds  *float64        `json:"timeSeconds,omitempty"` // seconds since the first frame of the recording
 	ElapsedMs    int64           `json:"elapsedMs"`
 	RoundClockMs uint32          `json:"roundClockMs"`
 	Phase        RoundPhase      `json:"phase"`
@@ -58,8 +70,19 @@ type TimelineEvent struct {
 
 // TimelinePositions is reserved for a later plan and always nil today.
 type TimelinePositions struct {
-	SampleHz int   `json:"sampleHz"`
-	Samples  []any `json:"samples"`
+	SampleHz int                `json:"sampleHz"`
+	Samples  []TimelinePosition `json:"samples"`
+}
+
+// TimelinePosition is one position sample of an entity.
+type TimelinePosition struct {
+	Tick        uint32   `json:"tick"`
+	TimeSeconds *float64 `json:"timeSeconds,omitempty"`
+	Entity      string   `json:"entity"`
+	X           float32  `json:"x"`
+	Y           float32  `json:"y"`
+	Z           float32  `json:"z"`
+	Yaw         float32  `json:"yaw"`
 }
 
 type TimelineCoverage struct {
@@ -88,6 +111,7 @@ type TimelineReinforcements struct {
 // whose state changed in the same tick.
 type TimelineReinforcement struct {
 	Tick         uint32     `json:"tick"`
+	TimeSeconds  *float64   `json:"timeSeconds,omitempty"` // seconds since the first frame of the recording
 	ElapsedMs    int64      `json:"elapsedMs"`
 	RoundClockMs uint32     `json:"roundClockMs"`
 	Phase        RoundPhase `json:"phase,omitempty"`
@@ -95,7 +119,11 @@ type TimelineReinforcement struct {
 	Count        int        `json:"count"` // |delta|
 	Remaining    int        `json:"remaining"`
 	Objects      []string   `json:"objects,omitempty"`
-	Status       string     `json:"status"` // "observed"
+	// Player is the username of the player who placed the reinforcement, when the replay says so.
+	Player       string `json:"player,omitempty"`
+	PlayerStatus string `json:"playerStatus,omitempty"`
+	Object       string `json:"object,omitempty"` // the reinforcement entity, 16 hex digits
+	Status       string `json:"status"`           // "observed"
 }
 
 // TimelineError explains why no timeline was built. The round itself is still read.
@@ -191,9 +219,11 @@ func ratio(n, d int) float64 {
 	return float64(n) / float64(d)
 }
 
-func buildTimeline(r *Reader) (*Timeline, *TimelineError) {
-	l, err := wire.Walk(r.b)
-	if err != nil || len(l.ChannelsOf(wire.PayloadTLV)) == 0 {
+// timelineGates checks, before the wire pass, that a sidecar can be built for the round: the
+// layout walked and has TLV channels, the round is Y11S2 or later, and the TLV channels have
+// envelopes. It returns the tick index of the TLV envelopes.
+func timelineGates(r *Reader, l wire.Layout, walked bool) (*tickIndex, *TimelineError) {
+	if !walked || len(l.ChannelsOf(wire.PayloadTLV)) == 0 {
 		return nil, &TimelineError{Reason: "no TLV channels (legacy or unsupported layout)"}
 	}
 	if r.Header.CodeVersion < Y11S2 {
@@ -203,26 +233,50 @@ func buildTimeline(r *Reader) (*Timeline, *TimelineError) {
 	if len(idx.spans) == 0 {
 		return nil, &TimelineError{Reason: "no TLV envelopes"}
 	}
-	clock := newMsClock()
-	graph := wire.NewGraph()
-	reinf := newReinforceTracker(snapshotInitial(r.b, idx.spans[0].start))
-	st, err := wire.DecodeTLV(r.b, l, func(tick uint32, t wire.Token) error {
-		clock.observe(tick, t)
-		graph.Add(tick, t)
-		reinf.observe(tick, t)
-		return nil
-	})
+	return idx, nil
+}
+
+func init() { registerWireTracker(10, true, newClockGraphTracker) }
+
+// clockGraphTracker feeds the HUD stream to the millisecond clock and the object graph the
+// sidecar is assembled from. It ignores the prelude tokens: the sidecar's clock and classes come
+// from the stream.
+type clockGraphTracker struct {
+	clock *msClock
+	graph *wire.Graph
+}
+
+func newClockGraphTracker(p *wirePass) wireTracker {
+	t := &clockGraphTracker{clock: newMsClock(), graph: wire.NewGraph()}
+	p.clock = t.clock
+	return t
+}
+
+func (t *clockGraphTracker) hud(tick uint32, prelude bool, tok wire.Token) {
+	if prelude {
+		return
+	}
+	t.clock.observe(tick, tok)
+	t.graph.Add(tick, tok)
+}
+
+func (t *clockGraphTracker) finish(*wirePass) {}
+
+// assembleTimeline builds the sidecar from the wire pass: the HUD stream's decode statistics and
+// error, the movement decode, the clock, the graph and the reinforcement counter. A round whose
+// segmenter left too many bytes unplaced gets a *TimelineError with the coverage instead.
+func assembleTimeline(r *Reader, l wire.Layout, idx *tickIndex, st wire.TLVStats, tlvErr error,
+	ms wire.MovementStats, msErr error, clock *msClock, graph *wire.Graph, reinf *reinforceTracker) (*Timeline, *TimelineError) {
 	cov := TimelineCoverage{
 		UnplacedFraction: ratio(l.UnplacedBytes(), l.Size),
 		TLVErrors:        len(st.Errors),
 		TLVTokens:        st.Tokens,
 	}
-	if err != nil {
-		return nil, &TimelineError{Reason: "TLV decode: " + err.Error(), Coverage: &cov}
+	if tlvErr != nil {
+		return nil, &TimelineError{Reason: "TLV decode: " + tlvErr.Error(), Coverage: &cov}
 	}
-	ms, err := wire.DecodeMovement(r.b, l, nil)
-	if err != nil {
-		return nil, &TimelineError{Reason: "movement decode: " + err.Error(), Coverage: &cov}
+	if msErr != nil {
+		return nil, &TimelineError{Reason: "movement decode: " + msErr.Error(), Coverage: &cov}
 	}
 	cov.MovementRecords = ms.Records
 	cov.MovementBadFraction = ratio(ms.BadEnvelopes, ms.Envelopes)
