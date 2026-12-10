@@ -57,7 +57,7 @@ func baseEntities() []TimelineEntity {
 }
 
 func TestCharacterTracker(t *testing.T) {
-	t.Run("characters are added in id order and existing entities keep theirs", func(t *testing.T) {
+	t.Run("characters are added in id order, existing entities keep theirs, players without one get none", func(t *testing.T) {
 		tl := &Timeline{Entities: baseEntities()}
 		p := controllerPass(tl, ctlEntry(101, trA, 102, trB), ctlEntry(101, trC, 999, wire.Handle{0xee}))
 		(&characterTracker{}).finish(p)
@@ -130,16 +130,6 @@ func TestCharacterTracker(t *testing.T) {
 		(&characterTracker{}).finish(p)
 		if !reflect.DeepEqual(tl.Entities, baseEntities()) || len(p.characters) != 0 || len(p.r.Warnings) != 0 {
 			t.Errorf("entities %+v characters %v warnings %+v", tl.Entities, p.characters, p.r.Warnings)
-		}
-	})
-	t.Run("a player with no character gets no entity", func(t *testing.T) {
-		tl := &Timeline{Entities: baseEntities()}
-		p := controllerPass(tl, ctlEntry(101, trA))
-		(&characterTracker{}).finish(p)
-		for _, e := range tl.Entities {
-			if e.Kind == "character" && e.Owner != "P1" {
-				t.Errorf("unexpected character %+v", e)
-			}
 		}
 	})
 }
