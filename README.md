@@ -11,6 +11,7 @@ Download the latest version here: https://github.com/redraskal/r6-dissect/releas
 ## Features
 - **Match Info** — Game version, map, gamemode, match type, teams, players, operators
 - **Match Feedback** — Kills, teamkills, headshots, DBNOs (downs) and revives (Y10S4+), objective locates, defuser plants/disables, BattlEye bans, DCs
+- **Operator Bans** — The operators each team banned, per round (Y10S4+ replays that have a ban phase)
 - **Round Timeline** — Every event has a round phase and a monotonic time since the action phase started
 - **Scoreboard** — Per-player kills, assists, deaths, and scores with kill/death reconciliation
 - **Output Formats** — JSON or Excel (.xlsx)
@@ -115,6 +116,25 @@ See example outputs in [/examples](https://github.com/redraskal/r6-dissect/tree/
 | `Revive` events | Y10S4+. `target` is the revived player. `username` is the reviver, if one could be found. |
 
 On Y10S4+ replays, the defuser planter/disabler is read from the defuser packets; if that player cannot be resolved, they are inferred from the +100 score bonus or the last player alive. A `DefuserDisableComplete` is added when defense wins a round after a plant without one being recorded. On Y10S4+ replays, the killer of a kill can be corrected from the scoreboard when the kill feed and the scoreboard disagree. Downs and revives are read from each player's health state; the reviver is inferred from the +50 score bonus of a teammate within 3 seconds of the revive.
+
+### Bans
+Round JSON, Y10S4+. `bans` lists the operators banned in the round, read from the ban panel data the replay carries:
+
+```jsonc
+"bans": [
+  { "teamIndex": 0,          // header team that made the ban
+    "side": "Defense",       // side of the banned operator: the side teamIndex is not playing this round
+    "slot": 0,               // 0..2, position in that team's list
+    "operator": { "name": "Kapkan", "id": 92270641980 },  // as players[].operator; omitted when the portrait is unknown
+    "portraitID": 27880706822 }
+]
+```
+
+- The key is absent when the replay has no ban phase data (older seasons, modes without bans) or the wire pass did not run. `[]` means the ban phase data is there and no operator is banned, for example when every ban slot ran out of time without a pick.
+- A team's list is what the in-game ban panel shows for that round; the first round a ban appears in is the round it took effect.
+- `portraitID` is the id space of `players[].rolePortrait`. A ban of an operator newer than this build has no `operator` and adds a `bans` warning naming the id.
+- A team's bans are operators of the side it is not playing. A replay where that does not hold keeps the bans as read and gets one `bans` warning.
+- Checked on custom games of Y11S2 (build 9838928) and Y11S3 only: the committed fixtures and 42 local rounds from 5 matches, in which the ban data was read in 42 and an operator was named in 40. Ranked and league replays and seasons before Y11S2 have not been checked.
 
 ### Round warnings
 A round can carry `warnings` when a part of the replay could not be read, for example because a newer game build moved a marker the parser looks for. The packet that failed is skipped and the rest of the round is still read; each entry says what may be missing: `listener` (the parser function), `pattern` (the bytes it looks for), `error`, `count` (how many packets failed that way) and `firstOffset` (where the first failing match starts in the decompressed round). The key is absent when nothing failed.
@@ -224,6 +244,7 @@ lib.dissect_free(ptr)
 | `join <round.rec>` | One line per timeline event with seq, type, actor, target, tick, elapsed and round-clock milliseconds, phase and status. Fails on layouts the timeline cannot read. |
 | `graph <round.rec>` | One line per ownership edge in tick order, with `ownerPlayer` set when the owner belongs to a player. Fails on layouts the timeline cannot read. |
 | `refrule <round.rec>` | A single line measuring which object a value token after a reference op belongs to (see `docs/wire-coverage.md`, "Reference receiver rule"). |
+| `bans <round.rec>` | One line per ban slot of the HUD ban view model with team, slot, state, result, portrait, operator, side, banned and source (`"prelude"` or the tick). Prints nothing when the round has no ban view model. |
 
 Channels are named from their header id (`HUD`, `Entity`, `Timeline`, ...; `name` in `segments` and `coverage`), and the walk starts right after the block chain at the start of the buffer (the prelude); both are described in `docs/wire-coverage.md`.
 
