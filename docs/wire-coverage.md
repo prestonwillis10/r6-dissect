@@ -49,3 +49,17 @@ Fixture values (team = header index of the defenders):
 | Y11S3/custom_clubhouse_short | 0 | 9 8 7 6 5 4 3 2 1 0 | 10 | 0 |
 | Y11S3/custom_fortress_plant | 1 | 9 8 7 6 5 4 5 4 3 4 3 2 | 8 | 2 |
 | Y11S3/custom_lair_plant_stop | 1 | 9 8 7 6 5 4 3 2 1 | 9 | 0 |
+
+## Reference receiver rule
+
+`wire.DecodeBlock` makes a reference op's target the current object for the value tokens without an explicit receiver that follow it in the same block (the target rule). r6-rec-reverse keeps the reference's owner as the current object (the owner rule). `dissect-lab refrule <round.rec>` decodes the HUD prelude block and the HUD stream, places every such token under both rules, and counts the fields whose tokens land on objects of more than one class (`wire.Graph.Class`); the rule with the lower count is the one the data supports. Run from the repository root, at the commit that added the command:
+
+```text
+Y11S2/custom_early_plant     {"tokensAfterRef":1642,"tokensDiffer":1048,"fieldsTarget":63,"fieldsOwner":63,"fieldsMultiClassTarget":25,"fieldsMultiClassOwner":5,"supported":"owner"}
+Y11S2/custom_solid_snake     {"tokensAfterRef":1974,"tokensDiffer":1220,"fieldsTarget":63,"fieldsOwner":63,"fieldsMultiClassTarget":26,"fieldsMultiClassOwner":5,"supported":"owner"}
+Y11S3/custom_clubhouse_short {"tokensAfterRef":1558,"tokensDiffer":1039,"fieldsTarget":59,"fieldsOwner":59,"fieldsMultiClassTarget":25,"fieldsMultiClassOwner":6,"supported":"owner"}
+Y11S3/custom_fortress_plant  {"tokensAfterRef":1444,"tokensDiffer":883,"fieldsTarget":71,"fieldsOwner":71,"fieldsMultiClassTarget":26,"fieldsMultiClassOwner":5,"supported":"owner"}
+Y11S3/custom_lair_plant_stop {"tokensAfterRef":1759,"tokensDiffer":1174,"fieldsTarget":59,"fieldsOwner":59,"fieldsMultiClassTarget":25,"fieldsMultiClassOwner":5,"supported":"owner"}
+```
+
+The owner rule leaves 4.2 to 5.2 times fewer fields on more than one class on every fixture, so the data supports the owner rule; `DecodeBlock` is not changed here (bans and the reinforcement counter read correctly under the target rule), and a field that shows up on an unexpected object after a reference is most likely the reference owner's.
