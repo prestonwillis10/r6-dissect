@@ -453,3 +453,31 @@ func clip(s string) string {
 	}
 	return s
 }
+
+func TestRegistry(t *testing.T) {
+	want := []string{"coverage", "graph", "join", "movement", "reinforce", "segments", "tlv"}
+	if got := commandNames(); !reflect.DeepEqual(got, want) {
+		t.Fatalf("registered %v, want %v", got, want)
+	}
+	func() {
+		defer func() {
+			if recover() == nil {
+				t.Error("registering tlv twice did not panic")
+			}
+		}()
+		register("tlv", (*lab).tlv)
+	}()
+	var out, errb bytes.Buffer
+	if code := run([]string{"nope"}, &out, &errb); code != 2 || out.Len() != 0 {
+		t.Fatalf("code %d out %q", code, out.String())
+	}
+	for _, name := range want {
+		if !strings.Contains(errb.String(), name) {
+			t.Errorf("stderr does not name %q: %s", name, errb.String())
+		}
+	}
+	errb.Reset()
+	if code := run(nil, &out, &errb); code != 2 || !strings.Contains(errb.String(), strings.Join(want, ", ")) {
+		t.Errorf("usage: code %d err %q", code, errb.String())
+	}
+}

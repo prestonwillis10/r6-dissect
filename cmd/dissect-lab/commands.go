@@ -17,6 +17,16 @@ import (
 	"github.com/rs/zerolog"
 )
 
+func init() {
+	register("segments", (*lab).segments)
+	register("tlv", (*lab).tlv)
+	register("movement", (*lab).movement)
+	register("coverage", (*lab).coverage)
+	register("join", (*lab).join)
+	register("graph", (*lab).graph)
+	register("reinforce", (*lab).reinforce)
+}
+
 type lab struct {
 	out bytes.Buffer
 }
