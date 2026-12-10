@@ -168,6 +168,8 @@ func FuzzParseFrameTable(f *testing.F) {
 	p.count = 0xFFFFFFFF
 	f.Add(p.bytes())
 	f.Add([]byte("dissect\x00"))
+	valid := validFrameTablePrefix().bytes()
+	f.Add(valid[:len(valid)-8-6]) // cut inside the last entry
 	f.Fuzz(func(t *testing.T, raw []byte) {
 		first, seconds, ok := wire.ParseFrameTable(raw)
 		if !ok {

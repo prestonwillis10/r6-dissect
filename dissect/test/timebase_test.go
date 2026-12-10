@@ -60,7 +60,7 @@ func TestTimeline_Timebase(t *testing.T) {
 			t.Errorf("%s: end %+v ticksPerSecond %v", name, c.End, c.TicksPerSecond)
 			continue
 		}
-		if w, ok := want[name]; ok && (c.End.Tick != w.end || math.Abs(c.TicksPerSecond-w.tps) > 0.05) {
+		if w, ok := want[name]; ok && (c.End.Tick != w.end || c.TicksPerSecond != w.tps) {
 			t.Errorf("%s: end %d ticksPerSecond %v, want %d %v", name, c.End.Tick, c.TicksPerSecond, w.end, w.tps)
 		}
 		if n := len(c.Phases); n == 0 || c.End.Tick <= c.Phases[n-1].Tick {
