@@ -52,6 +52,19 @@ func TestRun_Timebase(t *testing.T) {
 		t.Errorf("first entry %+v", first)
 	}
 
+	// (frames − 1) / span: 12565 / 104.614 s rounds to 120.11 (12566 / 104.614 s would be 120.12).
+	out.Reset()
+	if code := run([]string{"timebase", fixture(t, "Y11S2", "custom_early_plant.rec")}, &out, &errb); code != 0 {
+		t.Fatal(code, errb.String())
+	}
+	var early map[string]any
+	if err := json.Unmarshal(out.Bytes(), &early); err != nil {
+		t.Fatal(err)
+	}
+	if early["ticksPerSecond"] != 120.11 || early["frames"] != float64(12566) {
+		t.Errorf("early_plant: %v", early)
+	}
+
 	// A file whose table lives inside the compressed data (container 7 or earlier) reports no table.
 	out.Reset()
 	if code := run([]string{"timebase", fixture(t, "Y8S1", "quick_1.rec")}, &out, &errb); code != 0 {
