@@ -61,6 +61,11 @@ type Reader struct {
 	timelineEnabled        bool
 	timeline               *Timeline
 	timelineErr            *TimelineError
+	wl                     *wireLayoutCache // the walked buffer, see wireLayout; released by Read
+	bans                   []OperatorBan    // operator bans in force, valid when bansRead
+	bansRead               bool             // the replay has a ban view model and the wire pass read it
+	frameSeconds           []float64        // frame time table: seconds of frame frameFirst+i; released by Read
+	frameFirst             uint32
 }
 
 // NewReader decompresses in using zstd and
@@ -297,11 +302,11 @@ func (r *Reader) Read() error {
 	}
 	r.nameUnknownSwapOperators()
 	r.warnUnknownOperators()
-	if !r.readPartial && r.timelineEnabled {
+	if !r.readPartial {
 		// last, so the sidecar sees every event as the round JSON shows it
-		r.timeline, r.timelineErr = buildTimeline(r)
+		r.runWirePass()
 	}
-	r.b = nil
+	r.b, r.wl, r.frameSeconds = nil, nil, nil
 	return nil
 }
 
