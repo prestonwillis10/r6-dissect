@@ -2,62 +2,22 @@ package dissect
 
 import (
 	"encoding/binary"
+	"encoding/json"
+	"strings"
 	"testing"
 
-	"github.com/redraskal/r6-dissect/dissect/wire"
+	wire "github.com/redraskal/r6-dissect/dissect/wire"
 )
 
-func banH(n uint64) wire.Handle { return wire.HandleOf(n) }
-
-// banListTok is a reference from the HUD ban view model (object 1) to a slot object, at index i of
-// team's list.
-func banListTok(team int, i uint32, target wire.Handle) wire.Token {
-	f := fieldTeam0Bans
-	if team == 1 {
-		f = fieldTeam1Bans
-	}
-	return wire.Token{Op: wire.OpRefIndexed, Object: banH(1), Field: f, Index: i, HasIndex: true, Target: target}
-}
-
-func banU32Tok(obj wire.Handle, f wire.FieldID, v uint32) wire.Token {
-	b := make([]byte, 4)
-	binary.LittleEndian.PutUint32(b, v)
-	return wire.Token{Op: wire.OpValueNamed, Object: obj, Field: f, Value: b}
-}
-
-func banOpRefTok(slot, op wire.Handle) wire.Token {
-	return wire.Token{Op: wire.OpRefNamed, Object: slot, Field: fieldBanOperator, Target: op}
-}
-
-func banOperatorToks(op wire.Handle, attacker bool, portrait uint64) []wire.Token {
-	a := []byte{0}
-	if attacker {
-		a[0] = 1
-	}
-	p := make([]byte, 8)
-	binary.LittleEndian.PutUint64(p, portrait)
-	return []wire.Token{
-		{Op: wire.OpValueNamed, Object: op, Field: fieldBanIsAttacker, Value: a},
-		{Op: wire.OpValueNamed, Object: op, Field: fieldBanPortrait, Value: p},
-	}
-}
-
-// banSlotToks is one used slot: list reference, state, result, operator reference and the operator.
-func banSlotToks(team int, i uint32, slot, op wire.Handle, state, result uint32, attacker bool, portrait uint64) []wire.Token {
-	toks := []wire.Token{
-		banListTok(team, i, slot),
-		banU32Tok(slot, fieldBanState, state),
-		banU32Tok(slot, fieldBanResult, result),
-		banOpRefTok(slot, op),
-	}
-	return append(toks, banOperatorToks(op, attacker, portrait)...)
-}
-
-func feedBans(bt *banTracker, tick uint32, prelude bool, toks []wire.Token) {
-	for _, t := range toks {
-		bt.hud(tick, prelude, t)
-	}
-}
+// The ban view model's field ids in wire byte order (spec section 4.3).
+var (
+	tBanList     = [2]wire.FieldID{{0x56, 0x1e, 0x4c, 0x23}, {0xe6, 0x37, 0x2c, 0x1e}}
+	tBanState    = wire.FieldID{0x60, 0x39, 0xd5, 0xb5}
+	tBanResult   = wire.FieldID{0x32, 0x3d, 0xdc, 0xaa}
+	tBanOperator = wire.FieldID{0xd7, 0xc5, 0xd0, 0x2e}
+	tBanAttacker = wire.FieldID{0xb3, 0x6f, 0x6a, 0x4a}
+	tBanPortrait = wire.FieldID{0x21, 0x13, 0xa4, 0x79}
+)
 
 const (
 	portraitKaid   = 161289666206
@@ -68,133 +28,204 @@ const (
 	portraitBlitz  = 27880706745
 )
 
+// banSlotToks is one slot of list team: list reference, state, result, operator reference and, when
+// portrait is not 0, the operator object.
+func banSlotToks(team int, i uint32, state, result uint32, attacker bool, portrait uint64) []wire.Token {
+	slot, op := wire.HandleOf(uint64(100+10*team)+uint64(i)), wire.HandleOf(uint64(200+10*team)+uint64(i))
+	u32 := func(f wire.FieldID, v uint32) wire.Token {
+		return wire.Token{Op: wire.OpValueNamed, Object: slot, Field: f, Value: binary.LittleEndian.AppendUint32(nil, v)}
+	}
+	toks := []wire.Token{
+		{Op: wire.OpRefIndexed, Object: wire.HandleOf(1), Field: tBanList[team], Index: i, HasIndex: true, Target: slot},
+		u32(tBanState, state), u32(tBanResult, result),
+	}
+	if portrait == 0 {
+		return toks
+	}
+	a := byte(0)
+	if attacker {
+		a = 1
+	}
+	return append(toks,
+		wire.Token{Op: wire.OpRefNamed, Object: slot, Field: tBanOperator, Target: op},
+		wire.Token{Op: wire.OpValueNamed, Object: op, Field: tBanAttacker, Value: []byte{a}},
+		wire.Token{Op: wire.OpValueNamed, Object: op, Field: tBanPortrait, Value: binary.LittleEndian.AppendUint64(nil, portrait)},
+	)
+}
+
+// runBans feeds toks to a new ban tracker of a round whose header team 0 plays role0, finishes it
+// and returns the reader.
+func runBans(role0 TeamRole, toks []wire.Token) *Reader {
+	r := &Reader{}
+	switch role0 {
+	case Attack:
+		r.Header.Teams[0].Role, r.Header.Teams[1].Role = Attack, Defense
+	case Defense:
+		r.Header.Teams[0].Role, r.Header.Teams[1].Role = Defense, Attack
+	}
+	p := &wirePass{r: r}
+	bt := newBanTracker(p)
+	for _, t := range toks {
+		bt.hud(0, true, t)
+	}
+	bt.finish(p)
+	return r
+}
+
+func banWarnings(r *Reader) []ReadWarning {
+	var out []ReadWarning
+	for _, w := range r.Warnings {
+		if w.Listener == "bans" {
+			out = append(out, w)
+		}
+	}
+	return out
+}
+
 func TestBanTracker_FullRound(t *testing.T) {
-	type want struct {
+	var toks []wire.Token
+	// Team 1 first: the list is still team-then-slot order.
+	toks = append(toks, banSlotToks(1, 0, 3, 1, true, portraitSnake)...)
+	toks = append(toks, banSlotToks(1, 1, 3, 1, true, portraitDeimos)...)
+	toks = append(toks, banSlotToks(1, 2, 3, 1, true, portraitBlitz)...)
+	toks = append(toks, banSlotToks(0, 0, 3, 1, false, portraitKaid)...)
+	toks = append(toks, banSlotToks(0, 1, 3, 1, false, portraitBandit)...)
+	toks = append(toks, banSlotToks(0, 2, 3, 1, false, portraitWamai)...)
+	r := runBans(Attack, toks)
+	if !r.bansRead {
+		t.Fatal("bansRead false")
+	}
+	want := []struct {
 		team, slot int
+		side       TeamRole
 		op         Operator
-		attacker   bool
 		portrait   uint64
+	}{
+		{0, 0, Defense, Kaid, portraitKaid}, {0, 1, Defense, Bandit, portraitBandit}, {0, 2, Defense, Wamai, portraitWamai},
+		{1, 0, Attack, SolidSnake, portraitSnake}, {1, 1, Attack, Deimos, portraitDeimos}, {1, 2, Attack, Blitz, portraitBlitz},
 	}
-	wants := []want{
-		{0, 0, Kaid, false, portraitKaid}, {0, 1, Bandit, false, portraitBandit}, {0, 2, Wamai, false, portraitWamai},
-		{1, 0, SolidSnake, true, portraitSnake}, {1, 1, Deimos, true, portraitDeimos}, {1, 2, Blitz, true, portraitBlitz},
+	if len(r.bans) != len(want) {
+		t.Fatalf("got %d bans, want %d: %+v", len(r.bans), len(want), r.bans)
 	}
-	bt := makeBanTracker()
-	// Team 1 first in the stream: the result is still team-then-slot order.
-	for i := len(wants) - 1; i >= 0; i-- {
-		w := wants[i]
-		slot, op := banH(uint64(100+10*w.team+w.slot)), banH(uint64(200+10*w.team+w.slot))
-		feedBans(bt, 0, true, banSlotToks(w.team, uint32(w.slot), slot, op, 3, 1, w.attacker, w.portrait))
-	}
-	seen, slots := bt.slots()
-	if !seen {
-		t.Fatal("view model not seen")
-	}
-	if len(slots) != 6 {
-		t.Fatalf("got %d slots, want 6: %+v", len(slots), slots)
-	}
-	for i, w := range wants {
-		s := slots[i]
-		if s.Team != w.team || s.Slot != w.slot || s.State != 3 || s.Result != 1 || s.Portrait != w.portrait ||
-			s.Attacker != w.attacker || !s.HasOperator || s.Operator != w.op || !s.Prelude || !s.Banned() {
-			t.Errorf("slot %d = %+v, want %+v", i, s, w)
+	for i, w := range want {
+		b := r.bans[i]
+		if b.TeamIndex != w.team || b.Slot != w.slot || b.Side != w.side || b.Operator == nil || *b.Operator != w.op || b.PortraitID != w.portrait {
+			t.Errorf("ban %d = %+v, want %+v", i, b, w)
 		}
 	}
-}
-
-func TestBanTracker_LaterWriteWins(t *testing.T) {
-	bt := makeBanTracker()
-	feedBans(bt, 0, true, banSlotToks(0, 0, banH(10), banH(20), 3, 1, false, portraitKaid))
-	// The stream re-points slot 0 to a new slot object with another operator.
-	feedBans(bt, 44, false, banSlotToks(0, 0, banH(11), banH(21), 3, 1, false, portraitBandit))
-	// And overwrites the result of the new object.
-	bt.hud(50, false, banU32Tok(banH(11), fieldBanResult, 2))
-	_, slots := bt.slots()
-	if len(slots) != 1 {
-		t.Fatalf("got %d slots, want 1: %+v", len(slots), slots)
+	if ws := banWarnings(r); len(ws) != 0 {
+		t.Errorf("warnings %+v, want none", ws)
 	}
-	s := slots[0]
-	if s.Operator != Bandit || s.Result != 2 || s.Prelude || s.Tick != 50 || s.Banned() {
-		t.Errorf("slot = %+v, want Bandit, result 2, from tick 50", s)
+	raw, err := json.Marshal(r.Output().Bans)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(string(raw), `[{"teamIndex":0,"side":"Defense","slot":0,"operator":{"name":"Kaid","id":`) {
+		t.Errorf("json %s", raw)
 	}
 }
 
-func TestBanTracker_SourceIsLatestWrite(t *testing.T) {
-	bt := makeBanTracker()
-	feedBans(bt, 0, true, banSlotToks(1, 2, banH(10), banH(20), 3, 1, true, portraitSnake))
-	_, slots := bt.slots()
-	if len(slots) != 1 || !slots[0].Prelude {
-		t.Fatalf("after the prelude: %+v, want one slot from the prelude", slots)
-	}
-	// A write to the operator object counts as a write to the slot.
-	feedBans(bt, 7, false, banOperatorToks(banH(20), true, portraitDeimos))
-	_, slots = bt.slots()
-	if s := slots[0]; s.Prelude || s.Tick != 7 || s.Operator != Deimos {
-		t.Errorf("after tick 7: %+v, want Deimos from tick 7", s)
-	}
-}
-
+// TestBanTracker_UsedWithoutOperator: slots used with no pick (result 2) give "bans": [].
 func TestBanTracker_UsedWithoutOperator(t *testing.T) {
-	bt := makeBanTracker()
-	for i := uint32(0); i < 2; i++ {
-		slot := banH(uint64(10 + i))
-		bt.hud(44, false, banListTok(0, i, slot))
-		bt.hud(44, false, banU32Tok(slot, fieldBanState, 3))
-		bt.hud(44, false, banU32Tok(slot, fieldBanResult, 2))
+	var toks []wire.Token
+	for team := 0; team < 2; team++ {
+		toks = append(toks, banSlotToks(team, 0, 3, 2, false, 0)...)
+		toks = append(toks, banSlotToks(team, 1, 3, 2, false, 0)...)
+		toks = append(toks, banSlotToks(team, 2, 0, 0, false, 0)...)
 	}
-	seen, slots := bt.slots()
-	if !seen || len(slots) != 2 {
-		t.Fatalf("seen %v, %d slots, want true and 2: %+v", seen, len(slots), slots)
+	r := runBans(Attack, toks)
+	if !r.bansRead || r.bans == nil || len(r.bans) != 0 {
+		t.Fatalf("bansRead %v, bans %#v; want true and an empty, non-nil list", r.bansRead, r.bans)
 	}
-	for _, s := range slots {
-		if s.State != 3 || s.Result != 2 || s.HasOperator || s.Portrait != 0 || s.Tick != 44 || s.Banned() {
-			t.Errorf("slot %+v, want state 3, result 2, no operator, tick 44", s)
-		}
+	out := r.Output()
+	raw, err := json.Marshal(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(raw), `"bans":[]`) {
+		t.Errorf("round JSON lacks \"bans\":[]: %s", raw)
+	}
+	if ws := banWarnings(r); len(ws) != 0 {
+		t.Errorf("warnings %+v, want none", ws)
 	}
 }
 
+// TestBanTracker_NoViewModel: no list reference leaves bansRead false and the key absent.
 func TestBanTracker_NoViewModel(t *testing.T) {
-	bt := makeBanTracker()
-	// Slot fields alone, without a list reference, are not the view model.
-	bt.hud(0, true, banU32Tok(banH(10), fieldBanState, 3))
-	bt.hud(0, true, banU32Tok(banH(10), fieldBanResult, 1))
-	if seen, slots := bt.slots(); seen || len(slots) != 0 {
-		t.Errorf("seen %v, slots %+v; want false and none", seen, slots)
+	toks := banSlotToks(0, 0, 3, 1, false, portraitKaid)[1:] // everything but the list reference
+	r := runBans(Attack, toks)
+	if r.bansRead || r.bans != nil {
+		t.Fatalf("bansRead %v, bans %+v; want false and nil", r.bansRead, r.bans)
+	}
+	raw, err := json.Marshal(r.Output())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), `"bans"`) {
+		t.Errorf("round JSON has a bans key: %s", raw)
+	}
+	if ws := banWarnings(r); len(ws) != 0 {
+		t.Errorf("warnings %+v, want none", ws)
 	}
 }
 
+// TestBanTracker_UnknownPortrait: an operator newer than the table is listed by portrait only, and
+// the round gets one warning naming the id.
 func TestBanTracker_UnknownPortrait(t *testing.T) {
-	bt := makeBanTracker()
-	feedBans(bt, 0, true, banSlotToks(0, 1, banH(10), banH(20), 3, 1, true, 999))
-	_, slots := bt.slots()
-	if len(slots) != 1 {
-		t.Fatalf("got %d slots, want 1", len(slots))
+	toks := append(banSlotToks(0, 0, 3, 1, false, portraitKaid), banSlotToks(0, 1, 3, 1, false, 999)...)
+	r := runBans(Attack, toks)
+	if len(r.bans) != 2 {
+		t.Fatalf("got %+v, want two bans", r.bans)
 	}
-	if s := slots[0]; s.Portrait != 999 || s.HasOperator || s.Operator != 0 || !s.Attacker || s.Slot != 1 || !s.Banned() {
-		t.Errorf("slot %+v, want portrait 999 and no operator", s)
+	if b := r.bans[1]; b.Operator != nil || b.PortraitID != 999 || b.Side != Defense || b.Slot != 1 {
+		t.Errorf("ban %+v, want portrait 999 without an operator", b)
 	}
-}
-
-func TestBanTracker_IgnoredListTokens(t *testing.T) {
-	bt := makeBanTracker()
-	bt.hud(0, true, banListTok(0, 3, banH(10)))                                          // index 3
-	bt.hud(0, true, banListTok(1, 0, wire.Handle{}))                                     // null target
-	bt.hud(0, true, wire.Token{Op: wire.OpRef, Field: fieldTeam0Bans, Target: banH(11)}) // no index
-	bt.hud(0, true, wire.Token{Op: wire.OpValueIndexed, Field: fieldTeam0Bans, Index: 0, HasIndex: true,
-		Value: []byte{1, 2, 3, 4, 5, 6, 7, 8}}) // a value, not a reference
-	if seen, slots := bt.slots(); seen || len(slots) != 0 {
-		t.Errorf("seen %v, slots %+v; want false and none", seen, slots)
+	ws := banWarnings(r)
+	if len(ws) != 1 || !strings.Contains(ws[0].Error, "999") {
+		t.Fatalf("warnings %+v, want one naming 999", ws)
+	}
+	raw, err := json.Marshal(r.bans[1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(raw) != `{"teamIndex":0,"side":"Defense","slot":1,"portraitID":999}` {
+		t.Errorf("json %s", raw)
 	}
 }
 
-func TestBanTracker_WrongLengthValuesIgnored(t *testing.T) {
-	bt := makeBanTracker()
-	feedBans(bt, 0, true, banSlotToks(0, 0, banH(10), banH(20), 3, 1, false, portraitKaid))
-	bt.hud(5, false, wire.Token{Op: wire.OpValueNamed, Object: banH(10), Field: fieldBanState, Value: []byte{0}})
-	bt.hud(5, false, wire.Token{Op: wire.OpValueNamed, Object: banH(20), Field: fieldBanPortrait, Value: []byte{1, 2, 3, 4}})
-	bt.hud(5, false, wire.Token{Op: wire.OpValueNamed, Object: banH(20), Field: fieldBanIsAttacker, Value: []byte{1, 0}})
-	_, slots := bt.slots()
-	if s := slots[0]; s.State != 3 || s.Operator != Kaid || s.Attacker || !s.Prelude {
-		t.Errorf("slot %+v, want the prelude values unchanged", s)
+// TestBanTracker_OwnSide: a ban on the side its own team plays is kept, not swapped, and the round
+// gets one warning however many such bans there are.
+func TestBanTracker_OwnSide(t *testing.T) {
+	// Team 0 defends, yet its list holds defenders.
+	toks := append(banSlotToks(0, 0, 3, 1, false, portraitKaid), banSlotToks(0, 1, 3, 1, false, portraitBandit)...)
+	toks = append(toks, banSlotToks(1, 0, 3, 1, false, portraitWamai)...) // team 1 attacks: fine
+	r := runBans(Defense, toks)
+	if len(r.bans) != 3 || r.bans[0].TeamIndex != 0 || r.bans[0].Side != Defense || *r.bans[0].Operator != Kaid {
+		t.Fatalf("bans %+v, want three, kept as read", r.bans)
 	}
+	ws := banWarnings(r)
+	if len(ws) != 1 || !strings.Contains(ws[0].Error, "team roles") {
+		t.Fatalf("warnings %+v, want one about the team roles", ws)
+	}
+	// The same lists with team 0 attacking match the roles: no warning.
+	if ws := banWarnings(runBans(Attack, toks[:len(toks)-6])); len(ws) != 0 {
+		t.Errorf("team 0 attacking: warnings %+v, want none", ws)
+	}
+}
+
+// TestBanTracker_Registered: the tracker runs on a default read (not timeline-only), at order 30.
+func TestBanTracker_Registered(t *testing.T) {
+	for _, reg := range wireTrackers {
+		if reg.order != 30 {
+			continue
+		}
+		if reg.timelineOnly {
+			t.Error("bans tracker is timeline-only")
+		}
+		if _, ok := reg.make(&wirePass{r: &Reader{}}).(*banTracker); !ok {
+			t.Errorf("order 30 makes %T", reg.make(&wirePass{r: &Reader{}}))
+		}
+		return
+	}
+	t.Error("no tracker registered at order 30")
 }

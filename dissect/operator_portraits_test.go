@@ -41,7 +41,7 @@ func TestOperatorPortraits_Goldens(t *testing.T) {
 				continue
 			}
 			seen[p.RolePortrait] = true
-			op, ok := operatorByPortrait(p.RolePortrait)
+			op, ok := OperatorByPortrait(p.RolePortrait)
 			if !ok {
 				t.Errorf("%s: portrait %d not in the table (operator %d)", f, p.RolePortrait, p.Operator.ID)
 				continue
@@ -58,8 +58,8 @@ func TestOperatorPortraits_Goldens(t *testing.T) {
 
 // TestOperatorPortraits_Unique checks that the table is one to one and that 0 is not a portrait.
 func TestOperatorPortraits_Unique(t *testing.T) {
-	if op, ok := operatorByPortrait(0); ok {
-		t.Errorf("operatorByPortrait(0) = %s, want not found", op)
+	if op, ok := OperatorByPortrait(0); ok {
+		t.Errorf("OperatorByPortrait(0) = %s, want not found", op)
 	}
 	byOp := map[Operator]uint64{}
 	for id, op := range operatorPortraits {
@@ -88,9 +88,9 @@ func TestOperatorPortraits_FixtureBans(t *testing.T) {
 		39149215649:  Dokkaebi,
 		433090053400: SolidSnake,
 	} {
-		got, ok := operatorByPortrait(id)
+		got, ok := OperatorByPortrait(id)
 		if !ok || got != want {
-			t.Errorf("operatorByPortrait(%d) = %s, %v; want %s", id, got, ok, want)
+			t.Errorf("OperatorByPortrait(%d) = %s, %v; want %s", id, got, ok, want)
 		}
 	}
 }

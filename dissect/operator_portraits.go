@@ -1,4 +1,4 @@
-// Layout ported from github.com/SorrowXXX/r6-rec-reverse (commit e871d52, MIT); verified on our replays, see TestOperatorPortraits_Goldens.
+// Table ported from github.com/SorrowXXX/r6-rec-reverse (commit e871d52, MIT); verified on our replays, see TestOperatorPortraits_Goldens.
 
 package dissect
 
@@ -86,8 +86,10 @@ var operatorPortraits = map[uint64]Operator{
 	433090053400: SolidSnake,
 }
 
-// operatorByPortrait returns the operator whose portrait id is id.
-func operatorByPortrait(id uint64) (Operator, bool) {
-	op, ok := operatorPortraits[id]
+// OperatorByPortrait returns the operator whose portrait id is portrait: the header's rolePortrait,
+// or the portrait of a slot of the HUD ban view model (wire.BanSlot.Portrait). ok is false for 0
+// and for an operator newer than the table.
+func OperatorByPortrait(portrait uint64) (Operator, bool) {
+	op, ok := operatorPortraits[portrait]
 	return op, ok
 }

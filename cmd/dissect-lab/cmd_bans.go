@@ -19,7 +19,7 @@ type banLine struct {
 	Result   uint32 `json:"result"`
 	Portrait uint64 `json:"portrait"`           // 0 when the slot has no operator object
 	Operator string `json:"operator,omitempty"` // omitted when the portrait is not in the table
-	Side     string `json:"side,omitempty"`     // side of the banned operator; omitted without an operator object
+	Side     string `json:"side,omitempty"`     // side of the banned operator; omitted when the slot's operator has no is-attacker byte
 	Banned   bool   `json:"banned"`             // state 3, result 1 and a portrait: the round JSON lists it
 	Source   any    `json:"source"`             // "prelude", or the tick of the stream envelope of the latest write
 }
@@ -35,26 +35,26 @@ func (l *lab) bans(args []string) error {
 	if err != nil {
 		return err
 	}
-	probe := dissect.NewBanProbe()
+	view := wire.NewBanView()
 	if p, ok := wire.ParsePrelude(b); ok {
 		wire.DecodePreludeTLV(b, p, func(t wire.Token) error {
-			probe.HUD(0, true, t)
+			view.Observe(0, true, t)
 			return nil
 		})
 	}
 	if _, err := wire.DecodeTLV(b, lay, func(tick uint32, t wire.Token) error {
-		probe.HUD(tick, false, t)
+		view.Observe(tick, false, t)
 		return nil
 	}); err != nil {
 		return fmt.Errorf("%s: %w", path, err)
 	}
-	_, slots := probe.Slots()
+	_, slots := view.Slots()
 	for _, s := range slots {
-		ln := banLine{Team: s.Team, Slot: s.Slot, State: s.State, Result: s.Result, Portrait: s.Portrait, Banned: s.Banned()}
-		if s.HasOperator {
-			ln.Operator = s.Operator.String()
+		ln := banLine{Team: s.List, Slot: s.Slot, State: s.State, Result: s.Result, Portrait: s.Portrait, Banned: s.Banned()}
+		if op, ok := dissect.OperatorByPortrait(s.Portrait); ok {
+			ln.Operator = op.String()
 		}
-		if s.Portrait != 0 {
+		if s.AttackerSeen {
 			ln.Side = string(dissect.Defense)
 			if s.Attacker {
 				ln.Side = string(dissect.Attack)
