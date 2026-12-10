@@ -306,7 +306,7 @@ func (r *Reader) Read() error {
 		// last, so the sidecar sees every event as the round JSON shows it
 		r.runWirePass()
 	}
-	r.b, r.wl, r.frameSeconds = nil, nil, nil
+	r.b, r.wl, r.frameSeconds, r.frameFirst = nil, nil, nil, 0
 	return nil
 }
 

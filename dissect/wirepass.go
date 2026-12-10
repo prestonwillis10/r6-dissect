@@ -194,7 +194,7 @@ func (r *Reader) runWirePass() {
 	if !ok || r.Header.CodeVersion < Y10S4 {
 		return
 	}
-	p := &wirePass{r: r, layout: l, prelude: pre, hasPrelude: len(pre.Blocks) > 0}
+	p := &wirePass{r: r, layout: l, prelude: pre, hasPrelude: len(pre.Blocks) > 0, characters: map[wire.Handle]int{}}
 	w := &wireRun{p: p}
 	var clockGraph *clockGraphTracker
 	for _, reg := range wireTrackers {
