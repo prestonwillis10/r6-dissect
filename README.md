@@ -223,6 +223,9 @@ lib.dissect_free(ptr)
 | `coverage <round.rec>` | A single line with layout, TLV and movement statistics. |
 | `join <round.rec>` | One line per timeline event with seq, type, actor, target, tick, elapsed and round-clock milliseconds, phase and status. Fails on layouts the timeline cannot read. |
 | `graph <round.rec>` | One line per ownership edge in tick order, with `ownerPlayer` set when the owner belongs to a player. Fails on layouts the timeline cannot read. |
+| `refrule <round.rec>` | A single line measuring which object a value token after a reference op belongs to (see `docs/wire-coverage.md`, "Reference receiver rule"). |
+
+Channels are named from their header id (`HUD`, `Entity`, `Timeline`, ...; `name` in `segments` and `coverage`), and the walk starts right after the block chain at the start of the buffer (the prelude); both are described in `docs/wire-coverage.md`.
 
 Exit codes are 0 on success, 2 on a usage error and 1 on a runtime error. A failed run prints one line to stderr and nothing to stdout.
 
