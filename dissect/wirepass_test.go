@@ -1,6 +1,7 @@
 package dissect
 
 import (
+	"encoding/json"
 	"fmt"
 	"path/filepath"
 	"reflect"
@@ -182,7 +183,7 @@ func TestWirePass_TrackerPanic(t *testing.T) {
 	}
 }
 
-func TestWirePass_PanicInCoreTracker(t *testing.T) {
+func TestWirePass_ConstructorPanic(t *testing.T) {
 	// A panic in the pass itself (here: a tracker constructor) loses the wire facts, not the round.
 	saved := wireTrackers
 	t.Cleanup(func() { wireTrackers = saved })
@@ -243,5 +244,86 @@ func TestReinforce_InitialFromPrelude(t *testing.T) {
 				t.Errorf("%s: snapshot lookups %d, initial %d (observed %v)", path, got.snapshotLookups, got.initial, got.haveInitial)
 			}
 		}
+	}
+}
+
+// When the HUD prelude carries no counter token, the counter's initial value comes from the byte
+// search before the first TLV envelope, as it did before the wire pass.
+func TestReinforce_InitialFallback(t *testing.T) {
+	for _, season := range []string{"Y11S2", "Y11S3"} {
+		paths, err := filepath.Glob(filepath.Join(wirePassFixtureDir, season, "*.rec"))
+		if err != nil || len(paths) == 0 {
+			t.Fatal(season, err)
+		}
+		for _, path := range paths {
+			var got *reinforceTracker
+			// The hook runs before Read releases the buffer, so the search sees the round's bytes.
+			setWirePassHook(t, func(p *wirePass) {
+				w := &reinforceWireTracker{t: newReinforceTracker(0, false)}
+				w.preludeDone(p)
+				got = w.t
+			})
+			readFixtureRound(t, path, true)
+			if got == nil {
+				t.Errorf("%s: the wire pass did not run", path)
+				continue
+			}
+			if got.snapshotLookups != 1 || !got.haveInitial || got.initial != 10 {
+				t.Errorf("%s: snapshot lookups %d, initial %d (found %v)", path, got.snapshotLookups, got.initial, got.haveInitial)
+			}
+		}
+	}
+}
+
+// A panic in a tracker the sidecar is assembled from loses the sidecar, not the round.
+func TestWirePass_CoreTrackerPanic(t *testing.T) {
+	resetWireTrackers(t)
+	registerWireTracker(10, true, newClockGraphTracker)
+	registerWireTracker(20, true, func(p *wirePass) wireTracker {
+		p.reinf = newReinforceTracker(0, false)
+		return &reinforceWireTracker{} // nil tracker: its first stream token panics
+	})
+	r := readFixtureRound(t, wirePassFixture("Y11S3", "custom_lair_plant_stop.rec"), true)
+	if len(r.Warnings) != 1 || r.Warnings[0].Listener != "wirePass" || !strings.Contains(r.Warnings[0].Error, "reinforceWireTracker") {
+		t.Fatalf("warnings %+v", r.Warnings)
+	}
+	if _, err := r.Timeline(); err == nil || !strings.Contains(err.Error(), "wire pass: panic in tracker") {
+		t.Fatalf("timeline error %v", err)
+	}
+}
+
+func TestOutput_Bans(t *testing.T) {
+	keyOf := func(r *Reader) (json.RawMessage, bool) {
+		b, err := json.Marshal(r.Output())
+		if err != nil {
+			t.Fatal(err)
+		}
+		var m map[string]json.RawMessage
+		if err := json.Unmarshal(b, &m); err != nil {
+			t.Fatal(err)
+		}
+		v, ok := m["bans"]
+		return v, ok
+	}
+	if v, ok := keyOf(&Reader{}); ok {
+		t.Errorf("not read: bans = %s, want the key absent", v)
+	}
+	if v, ok := keyOf(&Reader{bansRead: true}); !ok || string(v) != "[]" {
+		t.Errorf("read, none: bans = %s (present %v), want []", v, ok)
+	}
+	kapkan := Operator(92270641980)
+	unknown := Operator(123456789)
+	r := &Reader{bansRead: true, bans: []OperatorBan{
+		{TeamIndex: 0, Side: Defense, Slot: 0, Operator: &kapkan, PortraitID: 27880706822},
+		{TeamIndex: 1, Side: Attack, Slot: 2, PortraitID: 1},
+		{TeamIndex: 1, Side: Attack, Slot: 1, Operator: &unknown, PortraitID: 2, operatorName: "NewOp"},
+	}}
+	v, _ := keyOf(r)
+	want := `[{"teamIndex":0,"side":"Defense","slot":0,"operator":{"name":"` + kapkan.String() + `","id":92270641980},"portraitID":27880706822},` +
+		`{"teamIndex":1,"side":"Attack","slot":2,"portraitID":1},` +
+		// a renamed operator's key moves to the end, as Player and MatchUpdate do
+		`{"teamIndex":1,"side":"Attack","slot":1,"portraitID":2,"operator":{"name":"NewOp","id":123456789}}]`
+	if string(v) != want {
+		t.Errorf("bans = %s\nwant   %s", v, want)
 	}
 }
