@@ -50,6 +50,9 @@ type Layout struct {
 	Prelude  int // bytes before the first channel or envelope
 	Channels []Channel
 	Gaps     []Gap // excludes the prelude
+	// PreludeBlocks are the blocks of the prelude chain (see ParsePrelude) when Walk started
+	// from it; nil when the buffer has no such chain or Walk fell back to its own search.
+	PreludeBlocks []PreludeBlock
 }
 
 // UnplacedBytes is Prelude plus the size of every gap.
@@ -284,12 +287,19 @@ func leadingRun(b []byte, first int, lead uint32) int {
 // Where that does not hold the bytes become a gap, and the walk resumes at the
 // next same-lead header; envelopes are never picked out of a gap. A buffer with
 // no valid first header (see validFirstHeader) yields ErrNoEnvelopes.
+//
+// When the buffer starts with a prelude block chain (ParsePrelude), the first header is the one at
+// Prelude.End+4, the bytes before it are the prelude, and PreludeBlocks is set. When no valid first
+// header is there, Walk falls back to searching from offset 0 and leaves PreludeBlocks nil.
 func Walk(b []byte) (Layout, error) {
 	first := -1
-	for p := 0; p <= len(b)-channelHeaderLen; p++ {
+	var blocks []PreludeBlock
+	if pre, ok := ParsePrelude(b); ok && validFirstHeader(b, pre.End+4) {
+		first, blocks = pre.End+4, pre.Blocks
+	}
+	for p := 0; first < 0 && p <= len(b)-channelHeaderLen; p++ {
 		if validFirstHeader(b, p) {
 			first = p
-			break
 		}
 	}
 	if first < 0 {
@@ -297,9 +307,15 @@ func Walk(b []byte) (Layout, error) {
 	}
 	h0, _ := parseHeader(b, first)
 	lead := h0.lead
-	l := Layout{Size: len(b), Prelude: first}
+	l := Layout{Size: len(b), Prelude: first, PreludeBlocks: blocks}
 
-	if s := leadingRun(b, first, lead); s >= 0 {
+	// The bytes before a first header found from the prelude are the block chain, not a
+	// headerless channel.
+	s := -1
+	if blocks == nil {
+		s = leadingRun(b, first, lead)
+	}
+	if s >= 0 {
 		c := Channel{Start: s, End: first}
 		for q := s; q < first; {
 			e, _ := nextEnvelope(b, q, lead, 0)
