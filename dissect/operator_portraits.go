@@ -1,0 +1,93 @@
+// Layout ported from github.com/SorrowXXX/r6-rec-reverse (commit e871d52, MIT); verified on our replays, see TestOperatorPortraits_Goldens.
+
+package dissect
+
+// operatorPortraits maps an operator's portrait id to the operator. The id is the header's rolePortrait
+// and the OperatorPortraitSmall field (0x79A41321) of an operator object in the HUD ban view model.
+// The table is r6-rec-reverse format/portraits.go, built there from replay headers, with each of its
+// 76 names matched to an Operator constant ignoring case, spaces and diacritics; every name matched.
+// Recruit, Osa and Jackal have no entry. An operator newer than this table has no entry either.
+var operatorPortraits = map[uint64]Operator{
+	27880706723:  Ash,
+	27880706734:  Bandit,
+	27880706745:  Blitz,
+	27880706756:  Castle,
+	27880706765:  Doc,
+	27880706776:  Fuze,
+	27880706788:  Glaz,
+	27880706800:  IQ,
+	27880706811:  Jager,
+	27880706822:  Kapkan,
+	27880706833:  Montagne,
+	27880706844:  Mute,
+	27880706855:  Pulse,
+	27880706877:  Rook,
+	27880706888:  Sledge,
+	27880706910:  Thatcher,
+	27880706920:  Thermite,
+	27880706932:  Twitch,
+	27880743670:  Smoke,
+	27880747285:  Blackbeard,
+	27880747293:  Valkyrie,
+	27880782933:  Frost,
+	27880839652:  Buck,
+	34075810140:  Caveira,
+	34075810152:  Capitao,
+	39149215361:  Hibana,
+	39149215397:  Echo,
+	39149215469:  Mira,
+	39149215505:  Ying,
+	39149215541:  Lesion,
+	39149215577:  Zofia,
+	39149215613:  Ela,
+	39149215649:  Dokkaebi,
+	39149215685:  Vigil,
+	104189661822: Lion,
+	104189661978: Finka,
+	104189662084: Alibi,
+	104189662136: Maestro,
+	104189662241: Clash,
+	104189662397: Maverick,
+	104189662868: Warden,
+	104189663037: Nokk,
+	104189663516: Amaru,
+	104189663659: Goyo,
+	104189663764: Wamai,
+	104189663933: Kali,
+	104189664051: Iana,
+	104189664234: Melusi,
+	104189664403: Ace,
+	104189664665: Aruni,
+	161289666206: Kaid,
+	161289666212: Nomad,
+	174977498146: Gridlock,
+	174977498152: Mozzie,
+	258649622576: Oryx,
+	288200866808: Brava,
+	288200867326: Fenrir,
+	288200867536: Tubarao,
+	288200867539: Thorn,
+	291191151574: Zero,
+	291437347636: Tachanka,
+	328397386983: Flores,
+	362035202835: Thunderbird,
+	374667786359: Deimos,
+	374667788040: Grim,
+	374667788145: Solis,
+	378305072064: Azami,
+	386098331668: Skopos,
+	386098331878: Rauora,
+	395943091067: Ram,
+	409899350358: Sentry,
+	409899350418: Striker,
+	424122422946: Denari,
+	384797789368: Sens,
+	456757348567: Noor,
+	433090053400: SolidSnake,
+}
+
+// operatorByPortrait returns the operator whose portrait id is id.
+func operatorByPortrait(id uint64) (Operator, bool) {
+	op, ok := operatorPortraits[id]
+	return op, ok
+}
