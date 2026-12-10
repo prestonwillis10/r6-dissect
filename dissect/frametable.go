@@ -66,6 +66,12 @@ func (c *frameTableCursor) skipStr() {
 	c.take(n)
 }
 
+// ParseFrameTable is parseFrameTable for tools outside the package (dissect-lab); raw is the whole
+// .rec file as stored on disk, not the decompressed buffer.
+func ParseFrameTable(raw []byte) (first uint32, seconds []float64, ok bool) {
+	return parseFrameTable(raw)
+}
+
 // parseFrameTable reads the table from the raw file. seconds[i] belongs to frame first+i.
 // ok is false, with first 0 and seconds nil, unless every check holds: the magic, version 8, every
 // string at most 1 MiB and inside the buffer, at most 4,096 pairs, count == lastFrame − firstFrame + 1
