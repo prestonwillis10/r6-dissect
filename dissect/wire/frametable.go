@@ -1,6 +1,6 @@
 // Layout ported from github.com/SorrowXXX/r6-rec-reverse (commit e871d52, MIT); verified on our replays, see TestParseFrameTable_Fixtures.
 
-package dissect
+package wire
 
 import (
 	"bytes"
@@ -66,18 +66,13 @@ func (c *frameTableCursor) skipStr() {
 	c.take(n)
 }
 
-// ParseFrameTable is parseFrameTable for tools outside the package (dissect-lab); raw is the whole
-// .rec file as stored on disk, not the decompressed buffer.
-func ParseFrameTable(raw []byte) (first uint32, seconds []float64, ok bool) {
-	return parseFrameTable(raw)
-}
-
-// parseFrameTable reads the table from the raw file. seconds[i] belongs to frame first+i.
+// ParseFrameTable reads the table from the raw file (the .rec as stored on disk, not the
+// decompressed buffer). seconds[i] belongs to frame first+i.
 // ok is false, with first 0 and seconds nil, unless every check holds: the magic, version 8, every
 // string at most 1 MiB and inside the buffer, at most 4,096 pairs, count == lastFrame − firstFrame + 1
 // and at most 4,194,304 with count × 12 bytes left, frames consecutive from firstFrame, and every
 // seconds value finite and not below the one before it.
-func parseFrameTable(raw []byte) (first uint32, seconds []float64, ok bool) {
+func ParseFrameTable(raw []byte) (first uint32, seconds []float64, ok bool) {
 	if !bytes.HasPrefix(raw, frameTableMagic) {
 		return 0, nil, false
 	}

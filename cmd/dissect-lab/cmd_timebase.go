@@ -82,7 +82,7 @@ func (l *lab) timebase(args []string) error {
 	} else if v, ok := containerVersion(b); ok {
 		line.Container = v
 	}
-	first, seconds, ok := dissect.ParseFrameTable(raw)
+	first, seconds, ok := wire.ParseFrameTable(raw)
 	if ok {
 		last := first + uint32(len(seconds)) - 1
 		span := seconds[len(seconds)-1] - seconds[0]

@@ -1,15 +1,16 @@
-package dissect
+package wire_test
 
 import (
 	"encoding/binary"
 	"math"
 	"os"
 	"path/filepath"
-	"sort"
 	"testing"
+
+	wire "github.com/redraskal/r6-dissect/dissect/wire"
 )
 
-// frameTablePrefix builds a file prefix in the layout parseFrameTable reads: magic, version, label,
+// frameTablePrefix builds a file prefix in the layout ParseFrameTable reads: magic, version, label,
 // frame range, pairs, the opaque u64, the count and the (frame, seconds) entries.
 type frameTablePrefix struct {
 	version     uint32
@@ -55,7 +56,7 @@ func validFrameTablePrefix() frameTablePrefix {
 }
 
 func TestParseFrameTable_Synthetic(t *testing.T) {
-	first, seconds, ok := parseFrameTable(validFrameTablePrefix().bytes())
+	first, seconds, ok := wire.ParseFrameTable(validFrameTablePrefix().bytes())
 	if !ok || first != 3 || len(seconds) != 5 || seconds[1] != 0.005 || seconds[4] != 0.02 {
 		t.Fatalf("valid prefix: first %d seconds %v ok %v", first, seconds, ok)
 	}
@@ -78,7 +79,7 @@ func TestParseFrameTable_Synthetic(t *testing.T) {
 		p.frames = append([]uint32(nil), p.frames...)
 		p.seconds = append([]float64(nil), p.seconds...)
 		mutate(&p)
-		if _, s, ok := parseFrameTable(p.bytes()); ok || s != nil {
+		if _, s, ok := wire.ParseFrameTable(p.bytes()); ok || s != nil {
 			t.Errorf("%s: ok %v seconds %v, want no table", name, ok, s)
 		}
 	}
@@ -87,73 +88,77 @@ func TestParseFrameTable_Synthetic(t *testing.T) {
 	// The label's length field sits after magic and version: point it past the buffer.
 	long := append([]byte(nil), raw...)
 	binary.LittleEndian.PutUint64(long[12:], uint64(len(raw)))
-	if _, _, ok := parseFrameTable(long); ok {
+	if _, _, ok := wire.ParseFrameTable(long); ok {
 		t.Error("string length past the buffer parsed")
 	}
 	huge := append([]byte(nil), raw...)
 	binary.LittleEndian.PutUint64(huge[12:], math.MaxUint64)
-	if _, _, ok := parseFrameTable(huge); ok {
+	if _, _, ok := wire.ParseFrameTable(huge); ok {
 		t.Error("string length 2^64-1 parsed")
 	}
 	// Cut inside the table: drop the trailing zstd bytes and half of the last entry.
-	if _, _, ok := parseFrameTable(raw[:len(raw)-8-6]); ok {
+	if _, _, ok := wire.ParseFrameTable(raw[:len(raw)-8-6]); ok {
 		t.Error("file cut inside the table parsed")
 	}
 	for n := 0; n < len(raw)-8; n++ {
-		if _, _, ok := parseFrameTable(raw[:n]); ok {
+		if _, _, ok := wire.ParseFrameTable(raw[:n]); ok {
 			t.Errorf("prefix cut at %d parsed", n)
 		}
 	}
-	if _, _, ok := parseFrameTable([]byte("dissect")); ok {
+	if _, _, ok := wire.ParseFrameTable([]byte("dissect")); ok {
 		t.Error("bare magic parsed")
 	}
-	if _, _, ok := parseFrameTable([]byte{0x28, 0xB5, 0x2F, 0xFD, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12}); ok {
+	if _, _, ok := wire.ParseFrameTable([]byte{0x28, 0xB5, 0x2F, 0xFD, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12}); ok {
 		t.Error("zstd-first file parsed")
 	}
 }
 
 func TestParseFrameTable_Fixtures(t *testing.T) {
 	for _, tc := range []struct {
-		path   string
-		frames int
-		span   float64
+		season, name string
+		frames       int
+		span         float64
 	}{
-		{"test/data/replays/valid/Y11S3/custom_lair_plant_stop.rec", 38034, 195.947},
-		{"test/data/replays/valid/Y11S2/custom_early_plant.rec", 12566, 104.614},
+		{"Y11S3", "custom_lair_plant_stop.rec", 38034, 195.947},
+		{"Y11S2", "custom_early_plant.rec", 12566, 104.614},
+		{"Y9S1", "custom_1.rec", 44365, 174.377},
 	} {
-		raw, err := os.ReadFile(tc.path)
+		raw, err := os.ReadFile(fixture(t, tc.season, tc.name))
 		if err != nil {
 			t.Fatal(err)
 		}
-		first, seconds, ok := parseFrameTable(raw)
+		first, seconds, ok := wire.ParseFrameTable(raw)
 		if !ok {
-			t.Fatalf("%s: no table", tc.path)
+			t.Fatalf("%s: no table", tc.name)
 		}
 		span := seconds[len(seconds)-1] - seconds[0]
 		if first != 0 || len(seconds) != tc.frames || math.Abs(span-tc.span) > 0.001 {
-			t.Errorf("%s: first %d frames %d span %.4f, want 0, %d, %.3f", tc.path, first, len(seconds), span, tc.frames, tc.span)
+			t.Errorf("%s: first %d frames %d span %.4f, want 0, %d, %.3f", tc.name, first, len(seconds), span, tc.frames, tc.span)
 		}
 	}
 
-	var others []string
-	for _, season := range []string{"Y8S1", "Y8S2", "Y9S1"} {
-		m, err := filepath.Glob(filepath.Join("test/data/replays/valid", season, "*.rec"))
+	// The table's last frame is the last tick the prelude trailer announces.
+	for _, path := range fixtureRecs(t, "Y11S2", "Y11S3") {
+		raw, err := os.ReadFile(path)
 		if err != nil {
 			t.Fatal(err)
 		}
-		others = append(others, m...)
+		first, seconds, ok := wire.ParseFrameTable(raw)
+		pre, preOK := wire.ParsePrelude(decompress(t, path))
+		if !ok || !preOK || first != 0 || uint32(len(seconds))-1 != pre.LastTick {
+			t.Errorf("%s: table ok %v first %d frames %d; prelude ok %v last tick %d", filepath.Base(path), ok, first, len(seconds), preOK, pre.LastTick)
+		}
 	}
-	sort.Strings(others)
-	if len(others) == 0 {
-		t.Fatal("no Y8/Y9 fixtures")
-	}
-	for _, p := range others {
-		raw, err := os.ReadFile(p)
+
+	// Container version 7 (Y8) keeps its table inside the compressed data: no table, no panic.
+	for _, path := range fixtureRecs(t, "Y8S1", "Y8S2") {
+		raw, err := os.ReadFile(path)
 		if err != nil {
 			t.Fatal(err)
 		}
-		first, seconds, ok := parseFrameTable(raw)
-		t.Logf("%s: ok %v first %d frames %d", p, ok, first, len(seconds))
+		if _, seconds, ok := wire.ParseFrameTable(raw); ok || seconds != nil {
+			t.Errorf("%s: table on a container-7 file (%d values)", filepath.Base(path), len(seconds))
+		}
 	}
 }
 
@@ -164,7 +169,7 @@ func FuzzParseFrameTable(f *testing.F) {
 	f.Add(p.bytes())
 	f.Add([]byte("dissect\x00"))
 	f.Fuzz(func(t *testing.T, raw []byte) {
-		first, seconds, ok := parseFrameTable(raw)
+		first, seconds, ok := wire.ParseFrameTable(raw)
 		if !ok {
 			if seconds != nil || first != 0 {
 				t.Fatalf("no table but first %d seconds %d", first, len(seconds))
