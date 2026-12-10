@@ -228,3 +228,38 @@ func decompressHeader(t *testing.T, path string) ([]byte, int) {
 	}
 	return r.Data(), r.Header.CodeVersion
 }
+
+// TestWalk_PreludeFallback: a buffer whose block chain parses but has no valid channel header at
+// End+4 is walked by the search from offset 0, with PreludeBlocks nil.
+func TestWalk_PreludeFallback(t *testing.T) {
+	id := [8]byte{0xa9, 0x8f, 0xdd, 0x0b, 1, 2, 3, 4}
+	pre := concat(preludeBlock([]byte{1, 2, 3}), preludeTrailer(77, 1, 0))
+	filler := bytes.Repeat([]byte{0xee}, 50) // not a header at End+4
+	channel := concat(channelHeaderN(id, testLead, 1, 0), envBytes(5, []byte{9, 9, 9}), terminator(testLead))
+	b := concat(pre, filler, channel)
+	p, ok := wire.ParsePrelude(b)
+	if !ok {
+		t.Fatal("the chain does not parse")
+	}
+	l, err := wire.Walk(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := len(pre) + len(filler)
+	if l.Prelude != first || l.PreludeBlocks != nil || len(l.Channels) != 1 || l.Channels[0].Start != first || p.End+4 == first {
+		t.Fatalf("prelude %d (want %d), preludeBlocks %v, channels %d", l.Prelude, first, l.PreludeBlocks, len(l.Channels))
+	}
+	// The same channel right at End+4 is found from the prelude: the trailer's [N][x][0] are the
+	// header's first 12 bytes (lead, free byte = block count, zeros).
+	hdr := channelHeaderN(id, testLead, 1, 0)
+	hdr[4] = 1
+	b2 := concat(preludeBlock([]byte{1, 2, 3}), le32(0), hdr, envBytes(5, []byte{9, 9, 9}), terminator(testLead))
+	p2, ok := wire.ParsePrelude(b2)
+	if !ok {
+		t.Fatal("b2: the chain does not parse")
+	}
+	l2, err := wire.Walk(b2)
+	if err != nil || l2.Prelude != p2.End+4 || len(l2.PreludeBlocks) != 1 {
+		t.Fatalf("b2: err %v prelude %d (want %d) preludeBlocks %d", err, l2.Prelude, p2.End+4, len(l2.PreludeBlocks))
+	}
+}
