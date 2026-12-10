@@ -514,5 +514,67 @@
 			"weaponID": 1366019292,
 			"weaponSlot": "primary"
 		}
+	],
+	"bans": [
+		{
+			"teamIndex": 0,
+			"side": "Defense",
+			"slot": 0,
+			"operator": {
+				"name": "Kaid",
+				"id": 161289666230
+			},
+			"portraitID": 161289666206
+		},
+		{
+			"teamIndex": 0,
+			"side": "Defense",
+			"slot": 1,
+			"operator": {
+				"name": "Bandit",
+				"id": 92270642526
+			},
+			"portraitID": 27880706734
+		},
+		{
+			"teamIndex": 0,
+			"side": "Defense",
+			"slot": 2,
+			"operator": {
+				"name": "Wamai",
+				"id": 104189663803
+			},
+			"portraitID": 104189663764
+		},
+		{
+			"teamIndex": 1,
+			"side": "Attack",
+			"slot": 0,
+			"operator": {
+				"name": "SolidSnake",
+				"id": 444310693746
+			},
+			"portraitID": 433090053400
+		},
+		{
+			"teamIndex": 1,
+			"side": "Attack",
+			"slot": 1,
+			"operator": {
+				"name": "Deimos",
+				"id": 374667787816
+			},
+			"portraitID": 374667786359
+		},
+		{
+			"teamIndex": 1,
+			"side": "Attack",
+			"slot": 2,
+			"operator": {
+				"name": "Blitz",
+				"id": 92270642539
+			},
+			"portraitID": 27880706745
+		}
 	]
 }
