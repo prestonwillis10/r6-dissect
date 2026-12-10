@@ -96,9 +96,9 @@ func TestDetectControllerLayout(t *testing.T) {
 	}
 }
 
-// controllerRound returns the header player ids, the Controller stream payloads and the prelude
-// block payloads of one round.
-func controllerRound(t *testing.T, path string) (ids map[uint64]bool, stream, prelude [][]byte) {
+// controllerAccounts returns the header player ids, in header order, and the decompressed buffer of
+// one round.
+func controllerAccounts(t *testing.T, path string) ([]uint64, []byte) {
 	t.Helper()
 	f, err := os.Open(path)
 	if err != nil {
@@ -109,14 +109,25 @@ func controllerRound(t *testing.T, path string) (ids map[uint64]bool, stream, pr
 	if err != nil {
 		t.Fatalf("NewReader(%s): %v", path, err)
 	}
-	b := r.Data()
+	ids := make([]uint64, len(r.Header.Players))
+	for i, p := range r.Header.Players {
+		ids[i] = p.ID
+	}
+	return ids, r.Data()
+}
+
+// controllerRound returns the header player ids, the Controller stream payloads and the prelude
+// block payloads of one round.
+func controllerRound(t *testing.T, path string) (ids map[uint64]bool, stream, prelude [][]byte) {
+	t.Helper()
+	accounts, b := controllerAccounts(t, path)
 	lay, err := wire.Walk(b)
 	if err != nil {
 		t.Fatalf("Walk(%s): %v", path, err)
 	}
 	ids = map[uint64]bool{}
-	for _, p := range r.Header.Players {
-		ids[p.ID] = true
+	for _, a := range accounts {
+		ids[a] = true
 	}
 	c, ok := lay.Channel("Controller")
 	if !ok {

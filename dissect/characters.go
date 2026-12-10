@@ -1,103 +1,59 @@
 package dissect
 
 import (
-	"bytes"
+	"fmt"
 	"sort"
 
-	"github.com/redraskal/r6-dissect/dissect/wire"
+	wire "github.com/redraskal/r6-dissect/dissect/wire"
 )
 
-// characterLink is what the Controller channel says about which world entity each header player
-// controls (see linkCharacters).
-type characterLink struct {
-	layout   wire.ControllerLayout
-	detected bool // false when no layout parses every non-empty stream entry; nothing else is set then
-	// preludeBlock is the index of the prelude block used as the Controller prelude entry; -1 when none.
-	preludeBlock int
-	// characters maps every handle ever assigned to a player to that player's index in Header.Players.
-	characters map[wire.Handle]int
-	// collisions are the handles assigned to two different players, sorted by bytes. They are not in
-	// characters.
-	collisions []wire.Handle
-}
+func init() { registerWireTracker(40, true, newCharacterTracker) }
 
-// linkCharacters reads the character handles of the Controller channel. prelude is the payload of
-// every prelude block in buffer order; stream is the payload of every Controller channel envelope in
-// buffer order. The layout is the one under which every non-empty stream entry parses
-// (wire.DetectControllerLayout); without one nothing is linked. The Controller prelude entry is the
-// first prelude block that parses under that layout and names a header player. It is applied first,
-// then the stream entries in order. Each element with a non-null character handle whose account is a
-// header player's ID records handle → player index. A handle recorded for two different players is
-// dropped for good and listed in collisions. Elements of other accounts are ignored.
-func linkCharacters(players []Player, prelude, stream [][]byte) characterLink {
-	out := characterLink{preludeBlock: -1, characters: map[wire.Handle]int{}}
-	l, ok := wire.DetectControllerLayout(stream)
-	if !ok {
-		return out
+// characterTracker links header players to the world entities they control, read from the
+// Controller channel (wire.LinkControllers). It needs no HUD token; all its work is in finish.
+type characterTracker struct{}
+
+func newCharacterTracker(*wirePass) wireTracker { return &characterTracker{} }
+
+func (*characterTracker) hud(uint32, bool, wire.Token) {}
+
+// finish fills p.characters with every handle the Controller channel gives a header player, and,
+// when the sidecar was built, adds one entity of kind "character" per handle, owned by that player,
+// keeping the list sorted by id as buildEntities does (a stable sort, so entities already there keep
+// their order relative to each other). A handle given to two players is left out and
+// reported in one warning. A handle that is already an entity of the sidecar is not added again; it
+// is reported in one warning.
+func (*characterTracker) finish(p *wirePass) {
+	players := p.r.Header.Players
+	accounts := make([]uint64, len(players))
+	for i, pl := range players {
+		accounts[i] = pl.ID
 	}
-	out.layout, out.detected = l, true
-
-	index := make(map[uint64]int, len(players))
-	for i, p := range players {
-		if p.ID == 0 {
-			continue // ID not read; account 0 is no one
-		}
-		if _, dup := index[p.ID]; !dup {
-			index[p.ID] = i
-		}
+	link := wire.LinkControllers(p.r.b, p.layout, p.prelude, accounts)
+	for h, i := range link.Characters {
+		p.characters[h] = i
 	}
-
-	var entries [][]wire.ControllerElement
-	for i, p := range prelude {
-		els, ok := wire.ParseControllerEntry(p, l)
-		if !ok {
+	if n := len(link.Collisions); n > 0 {
+		p.r.wirePassWarning(fmt.Sprintf("characters: %d handle(s) the Controller channel gives two players were left out", n))
+	}
+	if p.tl == nil || len(link.Characters) == 0 {
+		return
+	}
+	have := make(map[string]bool, len(p.tl.Entities))
+	for _, e := range p.tl.Entities {
+		have[e.ID] = true
+	}
+	dup := 0
+	for h, i := range link.Characters {
+		id := h.String()
+		if have[id] {
+			dup++
 			continue
 		}
-		if namesPlayer(els, index) {
-			out.preludeBlock = i
-			entries = append(entries, els)
-			break
-		}
+		p.tl.Entities = append(p.tl.Entities, TimelineEntity{ID: id, Kind: "character", Owner: players[i].Username, Status: "observed"})
 	}
-	for _, p := range stream {
-		if len(p) == 0 {
-			continue
-		}
-		els, _ := wire.ParseControllerEntry(p, l) // parses: the layout was detected on these payloads
-		entries = append(entries, els)
+	if dup > 0 {
+		p.r.wirePassWarning(fmt.Sprintf("characters: %d character handle(s) are already sidecar entities and were not added again", dup))
 	}
-
-	dropped := map[wire.Handle]bool{}
-	for _, els := range entries {
-		for _, e := range els {
-			if !e.HasCharacter || e.Character.IsNull() {
-				continue
-			}
-			pi, ok := index[e.Account]
-			if !ok || dropped[e.Character] {
-				continue
-			}
-			if prev, seen := out.characters[e.Character]; seen && prev != pi {
-				delete(out.characters, e.Character)
-				dropped[e.Character] = true
-				out.collisions = append(out.collisions, e.Character)
-				continue
-			}
-			out.characters[e.Character] = pi
-		}
-	}
-	sort.Slice(out.collisions, func(i, j int) bool {
-		return bytes.Compare(out.collisions[i][:], out.collisions[j][:]) < 0
-	})
-	return out
-}
-
-// namesPlayer reports whether any element's account is a header player.
-func namesPlayer(els []wire.ControllerElement, index map[uint64]int) bool {
-	for _, e := range els {
-		if _, ok := index[e.Account]; ok {
-			return true
-		}
-	}
-	return false
+	sort.SliceStable(p.tl.Entities, func(i, j int) bool { return p.tl.Entities[i].ID < p.tl.Entities[j].ID })
 }

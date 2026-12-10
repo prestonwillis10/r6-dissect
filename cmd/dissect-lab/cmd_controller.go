@@ -14,9 +14,7 @@ func init() {
 	register("controller", (*lab).controller)
 }
 
-// controllerLayouts are the layouts the summary counts parsed entries under when none is detected.
-var controllerLayouts = []wire.ControllerLayout{wire.ControllerY11S2}
-
+// controllerLine is one wire.ControllerAssignment.
 type controllerLine struct {
 	Tick      uint32 `json:"tick"`      // 0 for the Controller prelude entry
 	Player    string `json:"player"`    // P1..P10 by header order; "" when the account is not a header player
@@ -27,33 +25,58 @@ type controllerLine struct {
 type controllerSummary struct {
 	Summary    bool     `json:"summary"`
 	Entries    int      `json:"entries"`    // non-empty Controller stream entries
-	Parsed     int      `json:"parsed"`     // of those, entries that parse to their last byte under layout
+	Parsed     int      `json:"parsed"`     // of those, the most that parse to their last byte under one layout
 	Layout     string   `json:"layout"`     // the detected layout; "" when none
-	Prelude    int      `json:"prelude"`    // index of the prelude block used as the Controller prelude entry; -1 when none
-	Characters int      `json:"characters"` // distinct handles linked to a header player, collisions removed
+	Prelude    int      `json:"prelude"`    // index of the prelude block read as the Controller prelude entry; -1 when none
+	Characters int      `json:"characters"` // distinct handles linked to a header player, collisions left out
 	Players    int      `json:"players"`    // header players with at least one character
 	Missing    []string `json:"missing"`    // header players without one, P1..P10
-	Collisions int      `json:"collisions"` // handles linked to two different header players (dropped)
+	Collisions int      `json:"collisions"` // handles given to two different header players (left out)
 	NoRecords  int      `json:"noRecords"`  // characters with no record in the Entity channel
+	LastTick   uint32   `json:"lastTick"`   // the prelude trailer's last tick; 0 without a prelude
 }
 
-// controller prints, for each Controller element that carries a character handle, the tick, the
-// player as P1..P10, the flags and the handle: the prelude entry first (tick 0), then the stream.
-// With --summary it prints one line of counts instead. It does not read the round, only the header.
+// characterLine describes one character handle (--characters).
+type characterLine struct {
+	Player      string `json:"player"`
+	Operator    string `json:"operator"`
+	Character   string `json:"character"`
+	Assigned    uint32 `json:"assigned"` // tick of the first assignment (0: the prelude entry)
+	Flags       string `json:"flags"`    // flags of that assignment
+	Records     int    `json:"records"`  // Entity channel records of the handle
+	FirstRecord uint32 `json:"firstRecord"`
+	LastRecord  uint32 `json:"lastRecord"`
+	// NextAssigned is the tick at which the same player is next given a different handle; omitted
+	// when that never happens. RecordsAfterNext counts this handle's records after that tick.
+	NextAssigned     *uint32 `json:"nextAssigned,omitempty"`
+	RecordsAfterNext *int    `json:"recordsAfterNext,omitempty"`
+	// Reassigned lists the later ticks at which the player is given this handle again after another.
+	Reassigned []uint32 `json:"reassigned,omitempty"`
+}
+
+// controller prints one line per wire.ControllerAssignment: the tick (0 for the prelude entry), the
+// player as P1..P10, the flags and the handle. --summary prints one line of counts instead;
+// --characters prints one line per character handle with its Entity channel records.
 func (l *lab) controller(args []string) error {
-	var summary bool
+	var summary, characters bool
 	path, err := l.parse("controller", args, func(fs *flag.FlagSet) {
-		fs.BoolVar(&summary, "summary", false, "print one line of counts instead of the elements")
+		fs.BoolVar(&summary, "summary", false, "print one line of counts instead of the assignments")
+		fs.BoolVar(&characters, "characters", false, "print one line per character handle instead of the assignments")
 	})
 	if err != nil {
 		return err
+	}
+	if summary && characters {
+		return usageError("--summary and --characters are exclusive")
 	}
 	players, b, lay, err := loadHeaderLayout(path)
 	if err != nil {
 		return err
 	}
+	accounts := make([]uint64, len(players))
 	index := map[uint64]int{}
 	for i, p := range players {
+		accounts[i] = p.ID
 		if _, dup := index[p.ID]; !dup && p.ID != 0 {
 			index[p.ID] = i
 		}
@@ -64,121 +87,106 @@ func (l *lab) controller(args []string) error {
 		}
 		return ""
 	}
+	pre, _ := wire.ParsePrelude(b)
+	link := wire.LinkControllers(b, lay, pre, accounts)
 
-	type tickedEntry struct {
-		tick uint32
-		els  []wire.ControllerElement
-	}
-	var stream [][]byte
-	var ticks []uint32
-	if c, ok := lay.Channel("Controller"); ok {
-		for _, e := range c.Envelopes {
-			stream = append(stream, e.Payload)
-			ticks = append(ticks, e.Tick)
-		}
-	}
-	s := controllerSummary{Summary: true, Prelude: -1, Missing: []string{}}
-	for _, p := range stream {
-		if len(p) > 0 {
-			s.Entries++
-		}
-	}
-	layout, detected := wire.DetectControllerLayout(stream)
-	counted := controllerLayouts
-	if detected {
-		s.Layout, counted = layout.String(), []wire.ControllerLayout{layout}
-	}
-	for _, cl := range counted {
-		n := 0
-		for _, p := range stream {
-			if _, ok := wire.ParseControllerEntry(p, cl); ok {
-				n++
+	if !summary && !characters {
+		for _, a := range link.Assignments {
+			if err := l.emit(controllerLine{Tick: a.Tick, Player: pname(a.Account), Flags: fmt.Sprintf("%04x", a.Flags), Character: a.Character.String()}); err != nil {
+				return err
 			}
 		}
-		s.Parsed = max(s.Parsed, n)
-	}
-
-	var entries []tickedEntry
-	if detected {
-		for i, blk := range lay.PreludeBlocks {
-			els, ok := wire.ParseControllerEntry(b[blk.Start:blk.End], layout)
-			if !ok {
-				continue
-			}
-			named := false
-			for _, e := range els {
-				_, named = index[e.Account]
-				if named {
-					break
-				}
-			}
-			if named {
-				s.Prelude = i
-				entries = append(entries, tickedEntry{0, els})
-				break
-			}
-		}
-		for i, p := range stream {
-			if els, ok := wire.ParseControllerEntry(p, layout); ok {
-				entries = append(entries, tickedEntry{ticks[i], els})
-			}
-		}
-	}
-
-	owner := map[wire.Handle]int{}
-	dropped := map[wire.Handle]bool{}
-	for _, te := range entries {
-		for _, e := range te.els {
-			if !e.HasCharacter || e.Character.IsNull() {
-				continue
-			}
-			if !summary {
-				if err := l.emit(controllerLine{
-					Tick: te.tick, Player: pname(e.Account), Flags: fmt.Sprintf("%04x", e.Flags), Character: e.Character.String(),
-				}); err != nil {
-					return err
-				}
-			}
-			pi, ok := index[e.Account]
-			if !ok || dropped[e.Character] {
-				continue
-			}
-			if prev, seen := owner[e.Character]; seen && prev != pi {
-				delete(owner, e.Character)
-				dropped[e.Character] = true
-				continue
-			}
-			owner[e.Character] = pi
-		}
-	}
-	if !summary {
 		return nil
 	}
 
-	s.Characters, s.Collisions = len(owner), len(dropped)
-	has := map[int]bool{}
-	for _, pi := range owner {
-		has[pi] = true
+	type recs struct {
+		n           int
+		first, last uint32
+		ticks       []uint32
 	}
-	s.Players = len(has)
-	for i := range players {
-		if !has[i] {
-			s.Missing = append(s.Missing, fmt.Sprintf("P%d", i+1))
-		}
+	records := map[wire.Handle]*recs{}
+	for h := range link.Characters {
+		records[h] = &recs{}
 	}
-	recorded := map[wire.Handle]bool{}
 	if _, err := wire.DecodeMovement(b, lay, func(g wire.Group) error {
 		for _, r := range g.Records {
-			if _, ok := owner[r.Entity]; ok {
-				recorded[r.Entity] = true
+			if c := records[r.Entity]; c != nil {
+				if c.n == 0 {
+					c.first = g.Envelope.Tick
+				}
+				c.n, c.last = c.n+1, g.Envelope.Tick
+				c.ticks = append(c.ticks, g.Envelope.Tick)
 			}
 		}
 		return nil
 	}); err != nil {
 		return err
 	}
-	s.NoRecords = len(owner) - len(recorded)
-	return l.emit(s)
+
+	if summary {
+		s := controllerSummary{
+			Summary: true, Entries: link.Entries, Parsed: link.Parsed, Prelude: link.PreludeBlock,
+			Characters: len(link.Characters), Collisions: len(link.Collisions), Missing: []string{}, LastTick: pre.LastTick,
+		}
+		if link.Detected {
+			s.Layout = link.Layout.String()
+		}
+		has := map[int]bool{}
+		for _, i := range link.Characters {
+			has[i] = true
+		}
+		s.Players = len(has)
+		for i := range players {
+			if !has[i] {
+				s.Missing = append(s.Missing, fmt.Sprintf("P%d", i+1))
+			}
+		}
+		for _, c := range records {
+			if c.n == 0 {
+				s.NoRecords++
+			}
+		}
+		return l.emit(s)
+	}
+
+	// --characters: in the order of each handle's first assignment.
+	seen := map[wire.Handle]bool{}
+	for k, a := range link.Assignments {
+		pi, linked := link.Characters[a.Character]
+		if !linked || seen[a.Character] || index[a.Account] != pi {
+			continue
+		}
+		seen[a.Character] = true
+		c := records[a.Character]
+		ln := characterLine{
+			Player: pname(a.Account), Operator: players[pi].Operator.String(), Character: a.Character.String(),
+			Assigned: a.Tick, Flags: fmt.Sprintf("%04x", a.Flags), Records: c.n, FirstRecord: c.first, LastRecord: c.last,
+		}
+		other := false
+		for _, later := range link.Assignments[k+1:] {
+			if later.Account != a.Account {
+				continue
+			}
+			if later.Character != a.Character && ln.NextAssigned == nil {
+				next, after := later.Tick, 0
+				for _, t := range c.ticks {
+					if t > next {
+						after++
+					}
+				}
+				ln.NextAssigned, ln.RecordsAfterNext = &next, &after
+			}
+			if later.Character != a.Character {
+				other = true
+			} else if other {
+				ln.Reassigned = append(ln.Reassigned, later.Tick)
+			}
+		}
+		if err := l.emit(ln); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // loadHeaderLayout reads the header players and the decompressed buffer of one replay and walks it.
