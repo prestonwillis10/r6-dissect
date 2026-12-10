@@ -455,7 +455,7 @@ func clip(s string) string {
 }
 
 func TestRegistry(t *testing.T) {
-	want := []string{"coverage", "graph", "join", "movement", "reinforce", "segments", "tlv"}
+	want := []string{"controller", "coverage", "graph", "join", "movement", "reinforce", "segments", "tlv"}
 	if got := commandNames(); !reflect.DeepEqual(got, want) {
 		t.Fatalf("registered %v, want %v", got, want)
 	}
@@ -479,5 +479,85 @@ func TestRegistry(t *testing.T) {
 	errb.Reset()
 	if code := run(nil, &out, &errb); code != 2 || !strings.Contains(errb.String(), strings.Join(want, ", ")) {
 		t.Errorf("usage: code %d err %q", code, errb.String())
+	}
+}
+
+func TestRun_Controller(t *testing.T) {
+	path := fixture(t, "Y11S3", "custom_lair_plant_stop.rec")
+	var out, errb bytes.Buffer
+	if code := run([]string{"controller", path}, &out, &errb); code != 0 {
+		t.Fatal(code, errb.String())
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	r, err := dissect.NewReader(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := nonEmptyLines(out.String())
+	if len(lines) == 0 {
+		t.Fatal("no lines")
+	}
+	players, prelude := map[string]bool{}, 0
+	for _, ln := range lines {
+		for _, p := range r.Header.Players {
+			if p.Username != "" && strings.Contains(ln, p.Username) {
+				t.Fatalf("line names a player by username: %s", ln)
+			}
+		}
+		var c struct {
+			Tick      *uint32 `json:"tick"`
+			Player    *string `json:"player"`
+			Flags     *string `json:"flags"`
+			Character *string `json:"character"`
+		}
+		if err := json.Unmarshal([]byte(ln), &c); err != nil {
+			t.Fatal(err)
+		}
+		if c.Tick == nil || c.Player == nil || c.Flags == nil || c.Character == nil {
+			t.Fatalf("line lacks a key: %s", ln)
+		}
+		if len(*c.Character) != 16 || *c.Character == "0000000000000000" {
+			t.Errorf("bad character: %s", ln)
+		}
+		if !strings.HasPrefix(*c.Player, "P") {
+			t.Errorf("player is not P1..P10: %s", ln)
+		}
+		players[*c.Player] = true
+		if *c.Tick == 0 {
+			prelude++
+		}
+	}
+	if len(players) != 10 || prelude == 0 {
+		t.Errorf("%d players, %d prelude lines; want 10 players and some prelude lines", len(players), prelude)
+	}
+
+	out.Reset()
+	if code := run([]string{"controller", "--summary", path}, &out, &errb); code != 0 {
+		t.Fatal(code, errb.String())
+	}
+	lines = nonEmptyLines(out.String())
+	if len(lines) != 1 {
+		t.Fatalf("--summary printed %d lines", len(lines))
+	}
+	var s struct {
+		Entries    int    `json:"entries"`
+		Parsed     int    `json:"parsed"`
+		Layout     string `json:"layout"`
+		Characters int    `json:"characters"`
+		Players    int    `json:"players"`
+		Missing    []string
+		Collisions int `json:"collisions"`
+		NoRecords  int `json:"noRecords"`
+	}
+	if err := json.Unmarshal([]byte(lines[0]), &s); err != nil {
+		t.Fatal(err)
+	}
+	if s.Entries == 0 || s.Parsed != s.Entries || s.Layout != "Y11S2" || s.Characters != 10 || s.Players != 10 ||
+		len(s.Missing) != 0 || s.Collisions != 0 || s.NoRecords != 0 {
+		t.Errorf("summary %s", lines[0])
 	}
 }
