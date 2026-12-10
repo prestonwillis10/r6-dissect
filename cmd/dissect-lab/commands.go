@@ -17,6 +17,16 @@ import (
 	"github.com/rs/zerolog"
 )
 
+func init() {
+	register("segments", (*lab).segments)
+	register("tlv", (*lab).tlv)
+	register("movement", (*lab).movement)
+	register("coverage", (*lab).coverage)
+	register("join", (*lab).join)
+	register("graph", (*lab).graph)
+	register("reinforce", (*lab).reinforce)
+}
+
 type lab struct {
 	out bytes.Buffer
 }
@@ -109,6 +119,7 @@ type channelLine struct {
 	Channel   int    `json:"channel"`
 	HasHeader bool   `json:"hasHeader"`
 	ID        string `json:"id"`
+	Name      string `json:"name"` // wire.ChannelName of ID; "" when unknown
 	Kind      string `json:"kind"`
 	Start     int    `json:"start"`
 	End       int    `json:"end"`
@@ -121,7 +132,8 @@ func channelLines(lay wire.Layout) []channelLine {
 	out := make([]channelLine, 0, len(lay.Channels))
 	for i, c := range lay.Channels {
 		cl := channelLine{
-			Channel: i, HasHeader: c.HasHeader, ID: hex.EncodeToString(c.ID[:]), Kind: c.Kind.String(),
+			Channel: i, HasHeader: c.HasHeader, ID: hex.EncodeToString(c.ID[:]), Name: wire.ChannelName(c.ID),
+			Kind:  c.Kind.String(),
 			Start: c.Start, End: c.End, Envelopes: len(c.Envelopes),
 		}
 		if n := len(c.Envelopes); n > 0 {

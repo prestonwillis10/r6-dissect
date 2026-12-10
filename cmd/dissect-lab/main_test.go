@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"sort"
 	"strings"
 	"testing"
 
@@ -52,10 +53,33 @@ func TestRun_Segments(t *testing.T) {
 	if err := json.Unmarshal([]byte(lines[0]), &first); err != nil {
 		t.Fatal(err)
 	}
-	for _, k := range []string{"channel", "hasHeader", "id", "kind", "start", "end", "envelopes", "tickFirst", "tickLast"} {
+	for _, k := range []string{"channel", "hasHeader", "id", "name", "kind", "start", "end", "envelopes", "tickFirst", "tickLast"} {
 		if _, ok := first[k]; !ok {
 			t.Errorf("channel line lacks %q: %v", k, first)
 		}
+	}
+
+	// Every channel of a Y11S3 round is named.
+	out.Reset()
+	if code := run([]string{"segments", fixture(t, "Y11S3", "custom_fortress_plant.rec")}, &out, &errb); code != 0 {
+		t.Fatal(code, errb.String())
+	}
+	channels := 0
+	for _, ln := range nonEmptyLines(out.String()) {
+		var c map[string]any
+		if err := json.Unmarshal([]byte(ln), &c); err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := c["channel"]; !ok {
+			continue
+		}
+		channels++
+		if name, _ := c["name"].(string); name == "" {
+			t.Errorf("channel without a name: %s", ln)
+		}
+	}
+	if channels != 10 {
+		t.Errorf("fortress: %d channel lines, want 10", channels)
 	}
 }
 
@@ -429,4 +453,78 @@ func clip(s string) string {
 		return s[:200] + "…"
 	}
 	return s
+}
+
+// TestRegistry checks the foundation's own commands. Other commands may be registered by their
+// own cmd_<name>.go files, so the list is checked for membership, order and duplicates, not equality.
+func TestRegistry(t *testing.T) {
+	foundation := []string{"coverage", "graph", "join", "movement", "refrule", "reinforce", "segments", "tlv"}
+	got := commandNames()
+	seen := map[string]int{}
+	for _, name := range got {
+		seen[name]++
+		if seen[name] > 1 {
+			t.Errorf("command %q listed twice in %v", name, got)
+		}
+	}
+	for _, name := range foundation {
+		if seen[name] == 0 {
+			t.Errorf("command %q is not registered: %v", name, got)
+		}
+	}
+	if !sort.StringsAreSorted(got) {
+		t.Errorf("command names not sorted: %v", got)
+	}
+	func() {
+		defer func() {
+			if recover() == nil {
+				t.Error("registering tlv twice did not panic")
+			}
+		}()
+		register("tlv", (*lab).tlv)
+	}()
+	var out, errb bytes.Buffer
+	if code := run([]string{"nope"}, &out, &errb); code != 2 || out.Len() != 0 {
+		t.Fatalf("code %d out %q", code, out.String())
+	}
+	for _, name := range foundation {
+		if !strings.Contains(errb.String(), name) {
+			t.Errorf("stderr does not name %q: %s", name, errb.String())
+		}
+	}
+	errb.Reset()
+	if code := run(nil, &out, &errb); code != 2 || !strings.Contains(errb.String(), commandList()) {
+		t.Errorf("usage: code %d err %q", code, errb.String())
+	}
+}
+
+func TestRun_RefRule(t *testing.T) {
+	var out, errb bytes.Buffer
+	if code := run([]string{"refrule", fixture(t, "Y11S3", "custom_lair_plant_stop.rec")}, &out, &errb); code != 0 {
+		t.Fatal(code, errb.String())
+	}
+	lines := nonEmptyLines(out.String())
+	if len(lines) != 1 {
+		t.Fatalf("lines = %d", len(lines))
+	}
+	var obj map[string]any
+	if err := json.Unmarshal([]byte(lines[0]), &obj); err != nil {
+		t.Fatal(err)
+	}
+	for _, k := range []string{"tokensAfterRef", "fieldsMultiClassTarget", "fieldsMultiClassOwner"} {
+		v, ok := obj[k].(float64)
+		if !ok || v < 0 || v != float64(int64(v)) {
+			t.Errorf("%s = %v, want a non-negative integer", k, obj[k])
+		}
+	}
+	if obj["tokensAfterRef"].(float64) == 0 {
+		t.Error("no value token follows a reference")
+	}
+	for _, args := range [][]string{{"refrule"}, {"refrule", "/nonexistent.rec"}} {
+		out.Reset()
+		errb.Reset()
+		if code := run(args, &out, &errb); code == 0 || out.Len() != 0 {
+			t.Errorf("%v: code %d out %q", args, code, out.String())
+		}
+	}
 }
