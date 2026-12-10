@@ -1,3 +1,5 @@
+// Layout ported from github.com/SorrowXXX/r6-rec-reverse (commit e871d52, MIT); verified on our replays, see TestParsePrelude_Fixtures.
+
 package wire
 
 import "encoding/binary"
