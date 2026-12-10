@@ -132,7 +132,7 @@ func TestRun_Controller(t *testing.T) {
 		if err := json.Unmarshal([]byte(ln), &c); err != nil {
 			t.Fatal(err)
 		}
-		if !strings.HasPrefix(c.Player, "P") || c.Operator == "" || len(c.Character) != 16 || c.Records == 0 || c.LastRecord < c.FirstRecord {
+		if !strings.HasPrefix(c.Player, "P") || c.Operator == "" || strings.HasPrefix(c.Operator, "Operator(") || len(c.Character) != 16 || c.Records == 0 || c.LastRecord < c.FirstRecord {
 			t.Errorf("bad --characters line: %s", ln)
 		}
 	}

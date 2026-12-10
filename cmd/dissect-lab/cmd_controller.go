@@ -189,7 +189,8 @@ func (l *lab) controller(args []string) error {
 	return nil
 }
 
-// loadHeaderLayout reads the header players and the decompressed buffer of one replay and walks it.
+// loadHeaderLayout reads one replay (timeline off) and returns its header players, its decompressed
+// buffer and the buffer's layout. The round is read so that the players' operators are known.
 func loadHeaderLayout(path string) ([]dissect.Player, []byte, wire.Layout, error) {
 	st, err := os.Stat(path)
 	if err != nil {
@@ -208,7 +209,10 @@ func loadHeaderLayout(path string) ([]dissect.Player, []byte, wire.Layout, error
 	if err != nil {
 		return nil, nil, wire.Layout{}, fmt.Errorf("%s: %w", path, err)
 	}
-	b := r.Data()
+	b := r.Data() // only available before Read
+	if err := r.Read(); !dissect.Ok(err) {
+		return nil, nil, wire.Layout{}, fmt.Errorf("%s: %w", path, err)
+	}
 	lay, err := wire.Walk(b)
 	if err != nil {
 		return nil, nil, lay, fmt.Errorf("%s: %w", path, err)
