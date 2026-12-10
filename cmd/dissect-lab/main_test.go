@@ -52,10 +52,33 @@ func TestRun_Segments(t *testing.T) {
 	if err := json.Unmarshal([]byte(lines[0]), &first); err != nil {
 		t.Fatal(err)
 	}
-	for _, k := range []string{"channel", "hasHeader", "id", "kind", "start", "end", "envelopes", "tickFirst", "tickLast"} {
+	for _, k := range []string{"channel", "hasHeader", "id", "name", "kind", "start", "end", "envelopes", "tickFirst", "tickLast"} {
 		if _, ok := first[k]; !ok {
 			t.Errorf("channel line lacks %q: %v", k, first)
 		}
+	}
+
+	// Every channel of a Y11S3 round is named.
+	out.Reset()
+	if code := run([]string{"segments", fixture(t, "Y11S3", "custom_fortress_plant.rec")}, &out, &errb); code != 0 {
+		t.Fatal(code, errb.String())
+	}
+	channels := 0
+	for _, ln := range nonEmptyLines(out.String()) {
+		var c map[string]any
+		if err := json.Unmarshal([]byte(ln), &c); err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := c["channel"]; !ok {
+			continue
+		}
+		channels++
+		if name, _ := c["name"].(string); name == "" {
+			t.Errorf("channel without a name: %s", ln)
+		}
+	}
+	if channels != 10 {
+		t.Errorf("fortress: %d channel lines, want 10", channels)
 	}
 }
 
