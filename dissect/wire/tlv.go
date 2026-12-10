@@ -258,6 +258,52 @@ type TLVStats struct {
 	Errors                    []DecodeError
 }
 
+// DecodePreludeTLV decodes the HUD prelude block: the first block of p whose payload parses with the
+// strict grammar of a TLV envelope payload (Blocks: 0x04 and exactly four slots ending at the payload
+// end). Unlike a stream envelope it does not end with empty slots, so sniffPayload does not classify
+// it. Token offsets point into the block. Decode errors are collected per inner block, as DecodeTLV
+// does, in st.Errors; st.Envelopes is 1. ok is false (and block -1) when no prelude block has that
+// grammar. A nil emit only counts; emit returning a non-nil error stops the decode (the caller keeps
+// that error).
+func DecodePreludeTLV(b []byte, p Prelude, emit func(Token) error) (block int, st TLVStats, ok bool) {
+	var blocks []Block
+	block = -1
+	for i, pb := range p.Blocks {
+		pl := p.Payload(b, i)
+		if len(pl) == 0 || pl[0] != 0x04 {
+			continue
+		}
+		// Blocks puts the payload at e.Start+12, the layout of a stream envelope.
+		bs, err := Blocks(Envelope{Start: pb.Start - 12, End: pb.End, Payload: pl})
+		if err == nil {
+			block, blocks = i, bs
+			break
+		}
+	}
+	if block < 0 {
+		return -1, st, false
+	}
+	st.Envelopes = 1
+	for _, blk := range blocks {
+		st.Blocks++
+		var emitErr error
+		err := DecodeBlock(b, blk, func(t Token) error {
+			st.Tokens++
+			if emit != nil {
+				emitErr = emit(t)
+			}
+			return emitErr
+		})
+		if emitErr != nil {
+			return block, st, true
+		}
+		if de, isDE := err.(*DecodeError); isDE {
+			st.Errors = append(st.Errors, *de)
+		}
+	}
+	return block, st, true
+}
+
 // DecodeTLV decodes every envelope of every PayloadTLV channel in l, in buffer order; emit receives the envelope
 // tick with each token. Decode errors are collected per block (the block is abandoned, the next one continues).
 // A nil emit only counts. A non-nil error from emit stops the walk and is returned.

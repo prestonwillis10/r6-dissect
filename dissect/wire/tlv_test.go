@@ -400,3 +400,79 @@ func TestDecodeTLV_NilEmit(t *testing.T) {
 		t.Fatalf("err=%v stats=%+v", err, st)
 	}
 }
+
+func TestDecodePreludeTLV_Fixtures(t *testing.T) {
+	counter := wire.FieldID{0x67, 0xde, 0x20, 0xf8}
+	for _, path := range fixtureRecs(t, "Y11S2", "Y11S3") {
+		t.Run(filepath.Base(path), func(t *testing.T) {
+			b := decompress(t, path)
+			p, ok := wire.ParsePrelude(b)
+			if !ok {
+				t.Fatal("no prelude")
+			}
+			seen, bad, outside := 0, 0, 0
+			block, st, ok := wire.DecodePreludeTLV(b, p, func(tk wire.Token) error {
+				if tk.Field == counter && tk.Op.IsValue() {
+					seen++
+					if v, ok := tk.Uint32(); !ok || v != 10 {
+						bad++
+					}
+				}
+				return nil
+			})
+			if !ok || len(st.Errors) != 0 || st.Tokens < 3000 || st.Tokens > 4000 {
+				t.Fatalf("block %d ok %v stats %+v", block, ok, st)
+			}
+			// Second run with the chosen block known: every token offset lies in it.
+			blk := p.Blocks[block]
+			if _, _, ok := wire.DecodePreludeTLV(b, p, func(tk wire.Token) error {
+				if tk.Offset < blk.Start || tk.Offset >= blk.End {
+					outside++
+				}
+				return nil
+			}); !ok {
+				t.Fatal("second decode failed")
+			}
+			if seen == 0 || bad != 0 || outside != 0 {
+				t.Errorf("block %d: counter tokens %d (%d not 10), tokens outside the block %d", block, seen, bad, outside)
+			}
+			t.Logf("block %d of %d: %d tokens, %d blocks, counter tokens %d", block, len(p.Blocks), st.Tokens, st.Blocks, seen)
+		})
+	}
+}
+
+func TestDecodePreludeTLV_None(t *testing.T) {
+	b := concat(preludeBlock(nil), preludeBlock(nil), preludeTrailer(9, 2, 0), make([]byte, 8))
+	p, ok := wire.ParsePrelude(b)
+	if !ok {
+		t.Fatal("synthetic prelude does not parse")
+	}
+	if block, st, ok := wire.DecodePreludeTLV(b, p, nil); ok || block != -1 || st.Tokens != 0 {
+		t.Fatalf("block %d ok %v stats %+v", block, ok, st)
+	}
+}
+
+func TestDecodePreludeTLV_Synthetic(t *testing.T) {
+	// a block that starts with 0x04 but overruns its first slot (as the fortress fixture's block 4
+	// does), then a TLV block with one slot of two tokens and three empty slots
+	f := fid("67de20f8")
+	slot := concat(tlvBatch(h("01"), f, 1), tlvValue(f, le32(10)))
+	tlv := concat([]byte{0x04}, le32(uint32(len(slot))), slot, make([]byte, 12))
+	b := concat(preludeBlock([]byte{0x04, 0, 0, 0, 0xe5}), preludeBlock(tlv), preludeTrailer(9, 2, 0), make([]byte, 8))
+	p, ok := wire.ParsePrelude(b)
+	if !ok {
+		t.Fatal("synthetic prelude does not parse")
+	}
+	var toks []wire.Token
+	block, st, ok := wire.DecodePreludeTLV(b, p, func(tk wire.Token) error { toks = append(toks, tk); return nil })
+	if !ok || block != 1 || st.Tokens != 2 || st.Blocks != 1 || len(st.Errors) != 0 || len(toks) != 2 {
+		t.Fatalf("block %d ok %v stats %+v tokens %d", block, ok, st, len(toks))
+	}
+	// the first token is the opcode right after the 0x04 byte and the slot length
+	if want := p.Blocks[1].Start + 1 + 4; toks[0].Offset != want {
+		t.Errorf("first token offset %d, want %d", toks[0].Offset, want)
+	}
+	if toks[1].Object != h("01") {
+		t.Errorf("second token object %v", toks[1].Object)
+	}
+}
