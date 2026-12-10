@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"sort"
 	"strings"
 	"testing"
 
@@ -454,10 +455,25 @@ func clip(s string) string {
 	return s
 }
 
+// TestRegistry checks the foundation's own commands. Other commands may be registered by their
+// own cmd_<name>.go files, so the list is checked for membership, order and duplicates, not equality.
 func TestRegistry(t *testing.T) {
-	want := []string{"coverage", "graph", "join", "movement", "refrule", "reinforce", "segments", "tlv"}
-	if got := commandNames(); !reflect.DeepEqual(got, want) {
-		t.Fatalf("registered %v, want %v", got, want)
+	foundation := []string{"coverage", "graph", "join", "movement", "refrule", "reinforce", "segments", "tlv"}
+	got := commandNames()
+	seen := map[string]int{}
+	for _, name := range got {
+		seen[name]++
+		if seen[name] > 1 {
+			t.Errorf("command %q listed twice in %v", name, got)
+		}
+	}
+	for _, name := range foundation {
+		if seen[name] == 0 {
+			t.Errorf("command %q is not registered: %v", name, got)
+		}
+	}
+	if !sort.StringsAreSorted(got) {
+		t.Errorf("command names not sorted: %v", got)
 	}
 	func() {
 		defer func() {
@@ -471,13 +487,13 @@ func TestRegistry(t *testing.T) {
 	if code := run([]string{"nope"}, &out, &errb); code != 2 || out.Len() != 0 {
 		t.Fatalf("code %d out %q", code, out.String())
 	}
-	for _, name := range want {
+	for _, name := range foundation {
 		if !strings.Contains(errb.String(), name) {
 			t.Errorf("stderr does not name %q: %s", name, errb.String())
 		}
 	}
 	errb.Reset()
-	if code := run(nil, &out, &errb); code != 2 || !strings.Contains(errb.String(), strings.Join(want, ", ")) {
+	if code := run(nil, &out, &errb); code != 2 || !strings.Contains(errb.String(), commandList()) {
 		t.Errorf("usage: code %d err %q", code, errb.String())
 	}
 }
