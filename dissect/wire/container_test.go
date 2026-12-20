@@ -69,18 +69,20 @@ func TestParseChannelHeaderAt(t *testing.T) {
 	if _, ok := wire.ParseChannelHeaderAt(free, 0); !ok {
 		t.Fatal("lead, byte 4, off 20 and off 33 are free")
 	}
+	if got, ok := wire.ParseChannelHeaderAt(channelHeaderN(id, 0x00010000, 0, 0), 0); !ok || got != id {
+		t.Errorf("lead 0x00010000: parsed id %x, ok=%v, want %x", got, ok, id)
+	}
 	for name, h := range map[string][]byte{
-		"zero lead":      mut(func(h []byte) { h[0], h[1] = 0, 0 }),
-		"high lead half": mut(func(h []byte) { h[2] = 1 }),
-		"pad at 5":       mut(func(h []byte) { h[5] = 1 }),
-		"pad at 11":      mut(func(h []byte) { h[11] = 1 }),
-		"zero id":        mut(func(h []byte) { copy(h[12:20], make([]byte, 8)) }),
-		"byte 24":        mut(func(h []byte) { h[24] = 1 }),
-		"count 1":        mut(func(h []byte) { h[25] = 1 }),
-		"count 0":        mut(func(h []byte) { h[25] = 0 }),
-		"pad at 29":      mut(func(h []byte) { h[29] = 1 }),
-		"pad at 37":      mut(func(h []byte) { h[37] = 1 }),
-		"pad at 44":      mut(func(h []byte) { h[44] = 1 }),
+		"zero lead": channelHeaderN(id, 0, 0, 0),
+		"pad at 5":  mut(func(h []byte) { h[5] = 1 }),
+		"pad at 11": mut(func(h []byte) { h[11] = 1 }),
+		"zero id":   mut(func(h []byte) { copy(h[12:20], make([]byte, 8)) }),
+		"byte 24":   mut(func(h []byte) { h[24] = 1 }),
+		"count 1":   mut(func(h []byte) { h[25] = 1 }),
+		"count 0":   mut(func(h []byte) { h[25] = 0 }),
+		"pad at 29": mut(func(h []byte) { h[29] = 1 }),
+		"pad at 37": mut(func(h []byte) { h[37] = 1 }),
+		"pad at 44": mut(func(h []byte) { h[44] = 1 }),
 	} {
 		if _, ok := wire.ParseChannelHeaderAt(h, 0); ok {
 			t.Errorf("%s must not parse", name)
@@ -132,6 +134,24 @@ func TestWalk_Synthetic(t *testing.T) {
 	if wire.PayloadTLV.String() != "tlv" || wire.PayloadMovement.String() != "movement" || wire.PayloadUnknown.String() != "unknown" {
 		t.Error("kind strings")
 	}
+
+	t.Run("lead above 16 bits", func(t *testing.T) {
+		const lastFrame = 70000
+		b := concat(channelHeaderN(id1, lastFrame, 1, 0), envBytes(lastFrame, movePayload()), terminator(lastFrame))
+		l, err := wire.Walk(b)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(l.Channels) != 1 || l.Channels[0].ID != id1 || len(l.Channels[0].Envelopes) != 1 {
+			t.Fatal("want the expected channel with one envelope")
+		}
+		if got := l.Channels[0].Envelopes[0].Tick; got != lastFrame {
+			t.Errorf("tick = %d, want %d", got, lastFrame)
+		}
+		if got := l.UnplacedBytes(); got != 12 {
+			t.Errorf("unplaced = %d, want the 12-byte terminator", got)
+		}
+	})
 }
 
 // F1: bytes 33..36 are a free u32 (1345 in the fixtures), not part of a zero
@@ -370,6 +390,124 @@ func TestWalk_Fixtures(t *testing.T) {
 			}
 			t.Logf("size=%d unplaced=%d prelude=%d channels=%d tlv=%d movement=%d movement_envelopes=%d gaps=%d",
 				l.Size, l.UnplacedBytes(), l.Prelude, len(l.Channels), len(l.ChannelsOf(wire.PayloadTLV)), len(mv), recs, len(l.Gaps))
+		})
+	}
+}
+
+func TestWalk_LastFrameAbove16Bits(t *testing.T) {
+	const frameDelta = 1 << 16
+	for _, path := range fixtureRecs(t, "Y11S2", "Y11S3") {
+		t.Run(filepath.Base(path), func(t *testing.T) {
+			b := decompress(t, path)
+			want, err := wire.Walk(b)
+			if err != nil {
+				t.Fatal(err)
+			}
+			patched := bytes.Clone(b)
+			for _, c := range want.Channels {
+				// On the first header, this word is also the trailer's frame count.
+				if c.HasHeader {
+					binary.LittleEndian.PutUint32(patched[c.Start:], binary.LittleEndian.Uint32(b[c.Start:])+frameDelta)
+				}
+			}
+			term := len(b) - 12
+			binary.LittleEndian.PutUint32(patched[term:], binary.LittleEndian.Uint32(b[term:])+frameDelta)
+
+			got, err := wire.Walk(patched)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(got.Channels) != len(want.Channels) {
+				t.Fatalf("channels = %d, want %d", len(got.Channels), len(want.Channels))
+			}
+			for i, c := range got.Channels {
+				if ref := want.Channels[i]; c.ID != ref.ID || len(c.Envelopes) != len(ref.Envelopes) {
+					t.Errorf("channel %d: id %x with %d envelopes, want %x with %d", i, c.ID, len(c.Envelopes), ref.ID, len(ref.Envelopes))
+				}
+			}
+			if got.UnplacedBytes() != want.UnplacedBytes() {
+				t.Errorf("unplaced = %d, want %d", got.UnplacedBytes(), want.UnplacedBytes())
+			}
+			t.Logf("channels=%d unplaced=%d", len(got.Channels), got.UnplacedBytes())
+		})
+	}
+}
+
+func TestWalk_LegacyContainerMarker(t *testing.T) {
+	const lastFrame = ^uint32(0)
+	id := [8]byte{1}
+	channels := concat(channelHeaderN(id, lastFrame, 1, 0),
+		envBytes(lastFrame, movePayload()), terminator(lastFrame))
+	marker := concat([]byte("dissect\x00"), le32(7))
+
+	t.Run("version 7 at offset zero", func(t *testing.T) {
+		b := concat(marker, channels)
+		got, err := wire.Walk(b)
+		if !errors.Is(err, wire.ErrNoEnvelopes) {
+			t.Fatalf("err = %v, want ErrNoEnvelopes", err)
+		}
+		if len(got.Channels) != 0 || got.UnplacedBytes() != len(b) {
+			t.Fatalf("channels=%d unplaced=%d, want no channels and %d unplaced", len(got.Channels), got.UnplacedBytes(), len(b))
+		}
+	})
+
+	for _, tc := range []struct {
+		name    string
+		prelude []byte
+	}{
+		{"wrong magic", concat([]byte("Dissect\x00"), le32(7))},
+		{"different version", concat([]byte("dissect\x00"), le32(8))},
+		{"marker away from offset zero", concat([]byte{0xff}, marker)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			b := concat(tc.prelude, channels)
+			got, err := wire.Walk(b)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(got.Channels) != 1 || got.Channels[0].ID != id || len(got.Channels[0].Envelopes) != 1 {
+				t.Fatal("want the expected channel with one envelope")
+			}
+			if tick := got.Channels[0].Envelopes[0].Tick; tick != lastFrame {
+				t.Errorf("tick = %d, want %d", tick, lastFrame)
+			}
+			if got.UnplacedBytes() != len(tc.prelude)+12 {
+				t.Errorf("unplaced = %d, want %d", got.UnplacedBytes(), len(tc.prelude)+12)
+			}
+		})
+	}
+}
+
+func TestWalk_HighFrameTruncation(t *testing.T) {
+	const lastFrame = ^uint32(0)
+	id := [8]byte{1}
+	complete := concat(envBytes(lastFrame-2, movePayload()), envBytes(lastFrame-1, movePayload()))
+	last := envBytes(lastFrame, movePayload())
+	next := channelHeaderN([8]byte{2}, lastFrame, 1, 0)
+	for _, tc := range []struct {
+		name  string
+		count int
+		tail  []byte
+	}{
+		{"cut inside envelope", 3, last[:len(last)-4]},
+		{"cut inside next header", 2, next[:20]},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			b := concat(channelHeaderN(id, lastFrame, tc.count, 0), complete, tc.tail)
+			got, err := wire.Walk(b)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(got.Channels) != 1 || got.Channels[0].ID != id || len(got.Channels[0].Envelopes) != 2 {
+				t.Fatal("want the expected channel with two complete envelopes")
+			}
+			if tick := got.Channels[0].Envelopes[1].Tick; tick != lastFrame-1 {
+				t.Errorf("last complete tick = %d, want %d", tick, lastFrame-1)
+			}
+			gap := wire.Gap{Start: len(b) - len(tc.tail), End: len(b)}
+			if len(got.Gaps) != 1 || got.Gaps[0] != gap {
+				t.Fatalf("gaps = %v, want [%v]", got.Gaps, gap)
+			}
 		})
 	}
 }
