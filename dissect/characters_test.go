@@ -164,7 +164,7 @@ func TestCharacters_AtConstruction(t *testing.T) {
 }
 
 // TestCharacters_LinkPanic: a panic inside the Controller link loses only the link. Read succeeds,
-// the sidecar has no character entity and otherwise equals a normal read, the round JSON equals a
+// the sidecar has no character entity and no positions and otherwise equals a normal read, the round JSON equals a
 // normal read apart from one warning, and no player is tied to a character.
 func TestCharacters_LinkPanic(t *testing.T) {
 	path := wirePassFixture("Y11S3", "custom_lair_plant_stop.rec")
@@ -192,8 +192,13 @@ func TestCharacters_LinkPanic(t *testing.T) {
 	if len(withoutCharacters(tl2.Entities)) != len(tl2.Entities) {
 		t.Error("the sidecar has a character entity")
 	}
+	// positions (section 04) are of character entities, so they go with the link
+	if tl1.Positions == nil || tl2.Positions != nil {
+		t.Errorf("positions %v with the link, %v without, want present and absent", tl1.Positions != nil, tl2.Positions != nil)
+	}
 	c1, c2 := *tl1, *tl2
 	c1.Entities = withoutCharacters(c1.Entities)
+	c1.Positions = nil
 	j1, _ := json.Marshal(c1)
 	j2, _ := json.Marshal(c2)
 	if string(j1) != string(j2) {
@@ -212,7 +217,7 @@ func TestCharacters_LinkPanic(t *testing.T) {
 }
 
 // TestCharacterTracker_Additive reads each Y11 fixture with and without the tracker registered: the
-// round JSON and the sidecar are the same except for the character entities, and p.characters is
+// round JSON and the sidecar are the same except for the character entities and their positions, and p.characters is
 // set only with the tracker.
 func TestCharacterTracker_Additive(t *testing.T) {
 	paths, _ := filepath.Glob(wirePassFixture("Y11S[23]", "*.rec"))
@@ -247,8 +252,13 @@ func TestCharacterTracker_Additive(t *testing.T) {
 		if !reflect.DeepEqual(withoutCharacters(tl1.Entities), tl2.Entities) {
 			t.Errorf("%s: player and pawn entities differ", path)
 		}
+		// positions (section 04) are of character entities, so they go with the tracker
+		if tl1.Positions == nil || tl2.Positions != nil {
+			t.Errorf("%s: positions %v with the tracker, %v without, want present and absent", path, tl1.Positions != nil, tl2.Positions != nil)
+		}
 		c1, c2 := *tl1, *tl2
 		c1.Entities, c2.Entities = nil, nil
+		c1.Positions = nil
 		j1, _ := json.Marshal(c1)
 		j2, _ := json.Marshal(c2)
 		if string(j1) != string(j2) {
