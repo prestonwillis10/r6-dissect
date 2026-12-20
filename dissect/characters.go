@@ -10,29 +10,60 @@ import (
 func init() { registerWireTracker(40, true, newCharacterTracker) }
 
 // characterTracker links header players to the world entities they control, read from the
-// Controller channel (wire.LinkControllers). It needs no HUD token; all its work is in finish.
-type characterTracker struct{}
+// Controller channel (wire.LinkControllers). It needs no HUD token. The link is made when the
+// tracker is constructed, so that every later tracker (order above 40) can read p.characters in its
+// constructor, hud and entity; finish adds the sidecar entities and the warnings.
+type characterTracker struct {
+	link   wire.ControllerLink
+	linked bool // false when the link panicked
+}
 
-func newCharacterTracker(*wirePass) wireTracker { return &characterTracker{} }
+// linkControllers is wire.LinkControllers; tests replace it.
+var linkControllers = wire.LinkControllers
 
-func (*characterTracker) hud(uint32, bool, wire.Token) {}
+// newCharacterTracker fills p.characters with every handle the Controller channel gives a header
+// player. Header.Players is complete here: the wire pass runs after the whole legacy read. A panic
+// inside the link loses only the link: p.characters stays empty, one warning is recorded, and finish
+// adds nothing.
+func newCharacterTracker(p *wirePass) wireTracker {
+	t := &characterTracker{}
+	t.linkFrom(p)
+	return t
+}
 
-// finish fills p.characters with every handle the Controller channel gives a header player, and,
-// when the sidecar was built, adds one entity of kind "character" per handle, owned by that player,
-// keeping the list sorted by id as buildEntities does (a stable sort, so entities already there keep
-// their order relative to each other). A handle given to two players is left out and
-// reported in one warning. A handle that is already an entity of the sidecar is not added again; it
-// is reported in one warning.
-func (*characterTracker) finish(p *wirePass) {
+func (t *characterTracker) linkFrom(p *wirePass) {
+	defer func() {
+		if rec := recover(); rec != nil {
+			t.link, t.linked = wire.ControllerLink{}, false
+			clear(p.characters)
+			p.r.wirePassWarning("characters: link failed, no player is tied to a character")
+		}
+	}()
 	players := p.r.Header.Players
 	accounts := make([]uint64, len(players))
 	for i, pl := range players {
 		accounts[i] = pl.ID
 	}
-	link := wire.LinkControllers(p.r.b, p.layout, p.prelude, accounts)
-	for h, i := range link.Characters {
+	t.link = linkControllers(p.r.b, p.layout, p.prelude, accounts)
+	for h, i := range t.link.Characters {
 		p.characters[h] = i
 	}
+	t.linked = true
+}
+
+func (*characterTracker) hud(uint32, bool, wire.Token) {}
+
+// finish, when the sidecar was built, adds one entity of kind "character" per linked handle, owned
+// by that player, keeping the list sorted by id as buildEntities does (a stable sort, so entities
+// already there keep their order relative to each other). A handle given to two players was left
+// out and is reported in one warning. A handle that is already an entity of the sidecar is not added
+// again; it is reported in one warning.
+func (t *characterTracker) finish(p *wirePass) {
+	if !t.linked {
+		return
+	}
+	players := p.r.Header.Players
+	link := t.link
 	if n := len(link.Collisions); n > 0 {
 		p.r.wirePassWarning(fmt.Sprintf("characters: %d handle(s) the Controller channel gives two players were left out", n))
 	}

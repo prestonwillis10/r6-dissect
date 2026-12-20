@@ -20,8 +20,9 @@ type wirePass struct {
 	hasPrelude bool
 	clock      *msClock            // complete when finish runs
 	reinf      *reinforceTracker   // complete before the Entity pass starts
-	characters map[wire.Handle]int // character entity → index in Header.Players; set by section 03
+	characters map[wire.Handle]int // character entity → index in Header.Players; set when the character tracker is constructed
 	tl         *Timeline           // nil unless the timeline was enabled and built
+	players    *hudPlayers         // HUD objects bound to header players; nil when the tracker is off or panicked
 }
 
 // wireTracker consumes the tokens of a wire pass.
@@ -123,6 +124,9 @@ func (w *wireRun) recoverTracker(a *activeTracker, call string) {
 		a.off = true
 		a.failed = fmt.Sprintf("panic in tracker %s (%s): %v", a.name, call, rec)
 		w.p.r.wirePassWarning(a.failed)
+		if _, isHP := a.t.(*hudPlayers); isHP {
+			w.p.players = nil // a half-built binding is not handed to later trackers
+		}
 	}
 }
 

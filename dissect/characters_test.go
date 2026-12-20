@@ -6,6 +6,7 @@ import (
 	"hash/crc32"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -60,7 +61,7 @@ func TestCharacterTracker(t *testing.T) {
 	t.Run("characters are added in id order, existing entities keep theirs, players without one get none", func(t *testing.T) {
 		tl := &Timeline{Entities: baseEntities()}
 		p := controllerPass(tl, ctlEntry(101, trA, 102, trB), ctlEntry(101, trC, 999, wire.Handle{0xee}))
-		(&characterTracker{}).finish(p)
+		newCharacterTracker(p).finish(p)
 		want := []TimelineEntity{
 			{ID: "1000000000000000", Kind: "player", Owner: "P1", Class: "aabbccdd", Status: "observed"},
 			{ID: trA.String(), Kind: "character", Owner: "P1", Status: "observed"},
@@ -82,7 +83,7 @@ func TestCharacterTracker(t *testing.T) {
 	t.Run("a handle given to two players is left out with one warning", func(t *testing.T) {
 		tl := &Timeline{Entities: baseEntities()}
 		p := controllerPass(tl, ctlEntry(101, trA, 102, trA), ctlEntry(103, trA, 104, trB))
-		(&characterTracker{}).finish(p)
+		newCharacterTracker(p).finish(p)
 		var kinds []string
 		for _, e := range tl.Entities {
 			if e.Kind == "character" {
@@ -103,7 +104,7 @@ func TestCharacterTracker(t *testing.T) {
 		tl := &Timeline{Entities: baseEntities()}
 		taken := wire.Handle{0x60}
 		p := controllerPass(tl, ctlEntry(101, taken, 102, trB))
-		(&characterTracker{}).finish(p)
+		newCharacterTracker(p).finish(p)
 		n := 0
 		for _, e := range tl.Entities {
 			if e.ID == taken.String() {
@@ -119,7 +120,7 @@ func TestCharacterTracker(t *testing.T) {
 	})
 	t.Run("without a sidecar only p.characters is set", func(t *testing.T) {
 		p := controllerPass(nil, ctlEntry(101, trA))
-		(&characterTracker{}).finish(p)
+		newCharacterTracker(p).finish(p)
 		if want := (map[wire.Handle]int{trA: 0}); !reflect.DeepEqual(p.characters, want) {
 			t.Errorf("characters %v, want %v", p.characters, want)
 		}
@@ -127,7 +128,7 @@ func TestCharacterTracker(t *testing.T) {
 	t.Run("an undetectable layout adds nothing and warns nothing", func(t *testing.T) {
 		tl := &Timeline{Entities: baseEntities()}
 		p := controllerPass(tl, ctlEntry(101, trA), append(ctlEntry(102, trB), 0))
-		(&characterTracker{}).finish(p)
+		newCharacterTracker(p).finish(p)
 		if !reflect.DeepEqual(tl.Entities, baseEntities()) || len(p.characters) != 0 || len(p.r.Warnings) != 0 {
 			t.Errorf("entities %+v characters %v warnings %+v", tl.Entities, p.characters, p.r.Warnings)
 		}
@@ -143,6 +144,71 @@ func withoutCharacters(es []TimelineEntity) []TimelineEntity {
 		}
 	}
 	return out
+}
+
+// TestCharacters_AtConstruction: a tracker constructed after the character tracker (order 41) sees
+// p.characters already filled.
+func TestCharacters_AtConstruction(t *testing.T) {
+	saved := wireTrackers
+	t.Cleanup(func() { wireTrackers = saved })
+	wireTrackers = slices.Clone(saved) // registerWireTracker sorts in place
+	seen := -1
+	registerWireTracker(41, true, func(p *wirePass) wireTracker {
+		seen = len(p.characters)
+		return inertTracker{}
+	})
+	readFixtureRound(t, wirePassFixture("Y11S3", "custom_lair_plant_stop.rec"), true)
+	if seen != 10 {
+		t.Fatalf("a tracker at order 41 saw %d characters at construction, want 10", seen)
+	}
+}
+
+// TestCharacters_LinkPanic: a panic inside the Controller link loses only the link. Read succeeds,
+// the sidecar has no character entity and otherwise equals a normal read, the round JSON equals a
+// normal read apart from one warning, and no player is tied to a character.
+func TestCharacters_LinkPanic(t *testing.T) {
+	path := wirePassFixture("Y11S3", "custom_lair_plant_stop.rec")
+	normal := readFixtureRound(t, path, true)
+
+	saved := linkControllers
+	t.Cleanup(func() { linkControllers = saved })
+	linkControllers = func([]byte, wire.Layout, wire.Prelude, []uint64) wire.ControllerLink { panic("test link") }
+	var chars map[wire.Handle]int
+	setWirePassHook(t, func(p *wirePass) { chars = p.characters })
+	broken := readFixtureRound(t, path, true)
+
+	const msg = "characters: link failed, no player is tied to a character"
+	if n := len(broken.Warnings); n != len(normal.Warnings)+1 || broken.Warnings[n-1].Error != msg {
+		t.Fatalf("warnings %+v, want the normal read's plus %q", broken.Warnings, msg)
+	}
+	if len(chars) != 0 {
+		t.Errorf("p.characters has %d entries", len(chars))
+	}
+	tl1, err1 := normal.Timeline()
+	tl2, err2 := broken.Timeline()
+	if err1 != nil || err2 != nil {
+		t.Fatalf("timeline errors %v %v", err1, err2)
+	}
+	if len(withoutCharacters(tl2.Entities)) != len(tl2.Entities) {
+		t.Error("the sidecar has a character entity")
+	}
+	c1, c2 := *tl1, *tl2
+	c1.Entities = withoutCharacters(c1.Entities)
+	j1, _ := json.Marshal(c1)
+	j2, _ := json.Marshal(c2)
+	if string(j1) != string(j2) {
+		t.Error("the sidecar differs outside the character entities")
+	}
+	o1, o2 := normal.Output(), broken.Output()
+	if o2.Bans == nil || !reflect.DeepEqual(o1.Bans, o2.Bans) {
+		t.Error("bans differ")
+	}
+	o1.Warnings, o2.Warnings = nil, nil
+	b1, _ := json.Marshal(o1)
+	b2, _ := json.Marshal(o2)
+	if string(b1) != string(b2) {
+		t.Error("the round JSON differs outside the warnings")
+	}
 }
 
 // TestCharacterTracker_Additive reads each Y11 fixture with and without the tracker registered: the
