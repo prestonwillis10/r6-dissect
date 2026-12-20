@@ -2,6 +2,7 @@ package dissect
 
 import (
 	"encoding/binary"
+	"fmt"
 	"math"
 	"testing"
 
@@ -60,6 +61,21 @@ func bombSiteRun(t *testing.T, p *wirePass, recs []bombAt) *TimelineBombSite {
 	return p.tl.BombSite
 }
 
+// bombSiteText prints a bombSite with its pointers followed.
+func bombSiteText(b *TimelineBombSite) string {
+	if b == nil {
+		return "no bombSite"
+	}
+	tick, sec := "-", "-"
+	if b.PlantedTick != nil {
+		tick = fmt.Sprint(*b.PlantedTick)
+	}
+	if b.PlantedSeconds != nil {
+		sec = fmt.Sprint(*b.PlantedSeconds)
+	}
+	return fmt.Sprintf("bombs %+v, planted %v at tick %s (%s s), site %q %q", b.Bombs, b.Planted, tick, sec, b.Site, b.SiteStatus)
+}
+
 type bombAt struct {
 	tick uint32
 	rec  wire.Record
@@ -106,7 +122,7 @@ func TestBombSiteTracker(t *testing.T) {
 			t.Errorf("bombs %+v, want %+v", got.Bombs, want)
 		}
 		if !got.Planted || got.PlantedTick == nil || *got.PlantedTick != 200 {
-			t.Errorf("planted %v at %v, want true at 200", got.Planted, got.PlantedTick)
+			t.Errorf("got %s, want planted at 200", bombSiteText(got))
 		}
 		if got.PlantedSeconds == nil || math.Abs(*got.PlantedSeconds-2) > 1e-9 {
 			t.Errorf("plantedSeconds %v, want 2", got.PlantedSeconds)
@@ -121,14 +137,14 @@ func TestBombSiteTracker(t *testing.T) {
 			bombAt{100, bombGlobal(slot1, 0x01)}, bombAt{150, bombGlobal(slot2, 0x03)}, bombAt{180, bombGlobal(slot1, 0x03)},
 		))
 		if got == nil || !got.Planted || *got.PlantedTick != 150 {
-			t.Fatalf("got %+v, want planted at 150", got)
+			t.Fatalf("got %s; want planted at 150", bombSiteText(got))
 		}
 	})
 
 	t.Run("round flag and global field without bit 02", func(t *testing.T) {
 		got := bombSiteRun(t, bombSitePass(), with(bombAt{100, bombRec(slot1, 0x40, 0x0A, 0x00, 0x09, 0x00)}))
 		if got == nil || got.Planted || got.PlantedTick != nil || got.PlantedSeconds != nil {
-			t.Fatalf("got %+v, want a bombSite not planted", got)
+			t.Fatalf("got %s; want a bombSite not planted", bombSiteText(got))
 		}
 	})
 
@@ -138,14 +154,14 @@ func TestBombSiteTracker(t *testing.T) {
 			bombAt{300, bombGlobal(slot2, 0x07)}, bombAt{400, bombGlobal(slot2, 0x01)},
 		))
 		if got == nil || !got.Planted || *got.PlantedTick != 200 {
-			t.Fatalf("got %+v, want planted at 200", got)
+			t.Fatalf("got %s; want planted at 200", bombSiteText(got))
 		}
 	})
 
 	t.Run("a tick outside the frame table has no seconds", func(t *testing.T) {
 		got := bombSiteRun(t, bombSitePass(), with(bombAt{5000, bombGlobal(slot1, 0x03)}))
 		if got == nil || !got.Planted || *got.PlantedTick != 5000 || got.PlantedSeconds != nil {
-			t.Fatalf("got %+v, want planted at 5000 without seconds", got)
+			t.Fatalf("got %s; want planted at 5000 without seconds", bombSiteText(got))
 		}
 	})
 
@@ -164,7 +180,7 @@ func TestBombSiteTracker(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			got := bombSiteRun(t, bombSitePass(), tc.recs)
 			if got == nil || got.Planted || got.PlantedTick != nil {
-				t.Fatalf("got %+v, want a bombSite not planted", got)
+				t.Fatalf("got %s; want a bombSite not planted", bombSiteText(got))
 			}
 		})
 	}
@@ -172,7 +188,7 @@ func TestBombSiteTracker(t *testing.T) {
 	t.Run("an identical second long record keeps the bomb", func(t *testing.T) {
 		got := bombSiteRun(t, bombSitePass(), with(bombAt{50, bombLong(slot1, true, 1, 1)}, bombAt{90, bombGlobal(slot1, 0x01)}))
 		if got == nil || len(got.Bombs) != 2 {
-			t.Fatalf("got %+v, want two bombs", got)
+			t.Fatalf("got %s; want two bombs", bombSiteText(got))
 		}
 	})
 
@@ -192,7 +208,7 @@ func TestBombSiteTracker(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			p := bombSitePass()
 			if got := bombSiteRun(t, p, tc.recs); got != nil {
-				t.Fatalf("got %+v, want no bombSite", got)
+				t.Fatalf("got %s; want no bombSite", bombSiteText(got))
 			}
 			if len(p.r.Warnings) != 0 {
 				t.Errorf("warnings %v, want none", p.r.Warnings)

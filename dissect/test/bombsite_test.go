@@ -211,6 +211,18 @@ func bombPlantEvent(tl *dissect.Timeline) (uint32, bool) {
 	return 0, false
 }
 
+// bombPlantText prints the plant fields of a bombSite with their pointers followed.
+func bombPlantText(bs *dissect.TimelineBombSite) string {
+	tick, sec := "-", "-"
+	if bs.PlantedTick != nil {
+		tick = fmt.Sprint(*bs.PlantedTick)
+	}
+	if bs.PlantedSeconds != nil {
+		sec = fmt.Sprint(*bs.PlantedSeconds)
+	}
+	return fmt.Sprintf("planted %v at tick %s (%s s)", bs.Planted, tick, sec)
+}
+
 // TestTimeline_BombSite requires each committed Y11 fixture's bombSite to hold the measured bombs,
 // slots, positions and plant, and every Entity record on its eight bombs to be the long record or a
 // component update to its last byte (rule 6).
@@ -237,9 +249,9 @@ func TestTimeline_BombSite(t *testing.T) {
 			}
 			switch {
 			case fx.planted == 0 && (bs.Planted || bs.PlantedTick != nil || bs.PlantedSeconds != nil):
-				t.Errorf("planted %v at %v (%v s), want not planted", bs.Planted, bs.PlantedTick, bs.PlantedSeconds)
+				t.Errorf("%s, want not planted", bombPlantText(bs))
 			case fx.planted != 0 && (!bs.Planted || bs.PlantedTick == nil || *bs.PlantedTick != fx.planted || bs.PlantedSeconds == nil || *bs.PlantedSeconds <= 0):
-				t.Errorf("planted %v at %v (%v s), want planted at %d with seconds", bs.Planted, bs.PlantedTick, bs.PlantedSeconds, fx.planted)
+				t.Errorf("%s, want planted at %d with seconds", bombPlantText(bs), fx.planted)
 			}
 			if ev, ok := bombPlantEvent(tl); ok && bs.PlantedTick != nil {
 				t.Logf("plantedTick %d, DefuserPlantComplete at %d: %+d ticks", *bs.PlantedTick, ev, int64(*bs.PlantedTick)-int64(ev))
