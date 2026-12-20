@@ -41,6 +41,9 @@ type Team struct {
 	Won           bool         `json:"won"`
 	WinCondition  WinCondition `json:"winCondition,omitempty"`
 	Role          TeamRole     `json:"role,omitempty"`
+	// ResultCode is the game's own round result code for the team (seen: 2 lost, 3 won by
+	// elimination, 4 won with the defuser planted, 5 won on time). Filled by rec-extract section 03.
+	ResultCode *int `json:"resultCode,omitempty"`
 }
 
 type Player struct {
@@ -60,6 +63,9 @@ type Player struct {
 	DissectID    []byte   `json:"-" deep:"-"` // dissect player id at end of packet (4 bytes)
 	uiID         uint64   `json:"-" deep:"-"`
 	slotID       []byte   `json:"-" deep:"-"` // Y10S4+: player slot entity ID, links defuser pawns to players (4 bytes)
+	// hud is the player's HUD stats, set by the HUD stats tracker (rec-extract section 03) and
+	// handed to PlayerStats by hudStatsOf. Nil when not read.
+	hud *PlayerHUDStats `json:"-" deep:"-"`
 }
 
 type stringerIntMarshal struct {
