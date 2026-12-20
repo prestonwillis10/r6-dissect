@@ -178,6 +178,18 @@ func TestParseTimelineEntry_FiveList(t *testing.T) {
 	assertRejected(t, "kill kind 0", withU32(p, 8, 0))
 	assertRejected(t, "side 17", withU32(p, 28, 17))
 	assertRejected(t, "headshot 2", withByte(p, 68, 2))
+	// Kind 2 is observed only as a kill of oneself: a record of it that names two accounts is rejected.
+	oneKill := func(kind uint32, actor, target uint64) []byte {
+		return concat(le32(1), fiveKill(125, kind, actor, target, weapon2, 0), le32(0), le32(0), le32(0), le32(0))
+	}
+	assertRejected(t, "kind 2 with different accounts", oneKill(2, accA, accC))
+	if got, ok := wire.ParseTimelineEntry(oneKill(2, accC, accC)); !ok || !reflect.DeepEqual(got,
+		[]wire.ChanEvent{{Kind: wire.ChanKill, Tick: 125, Actor: accC, Target: accC, Weapon: weapon2}}) {
+		t.Errorf("kind 2 with actor equal to target: ok %v, %+v", ok, got)
+	}
+	if got, ok := wire.ParseTimelineEntry(oneKill(1, accA, accC)); !ok || len(got) != 1 || got[0].Kind != wire.ChanKill {
+		t.Errorf("kind 1 with different accounts: ok %v, %+v", ok, got)
+	}
 	assertRejected(t, "defuser action 256", withU32(p, len(p)-2*(4+4+8+20)+4, 256))
 	assertRejected(t, "count above 4,096", manyFiveListPhases(4097))
 	assertRejected(t, "four lists", make([]byte, 16))
