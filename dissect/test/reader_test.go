@@ -21,9 +21,10 @@ var update = flag.Bool("update", false, "update the expected JSON files of valid
 func writeRoundExpected(roundFile string, r *dissect.Reader, t *testing.T) {
 	t.Helper()
 	b, err := json.MarshalIndent(struct {
-		Header        dissect.Header        `json:"header"`
-		MatchFeedback []dissect.MatchUpdate `json:"matchFeedback"`
-	}{r.Header, r.MatchFeedback}, "", "\t")
+		Header        dissect.Header         `json:"header"`
+		MatchFeedback []dissect.MatchUpdate  `json:"matchFeedback"`
+		Bans          *[]dissect.OperatorBan `json:"bans,omitempty"`
+	}{r.Header, r.MatchFeedback, r.Output().Bans}, "", "\t")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -58,6 +59,27 @@ func readRoundExpected(roundFile string, t *testing.T) *dissect.Reader {
 		t.Fatalf(`could not decode "%s": %v`, jsonFile, err)
 	}
 	return r
+}
+
+// readBansExpected returns the bans key of roundFile's expected JSON file, as JSON ("null" when the
+// key is absent).
+func readBansExpected(roundFile string, t *testing.T) string {
+	t.Helper()
+	raw, err := os.ReadFile(roundFile + ".json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var g struct {
+		Bans *[]dissect.OperatorBan `json:"bans"`
+	}
+	if err = json.Unmarshal(raw, &g); err != nil {
+		t.Fatalf(`could not decode "%s": %v`, roundFile+".json", err)
+	}
+	b, err := json.Marshal(g.Bans)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
 }
 
 func TestInvalid(t *testing.T) {
@@ -229,6 +251,13 @@ func TestReader_Read(t *testing.T) {
 					for _, diff := range diffs {
 						t.Error("   " + diff)
 					}
+				}
+				gotBans, err := json.Marshal(gotR.Output().Bans)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if want := readBansExpected(path, t); string(gotBans) != want {
+					t.Errorf("bans mismatch:\n got %s\nwant %s", gotBans, want)
 				}
 			}))
 		}

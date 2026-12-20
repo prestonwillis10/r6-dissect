@@ -544,5 +544,47 @@
 			"weaponID": 1366019304,
 			"weaponSlot": "primary"
 		}
+	],
+	"bans": [
+		{
+			"teamIndex": 0,
+			"side": "Defense",
+			"slot": 0,
+			"operator": {
+				"name": "Kaid",
+				"id": 161289666230
+			},
+			"portraitID": 161289666206
+		},
+		{
+			"teamIndex": 0,
+			"side": "Defense",
+			"slot": 1,
+			"operator": {
+				"name": "Bandit",
+				"id": 92270642526
+			},
+			"portraitID": 27880706734
+		},
+		{
+			"teamIndex": 1,
+			"side": "Attack",
+			"slot": 0,
+			"operator": {
+				"name": "Ying",
+				"id": 92270642292
+			},
+			"portraitID": 39149215505
+		},
+		{
+			"teamIndex": 1,
+			"side": "Attack",
+			"slot": 1,
+			"operator": {
+				"name": "Deimos",
+				"id": 374667787816
+			},
+			"portraitID": 374667786359
+		}
 	]
 }
