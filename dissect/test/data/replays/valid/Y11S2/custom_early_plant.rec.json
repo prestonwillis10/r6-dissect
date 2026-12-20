@@ -171,7 +171,7 @@
 				"roleImage": 445433447900,
 				"roleName": "DOKKAEBI",
 				"rolePortrait": 39149215649,
-				"spawn": "Helipad",
+				"spawn": "Park",
 				"loadout": {
 					"primary": 78526932091,
 					"secondary": 78526932130,
@@ -193,7 +193,7 @@
 				"roleImage": 328397386995,
 				"roleName": "FLORES",
 				"rolePortrait": 328397386983,
-				"spawn": "Helipad",
+				"spawn": "Park",
 				"loadout": {
 					"primary": 1366019268,
 					"secondary": 1366019436,
@@ -215,7 +215,7 @@
 				"roleImage": 104189664325,
 				"roleName": "ACE",
 				"rolePortrait": 104189664403,
-				"spawn": "RANDOM",
+				"spawn": "Park",
 				"loadout": {
 					"primary": 1366019220,
 					"secondary": 1366019472,
@@ -259,7 +259,7 @@
 				"roleImage": 2461366799,
 				"roleName": "SLEDGE",
 				"rolePortrait": 27880706888,
-				"spawn": "Generator",
+				"spawn": "Helipad",
 				"loadout": {
 					"primary": 1366019304,
 					"secondary": 410903041523,

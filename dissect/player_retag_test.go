@@ -17,6 +17,12 @@ func readRoundRetagged(t *testing.T, path string, retag bool) (*Reader, error) {
 // readRoundRetaggedParts rewrites the id tag, the uiID tag, or both.
 func readRoundRetaggedParts(t *testing.T, path string, retagID, retagUI bool) (*Reader, error) {
 	t.Helper()
+	// Both reads leave out the attacker spawn tracker (order 16): it runs from Y11S2 build 9838928,
+	// which the retagged build is below, so with it the two reads would differ in attacker spawns
+	// for that reason alone. Without it both show what the legacy player read found.
+	saved := wireTrackers
+	wireTrackers = withoutTracker(16)
+	defer func() { wireTrackers = saved }()
 	f, err := os.Open(path)
 	if err != nil {
 		t.Fatal(err)
