@@ -388,6 +388,9 @@ func TestBombSite_Local(t *testing.T) {
 					last = r.tick
 				}
 			}
+			if last == 0 || last >= ev {
+				t.Errorf("round %d: defuser plant event %d without planted flag must follow a bomb round update, got %d", rounds, ev, last)
+			}
 			lastKill := uint32(0)
 			for _, e := range tl.Events {
 				if e.Type == dissect.Kill && e.Tick < ev {
