@@ -30,7 +30,7 @@
 				"startingScore": 2,
 				"score": 3,
 				"won": true,
-				"winCondition": "DefusedBomb",
+				"winCondition": "KilledOpponents",
 				"role": "Attack"
 			},
 			{
