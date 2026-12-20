@@ -23,6 +23,9 @@ type PlayerRoundStats struct {
 	// DamageTaken is the HP the player lost this round from any source, read from the health
 	// component (Y10S4+). Nil, and omitted from JSON, when the round has no health data.
 	DamageTaken *int `json:"damageTaken,omitempty"`
+	// HUD is what the player's HUD view model counted (shots, reloads, gadget uses, hits taken).
+	// Nil, and omitted from JSON, when it was not read.
+	HUD *PlayerHUDStats `json:"hud,omitempty"`
 }
 
 type PlayerMatchStats struct {
@@ -121,6 +124,7 @@ func (r *Reader) PlayerStats() []PlayerRoundStats {
 			Operator:  p.OperatorName(),
 			Assists:   int(scorePlayer.AssistsFromRound),
 			Score:     int(scorePlayer.Score),
+			HUD:       r.hudStatsOf(i),
 		})
 		index[p.Username] = i
 	}

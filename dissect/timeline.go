@@ -19,7 +19,17 @@ type Timeline struct {
 	Positions *TimelinePositions `json:"positions,omitempty"`
 	// Reinforcements is nil when the counter field is absent or written by more than one object.
 	Reinforcements *TimelineReinforcements `json:"reinforcements,omitempty"`
-	Coverage       TimelineCoverage        `json:"coverage"`
+	// The keys below are declared by rec-extract section 02 and filled by the section named on each
+	// type; each is nil, and absent, when its section did not read it.
+	Health    *TimelineHealth    `json:"health,omitempty"`
+	Watching  *TimelineWatching  `json:"watching,omitempty"`
+	Effects   *TimelineEffects   `json:"effects,omitempty"`
+	BombSite  *TimelineBombSite  `json:"bombSite,omitempty"`
+	Rooms     *TimelineRooms     `json:"rooms,omitempty"`
+	PawnState *TimelinePawnState `json:"pawnState,omitempty"`
+	Pings     *TimelinePings     `json:"pings,omitempty"`
+	Impacts   *TimelineImpacts   `json:"impacts,omitempty"`
+	Coverage  TimelineCoverage   `json:"coverage"`
 }
 
 type TimelineClock struct {
@@ -69,7 +79,8 @@ type TimelineEvent struct {
 	Status       string          `json:"status"` // "observed" | "derived"
 }
 
-// TimelinePositions is reserved for a later plan and always nil today.
+// TimelinePositions is the entity position samples, filled by section 04; positions name the
+// entity, the player is entities[].owner.
 type TimelinePositions struct {
 	SampleHz int                `json:"sampleHz"`
 	Samples  []TimelinePosition `json:"samples"`

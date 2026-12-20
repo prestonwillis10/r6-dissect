@@ -96,7 +96,7 @@ See example outputs in [/examples](https://github.com/redraskal/r6-dissect/tree/
 ### Player fields
 | Field | Description |
 |---|---|
-| `spawn` | The attacker spawn location. For defenders, this is the defended site. |
+| `spawn` | The attacker spawn location. For defenders, this is the defended site. For attackers it is the spawn their vote showed when the action phase began (Y11S2 build 9838928 and later; earlier builds keep the first vote value). |
 | `operator` | `name` and `id`. An operator ID newer than this build's operator table gets its `name` from the header `roleName` (for example `SOLID SNAKE` becomes `SolidSnake`); the `id` is unchanged. An `OperatorSwap` event to such an ID is named the same way when it is that player's final operator. |
 | `startingRoom` | The room a defender was in when the round started (Y9S1–Y11S2; Y11S3 replays no longer contain per-player room names). |
 
