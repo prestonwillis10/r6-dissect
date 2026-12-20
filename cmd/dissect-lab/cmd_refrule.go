@@ -5,10 +5,10 @@ import "github.com/redraskal/r6-dissect/dissect/wire"
 func init() { register("refrule", (*lab).refrule) }
 
 // refRuleLine is the result of refrule: which object an unnamed value token after a reference op
-// belongs to. Under the target rule (what wire.DecodeBlock does) a reference makes its target the
-// current object; under the owner rule the current object stays the reference's owner. For each
-// rule, fieldsMultiClass* counts the fields whose tokens land on objects of more than one class
-// (wire.Graph.Class); the rule with the lower count is the one the data supports.
+// belongs to. The target rule makes the reference target the current object. The owner rule
+// keeps the reference owner as the current object. For each rule, fieldsMultiClass* counts
+// the fields whose tokens land on objects of more than one class (wire.Graph.Class).
+// A lower count favors that rule.
 type refRuleLine struct {
 	TokensAfterRef         int    `json:"tokensAfterRef"`         // unnamed value tokens after a reference op in their block
 	TokensDiffer           int    `json:"tokensDiffer"`           // of those, the ones whose object differs between the rules
@@ -40,19 +40,22 @@ func (l *lab) refrule(args []string) error {
 	}
 	var hits []hit
 	for _, blk := range blocks {
-		var owner wire.Handle
+		var target, owner wire.Handle
 		afterRef := false
 		_ = wire.DecodeBlock(b, blk, func(t wire.Token) error {
 			switch {
 			case t.Op == wire.OpBatch, t.Op == wire.OpValueNamed, t.Op == wire.OpValueNamedIndexed:
-				owner, afterRef = t.Object, false
+				target, owner, afterRef = t.Object, t.Object, false
 			case t.Op.IsRef():
 				if t.Op == wire.OpRefNamed || t.Op == wire.OpRefNamedIndexed {
-					owner = t.Object
+					target, owner = t.Object, t.Object
+				}
+				if !t.Target.IsNull() {
+					target = t.Target
 				}
 				afterRef = true
 			case afterRef: // OpValue, OpValueIndexed: no explicit receiver
-				hits = append(hits, hit{t.Field, t.Object, owner})
+				hits = append(hits, hit{t.Field, target, owner})
 			}
 			return nil
 		})

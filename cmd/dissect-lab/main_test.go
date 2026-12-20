@@ -507,18 +507,18 @@ func TestRun_RefRule(t *testing.T) {
 	if len(lines) != 1 {
 		t.Fatalf("lines = %d", len(lines))
 	}
-	var obj map[string]any
-	if err := json.Unmarshal([]byte(lines[0]), &obj); err != nil {
+	var got refRuleLine
+	if err := json.Unmarshal([]byte(lines[0]), &got); err != nil {
 		t.Fatal(err)
 	}
-	for _, k := range []string{"tokensAfterRef", "fieldsMultiClassTarget", "fieldsMultiClassOwner"} {
-		v, ok := obj[k].(float64)
-		if !ok || v < 0 || v != float64(int64(v)) {
-			t.Errorf("%s = %v, want a non-negative integer", k, obj[k])
-		}
+	want := refRuleLine{
+		TokensAfterRef: 1759, TokensDiffer: 1174,
+		FieldsTarget: 59, FieldsOwner: 59,
+		FieldsMultiClassTarget: 25, FieldsMultiClassOwner: 5,
+		Supported: "owner",
 	}
-	if obj["tokensAfterRef"].(float64) == 0 {
-		t.Error("no value token follows a reference")
+	if got != want {
+		t.Errorf("refrule = %+v, want %+v", got, want)
 	}
 	for _, args := range [][]string{{"refrule"}, {"refrule", "/nonexistent.rec"}} {
 		out.Reset()
