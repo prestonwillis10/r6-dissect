@@ -210,4 +210,32 @@ func TestPositionsTracker(t *testing.T) {
 			t.Errorf("samples %v, want %v", got, want)
 		}
 	})
+
+	t.Run("i the rate follows the frame table, not a tick count", func(t *testing.T) {
+		// 120 frames a second over ticks 0..119 (one second), then 240 a second.
+		p := positionsPass(&Timeline{}, false)
+		p.r.frameSeconds = make([]float64, 600)
+		for i := range p.r.frameSeconds {
+			if i < 120 {
+				p.r.frameSeconds[i] = float64(i) / 120
+			} else {
+				p.r.frameSeconds[i] = 1 + float64(i-120)/240
+			}
+		}
+		// Due at 0, 0.5, 1, 1.5, 2 and 2.5 s. A sampler fixed at 60 ticks would take 0, 60, 120, 180,
+		// 240 and 300 instead: tick 180 is 1.25 s, and tick 300 is 1.75 s.
+		var want []posKey
+		for _, tick := range []uint32{0, 60, 120, 240, 360, 480} {
+			want = append(want, posKey{tick, a, float32(tick), 90})
+		}
+		got := runPositions(p, steady(0, 599, posA))
+		if k := posKeys(got); !reflect.DeepEqual(k, want) {
+			t.Fatalf("samples %v, want %v", k, want)
+		}
+		for i, wantSeconds := range []float64{0, 0.5, 1, 1.5, 2, 2.5} {
+			if s := got.Samples[i]; s.TimeSeconds == nil || *s.TimeSeconds != wantSeconds {
+				t.Errorf("sample %d: time %v, want %v", i, s.TimeSeconds, wantSeconds)
+			}
+		}
+	})
 }
