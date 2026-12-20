@@ -392,7 +392,8 @@ func TestEffects_Local(t *testing.T) {
 	if paired < 339 || wallStarts < 345 {
 		t.Errorf("%d of %d reinforcement starts paired, want at least 339 of 345", paired, wallStarts)
 	}
-	if unknownEnds > 679 {
-		t.Errorf("%d unknown ends after the prelude, want at most 679", unknownEnds)
+	// The 679 unmatched ends are those of the stream alone; with the prelude block applied first, none is.
+	if unknownEnds != 0 {
+		t.Errorf("%d unknown ends after the prelude, want 0 (%d on the stream alone)", unknownEnds, unknownBare)
 	}
 }

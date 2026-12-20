@@ -7,7 +7,10 @@ package dissect
 type TimelineEffects struct {
 	Events []TimelineEffect `json:"events"` // only assets in the section's own table (dissect/fx_assets.go), by tick
 	// Hits are the blood effects on a player's character: who was hit and when, never who fired.
-	// Absent when the recording has no blood effect at all (our Y11S2 rounds).
+	// In the JSON the key is absent whenever no blood effect hits a linked player's character: that is
+	// both a recording with no blood effect at all (our Y11S2 rounds) and one whose blood effects sit on
+	// no linked character. In memory the two differ: nil means no blood effect was read, and an empty
+	// slice means some was read but none hit a linked character (omitempty drops both).
 	Hits []TimelineHit `json:"hits,omitempty"`
 }
 
