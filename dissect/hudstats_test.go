@@ -105,10 +105,18 @@ func TestHUDResolve(t *testing.T) {
 	feed(6, refTok(ability, wire.FieldPrimaryAmmoVM, abilityAmmo, wire.ClassWeaponAmmoViewModel))
 	feed(7, refTok(loadout, wire.FieldPrimaryWeaponVM, primary, classWeaponViewModel)) // an operator swap
 	feed(8, refTok(primary, fieldAltAmmoVM, altAmmo, wire.ClassWeaponAmmoViewModel))
+	// P2: an ability gadget fired through the primary's alternate ammunition references that object
+	// last, as its own PrimaryAmmoVM.
+	loadout2, primary2, abilityGadget2, shared := hnd(40), hnd(41), hnd(42), hnd(43)
+	feed(0, refTok(pl2, wire.FieldPlayerLoadoutVM, loadout2, testClass))
+	feed(0, refTok(loadout2, wire.FieldPrimaryWeaponVM, primary2, classWeaponViewModel))
+	feed(0, refTok(loadout2, wire.FieldOperatorAbilityVM, abilityGadget2, classGadgetViewModel))
+	feed(8, refTok(primary2, fieldAltAmmoVM, shared, wire.ClassWeaponAmmoViewModel))
+	feed(8, refTok(abilityGadget2, wire.FieldPrimaryAmmoVM, shared, wire.ClassWeaponAmmoViewModel))
 	for _, o := range []wire.Handle{life1, life2, shell, unboundLife} {
 		feed(9, u32Tok(o, wire.FieldHealth, 100))
 	}
-	for _, o := range []wire.Handle{abilityAmmo, oldAmmo, altAmmo} {
+	for _, o := range []wire.Handle{abilityAmmo, oldAmmo, altAmmo, shared} {
 		feed(9, u32Tok(o, wire.FieldAmmoInWeapon, 3))
 	}
 	feed(9, valTok(ability, wire.FieldIsReloading, []byte{1}))
@@ -121,6 +129,7 @@ func TestHUDResolve(t *testing.T) {
 		ability:     {0, slotAbility},
 		gadget:      {0, slotSecondaryGadget},
 		altAmmo:     {0, slotPrimary},
+		shared:      {1, slotAbility},
 	}
 	for h, w := range want {
 		if g, ok := got[h]; !ok || g != w {

@@ -90,7 +90,9 @@ func (s *hudRound) feed(tick uint32, tk wire.Token) {
 	s.tr.hud(tick, tick == 0, tk)
 }
 
-func (s *hudRound) u32(tick uint32, obj wire.Handle, f wire.FieldID, v uint32) { s.feed(tick, u32Tok(obj, f, v)) }
+func (s *hudRound) u32(tick uint32, obj wire.Handle, f wire.FieldID, v uint32) {
+	s.feed(tick, u32Tok(obj, f, v))
+}
 
 // run plays the action start, then later, then finishes both trackers.
 func (s *hudRound) run(later func()) {

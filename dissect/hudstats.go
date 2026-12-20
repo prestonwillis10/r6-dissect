@@ -77,12 +77,13 @@ const maxShotFall = 5
 //	PlayerViewModel ─PlayerLifeVM→ PlayerLifeViewModel (Health, MaxHealth, PlayerLifeState, DamageTakenEvent)
 //	                └PlayerLoadoutVM→ loadout ─<slot field>→ WeaponViewModel (IsReloading)
 //	                                  │          └PrimaryAmmoVM | AltAmmoVM→ WeaponAmmoViewModel (AmmoInWeapon, MagazineSize)
-//	                                  └SecondaryGadgetVM | OperatorAbilityVM→ GadgetViewModel (Ammo)
+//	                                  └<slot field>→ GadgetViewModel (Ammo)
+//	                                                 └PrimaryAmmoVM→ WeaponAmmoViewModel (an ability fired through
+//	                                                   a weapon's alternate ammunition: the weapon's AltAmmoVM object)
 //
-// Inert before Y11S2 and when the HUD players tracker is off.
-//
-// It also sets each team's result code from Team0RoundState and Team1RoundState, and, when the
-// timeline is on, its health samples.
+// A weapon slot's target may also be a GadgetViewModel (a shield as the primary). It also sets each
+// team's result code from Team0RoundState and Team1RoundState and, when the timeline is on, the
+// health samples. Inert before Y11S2 and when the HUD players tracker is off.
 type hudStatsTracker struct {
 	h          *hudPlayers
 	clock      *msClock // its own: the clock tracker runs only with the timeline
@@ -397,11 +398,13 @@ func (t *hudStatsTracker) owner(g *wire.Graph, obj wire.Handle) (hudOwner, bool)
 		if e.Class != wire.ClassWeaponAmmoViewModel {
 			return hudOwner{}, false
 		}
-		weapon, ok := lastLink(g, e.Owner)
-		if !ok || weapon.Class != classWeaponViewModel {
+		// The owner is a slot's weapon, or a slot's gadget: an ability fired through a weapon's
+		// alternate ammunition references that weapon's AltAmmoVM object as its own PrimaryAmmoVM.
+		slotLink, ok := lastLink(g, e.Owner)
+		if !ok {
 			return hudOwner{}, false
 		}
-		return t.slotOwner(g, weapon)
+		return t.slotOwner(g, slotLink)
 	default:
 		return t.slotOwner(g, e)
 	}
