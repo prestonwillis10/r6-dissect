@@ -1,13 +1,14 @@
 package dissect
 
 import (
+	"fmt"
 	"sort"
 
 	wire "github.com/redraskal/r6-dissect/dissect/wire"
 )
 
 // chanPairWindowTicks is the largest tick distance at which a Timeline channel record names one of
-// our events. On our replays a channel down is at most 4 ticks from its DBNO.
+// our events.
 const chanPairWindowTicks = 250
 
 // timelineEvents is wire.TimelineEvents; tests replace it.
@@ -21,7 +22,7 @@ func (r *Reader) applyChanEvents() {
 	if r.readPartial || r.Header.CodeVersion < Y10S4 || !r.hasDownOrRevive() {
 		return
 	}
-	l, _, ok := r.wireLayout()
+	l, ok := r.chanLayout()
 	if !ok {
 		return
 	}
@@ -57,6 +58,22 @@ func (r *Reader) applyChanEvents() {
 			r.MatchFeedback[k].Username = r.Header.Players[players[events[i].Actor]].Username
 		}
 	}
+}
+
+// chanLayout reads the walked layout for applyChanEvents. A panic in the walk loses the layout, not
+// the round: it is recorded as a wire-pass warning, and the cache is left as a failed walk so that
+// runWirePass takes the same fallback as for a layout that does not walk, without repeating the panic
+// or warning again.
+func (r *Reader) chanLayout() (l wire.Layout, ok bool) {
+	defer func() {
+		if rec := recover(); rec != nil {
+			r.wl = &wireLayoutCache{}
+			r.wirePassWarning(fmt.Sprintf("panic reading the layout for Timeline channel events: %v", rec))
+			l, ok = wire.Layout{}, false
+		}
+	}()
+	l, _, ok = r.wireLayout()
+	return l, ok
 }
 
 // hasDownOrRevive reports whether the feedback holds an event the channel could name; without one

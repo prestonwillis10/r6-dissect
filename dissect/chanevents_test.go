@@ -1,7 +1,9 @@
 package dissect
 
 import (
+	"errors"
 	"reflect"
+	"strings"
 	"testing"
 
 	wire "github.com/redraskal/r6-dissect/dissect/wire"
@@ -127,5 +129,92 @@ func TestApplyChanEvents_AllOrNothing(t *testing.T) {
 	r := readFixture(t, clubhouseShortFixture)
 	if !reflect.DeepEqual(r.MatchFeedback, base.MatchFeedback) {
 		t.Error("an entry that did not parse still changed the feedback")
+	}
+}
+
+// A panic while the layout is read for the channel step costs that step and nothing else: the round
+// reads in full with the legacy names, the loss is one wire-pass warning, and runWirePass neither
+// walks again (which would repeat the panic) nor warns a second time.
+func TestApplyChanEvents_LayoutPanic(t *testing.T) {
+	base := readWithoutChanEvents(t, clubhouseShortFixture)
+	normal := readFixture(t, clubhouseShortFixture)
+	if reflect.DeepEqual(normal.MatchFeedback, base.MatchFeedback) {
+		t.Fatal("fixture: the channel step changes nothing, the test would prove nothing")
+	}
+
+	saved := wireWalk
+	t.Cleanup(func() { wireWalk = saved })
+	wireWalk = func([]byte) (wire.Layout, error) { return wire.Layout{}, errors.New("walk failed") }
+	failed := readFixtureRound(t, clubhouseShortFixture, false)
+	if len(failed.Warnings) != 0 {
+		t.Fatalf("a walk that returns an error warns: %+v", failed.Warnings)
+	}
+
+	walks := 0
+	wireWalk = func([]byte) (wire.Layout, error) { walks++; panic("walk boom") }
+	r := readFixtureRound(t, clubhouseShortFixture, false)
+	if walks != 1 {
+		t.Errorf("%d walks, want 1: runWirePass walked again after the panic", walks)
+	}
+	if !reflect.DeepEqual(r.MatchFeedback, base.MatchFeedback) {
+		t.Error("MatchFeedback differs from the read without the channel step")
+	}
+	if !reflect.DeepEqual(r.MatchFeedback, failed.MatchFeedback) || r.bansRead != failed.bansRead || !reflect.DeepEqual(r.bans, failed.bans) {
+		t.Error("the round differs from one whose walk returned an error")
+	}
+	if len(r.Warnings) != 1 {
+		t.Fatalf("%d warnings, want 1: %+v", len(r.Warnings), r.Warnings)
+	}
+	w := r.Warnings[0]
+	if w.Listener != "wirePass" || w.Count != 1 || !strings.Contains(w.Error, "panic") || !strings.Contains(w.Error, "walk boom") {
+		t.Errorf("warning %+v", w)
+	}
+}
+
+// The channel names a teammate of P4 as the downer of P4: the DBNO takes that name and is marked as
+// a team kill. The fixture's own downer is on the other team, so its TeamKill stays false.
+func TestApplyChanEvents_SameTeamDown(t *testing.T) {
+	base := readWithoutChanEvents(t, clubhouseShortFixture)
+	p4, p6 := base.Header.Players[3], base.Header.Players[5]
+	if p4.TeamIndex == p6.TeamIndex {
+		t.Fatal("fixture: P4 and P6 share a team")
+	}
+	mate := -1
+	for i, p := range base.Header.Players {
+		if i != 3 && p.TeamIndex == p4.TeamIndex && p.ID != 0 && p.ID != p4.ID && p.Username != "" {
+			mate = i
+			break
+		}
+	}
+	if mate < 0 {
+		t.Fatal("fixture: P4 has no teammate")
+	}
+	stubTimelineEvents(t, func(l wire.Layout) ([]wire.ChanEvent, int, int) {
+		events, entries, parsed := wire.TimelineEvents(l)
+		for i := range events {
+			if events[i].Kind == wire.ChanDown && events[i].Actor == p6.ID {
+				events[i].Actor = base.Header.Players[mate].ID
+			}
+		}
+		return events, entries, parsed
+	})
+	r := readFixture(t, clubhouseShortFixture)
+	changed := 0
+	for i, u := range r.MatchFeedback {
+		b := base.MatchFeedback[i]
+		if reflect.DeepEqual(u, b) {
+			continue
+		}
+		changed++
+		want := b
+		want.Username = base.Header.Players[mate].Username
+		want.TeamKill = true
+		if b.Type != DBNO || b.Target != p4.Username || !reflect.DeepEqual(u, want) {
+			t.Errorf("event %d changed unexpectedly: type %v, teamKill %v, names teammate P%d: %v",
+				i, u.Type, u.TeamKill, mate+1, u.Username == want.Username)
+		}
+	}
+	if changed != 1 {
+		t.Errorf("%d events changed, want 1 (the DBNO of P4 gains teammate P%d and TeamKill)", changed, mate+1)
 	}
 }
