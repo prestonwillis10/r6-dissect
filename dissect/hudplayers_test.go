@@ -53,6 +53,17 @@ var (
 )
 
 func TestHUDPlayers(t *testing.T) {
+	t.Run("a tracker panic discards the binding", func(t *testing.T) {
+		p := hudPass(Y11S2, 101)
+		tracker := newHUDPlayers(p)
+		p.players.g = nil // Adding a reference to the unavailable graph panics.
+		run := &wireRun{p: p}
+		active := &activeTracker{t: tracker, name: "hudPlayers"}
+		run.hud(active, 0, true, refTok(testRoot, testField, hnd(80), wire.ClassPlayerViewModel))
+		if !active.off || p.players != nil || len(p.r.Warnings) != 1 {
+			t.Errorf("tracker disabled: %v, binding present: %v, warnings: %d", active.off, p.players != nil, len(p.r.Warnings))
+		}
+	})
 	t.Run("a bound object, its child and grandchild resolve to the player", func(t *testing.T) {
 		p := hudPass(Y11S2, 101, 102, 103)
 		tr := newHUDPlayers(p)
