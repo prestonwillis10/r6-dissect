@@ -166,6 +166,9 @@ func TestRoomTracker_Order(t *testing.T) {
 	s.name(20, l1, "B Cellar")
 	s.name(20, l1, "B Wine")
 	got := s.finish()
+	if got == nil {
+		t.Fatal("no rooms")
+	}
 	var order []string
 	for _, c := range got.Changes {
 		order = append(order, c.Player+" "+c.Via+" "+c.Room)
