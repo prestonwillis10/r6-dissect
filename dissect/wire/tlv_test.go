@@ -2,7 +2,9 @@ package wire_test
 
 import (
 	"errors"
+	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	wire "github.com/redraskal/r6-dissect/dissect/wire"
@@ -52,9 +54,9 @@ func TestDecodeBlock_EveryOpcode(t *testing.T) {
 		tlvValue(fid("00000005"), []byte{1}),                                      // on h1 (batch set it)
 		tlvValueNamed(h2, fid("e58c06e9"), le32(2)),                               // current = h2
 		tlvValue(fid("a9c858d9"), nil),                                            // zero-length value on h2
-		tlvRefNamed(h1, fid("27c08dca"), h2, cid("b2216bf3")),                     // current = h2 (target)
-		tlvRef(fid("1ed17fd6"), wire.Handle{}, wire.ClassID{}),                    // null target: current stays h2
-		tlvRefIndexed(fid("9a984fa2"), 3, h1, cid("b430ebc4")),                    // current = h1
+		tlvRefNamed(h1, fid("27c08dca"), h2, cid("b2216bf3")),                     // current = h1 (owner)
+		tlvRef(fid("1ed17fd6"), wire.Handle{}, wire.ClassID{}),                    // null target: current stays h1
+		tlvRefIndexed(fid("9a984fa2"), 3, h2, cid("b430ebc4")),                    // current = h1
 		tlvValueIndexed(fid("51b44c48"), 1, []byte{0}),                            // on h1
 		tlvValueNamedIndexed(h3, fid("0badf00d"), 7, []byte{1, 2}),                // current = h3
 		tlvValue(fid("00000004"), []byte{9}),                                      // on h3
@@ -67,8 +69,8 @@ func TestDecodeBlock_EveryOpcode(t *testing.T) {
 	want := []struct {
 		op  wire.Op
 		obj wire.Handle
-	}{{wire.OpBatch, h1}, {wire.OpValue, h1}, {wire.OpValueNamed, h2}, {wire.OpValue, h2}, {wire.OpRefNamed, h1}, {wire.OpRef, h2},
-		{wire.OpRefIndexed, h2}, {wire.OpValueIndexed, h1}, {wire.OpValueNamedIndexed, h3}, {wire.OpValue, h3}, {wire.OpRefNamedIndexed, h1},
+	}{{wire.OpBatch, h1}, {wire.OpValue, h1}, {wire.OpValueNamed, h2}, {wire.OpValue, h2}, {wire.OpRefNamed, h1}, {wire.OpRef, h1},
+		{wire.OpRefIndexed, h1}, {wire.OpValueIndexed, h1}, {wire.OpValueNamedIndexed, h3}, {wire.OpValue, h3}, {wire.OpRefNamedIndexed, h1},
 		{wire.OpValue, h1}, {wire.OpRefNamed, h2}, {wire.OpValue, h2}}
 	if len(got) != len(want) {
 		t.Fatalf("got %d tokens, want %d", len(got), len(want))
@@ -98,6 +100,70 @@ func TestDecodeBlock_EveryOpcode(t *testing.T) {
 	}
 	if got[0].Offset != 0 || got[1].Offset != 17 || got[2].Offset != 24 {
 		t.Errorf("offsets %d %d %d", got[0].Offset, got[1].Offset, got[2].Offset)
+	}
+}
+
+func TestDecodeBlock_UnnamedAfterRefKeepsOwner(t *testing.T) {
+	a, b, c := h("01"), h("02"), h("03")
+	field, class := fid("01020304"), cid("05060708")
+	value := []byte{1}
+	for _, tc := range []struct {
+		name   string
+		block  []byte
+		owners []wire.Handle
+	}{
+		{
+			name: "unnamed reference",
+			block: concat(
+				tlvValueNamed(a, field, value),
+				tlvRef(field, b, class),
+				tlvValue(field, value),
+			),
+			owners: []wire.Handle{a, a, a},
+		},
+		{
+			name: "named reference",
+			block: concat(
+				tlvRefNamed(a, field, b, class),
+				tlvValue(field, value),
+			),
+			owners: []wire.Handle{a, a},
+		},
+		{
+			name: "consecutive references",
+			block: concat(
+				tlvBatch(a, field, 3),
+				tlvRef(field, b, class),
+				tlvRef(field, c, class),
+				tlvValueIndexed(field, 1, value),
+			),
+			owners: []wire.Handle{a, a, a, a},
+		},
+		{
+			name: "named null reference",
+			block: concat(
+				tlvRefNamed(a, field, wire.Handle{}, wire.ClassID{}),
+				tlvValue(field, value),
+			),
+			owners: []wire.Handle{a, a},
+		},
+		{
+			name:   "unnamed first token",
+			block:  tlvValue(field, value),
+			owners: []wire.Handle{{}},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tokens := tlvDecode(t, tc.block)
+			if len(tokens) != len(tc.owners) {
+				t.Fatalf("got %d tokens, want %d", len(tokens), len(tc.owners))
+			}
+			for i, owner := range tc.owners {
+				if got := tokens[i].Object; got != owner {
+					t.Errorf("token %d owner = %v, want %v", i+1, got, owner)
+				}
+			}
+		})
 	}
 }
 
@@ -398,5 +464,61 @@ func TestDecodeTLV_NilEmit(t *testing.T) {
 	st, err := wire.DecodeTLV(buf, l, nil)
 	if err != nil || st.Envelopes != 2 || st.Tokens != 2 {
 		t.Fatalf("err=%v stats=%+v", err, st)
+	}
+}
+
+// TestReceiverRule_Local checks gadget fields in the HUD streams of local replays.
+// R6_DISSECT_REPLAY_DIRS is a list of match directories separated by ':'.
+func TestReceiverRule_Local(t *testing.T) {
+	replayDirs := os.Getenv("R6_DISSECT_REPLAY_DIRS")
+	if replayDirs == "" {
+		t.Skip("R6_DISSECT_REPLAY_DIRS not set")
+	}
+	countField, maximumField := fid("14D1BD4F"), fid("3EB243DC")
+	wrongClass := cid("5F85CC85")
+	counts, misplaced := map[wire.FieldID]int{}, map[wire.FieldID]int{}
+	var rounds int
+	for dirIndex, dir := range strings.Split(replayDirs, ":") {
+		files, err := filepath.Glob(filepath.Join(dir, "*.rec"))
+		if err != nil || len(files) == 0 {
+			t.Fatalf("no .rec files in configured directory %d", dirIndex+1)
+		}
+		for _, file := range files {
+			rounds++
+			b := decompress(t, file)
+			layout, err := wire.Walk(b)
+			if err != nil {
+				t.Fatalf("round %d: %v", rounds, err)
+			}
+			graph := wire.NewGraph()
+			var tokens []wire.Token
+			stats, err := wire.DecodeTLV(b, layout, func(tick uint32, tk wire.Token) error {
+				graph.Add(tick, tk)
+				if tk.Op.IsValue() && (tk.Field == countField || tk.Field == maximumField) {
+					tokens = append(tokens, tk)
+				}
+				return nil
+			})
+			if err != nil {
+				t.Fatalf("round %d: %v", rounds, err)
+			}
+			if stats.Tokens == 0 || len(stats.Errors) != 0 {
+				t.Fatalf("round %d: decoded %d HUD tokens with %d errors", rounds, stats.Tokens, len(stats.Errors))
+			}
+			// A reference can identify an object's class after the value appears.
+			for _, tk := range tokens {
+				counts[tk.Field]++
+				if class, ok := graph.Class(tk.Object); ok && class == wrongClass {
+					misplaced[tk.Field]++
+				}
+			}
+		}
+	}
+	t.Logf("rounds=%d: 14D1BD4F tokens=%d misplaced=%d, 3EB243DC tokens=%d misplaced=%d",
+		rounds, counts[countField], misplaced[countField], counts[maximumField], misplaced[maximumField])
+	for _, field := range []wire.FieldID{countField, maximumField} {
+		if counts[field] == 0 || misplaced[field] != 0 {
+			t.Errorf("field %s: checked %d tokens, %d on class %s", field, counts[field], misplaced[field], wrongClass)
+		}
 	}
 }
