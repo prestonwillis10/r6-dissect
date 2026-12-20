@@ -37,9 +37,9 @@ func TestRun_FX(t *testing.T) {
 	names := headerUsernames(t, path)
 	noName := func(ln string) {
 		t.Helper()
-		for _, n := range names {
+		for i, n := range names {
 			if strings.Contains(ln, n) {
-				t.Fatalf("line names a player by username: %s", ln)
+				t.Fatalf("a line names header player %d by username", i+1) // the line itself is not printed
 			}
 		}
 	}

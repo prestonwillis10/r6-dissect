@@ -188,7 +188,8 @@ func TestTimeline_Effects(t *testing.T) {
 				t.Errorf("%d of %d reinforcement starts have an object, want %d of %d", objects, starts, w.objects, w.starts)
 			}
 			if rf.Started-rf.Cancelled != rf.Used || rf.Initial-rf.Remaining != rf.Used {
-				t.Errorf("reinforcement counters %+v", rf)
+				t.Errorf("reinforcement counters: initial %d remaining %d used %d started %d cancelled %d",
+					rf.Initial, rf.Remaining, rf.Used, rf.Started, rf.Cancelled)
 			}
 			t.Logf("events %v; hits %d; starts with an object %d/%d", got, len(e.Hits), objects, starts)
 		})
