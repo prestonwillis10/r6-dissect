@@ -328,6 +328,55 @@ func FuzzRoomTracker(f *testing.F) {
 	})
 }
 
+// TestRooms_FixtureControl is the negative control of contract rule 5. On each Y11S2 fixture, each
+// player's first non-empty body name matches the header's startingRoom (5 of 5, the defenders); the
+// same bytes read one byte later, or one byte earlier, match 0 of 5.
+func TestRooms_FixtureControl(t *testing.T) {
+	saved := roomTrackerHook
+	t.Cleanup(func() { roomTrackerHook = saved })
+	for _, name := range []string{"custom_early_plant.rec", "custom_solid_snake.rec"} {
+		var real, late, early, set, hooked int
+		roomTrackerHook = func(rt *roomTracker) {
+			hooked++
+			b := rt.pass.r.b
+			first := map[int]bool{}
+			for _, w := range rt.writes {
+				if !w.resolved || w.device || w.room == "" || first[w.player] {
+					continue
+				}
+				first[w.player] = true
+				start := rt.pass.r.Header.Players[w.player].StartingRoom
+				if start == "" {
+					continue
+				}
+				set++
+				if w.at < 1 || w.at+len(w.value)+1 > len(b) || !bytes.Equal(b[w.at:w.at+len(w.value)], w.value) {
+					t.Errorf("%s: player %d: the write's value is not at its offset", name, w.player)
+					continue
+				}
+				read := func(shift int) string {
+					s, _ := roomName(roomTok(w.obj, 0, b[w.at+shift:w.at+shift+len(w.value)]))
+					return s
+				}
+				if read(0) == start {
+					real++
+				}
+				if read(1) == start {
+					late++
+				}
+				if read(-1) == start {
+					early++
+				}
+			}
+		}
+		readFixtureRound(t, wirePassFixture("Y11S2", name), true)
+		t.Logf("%s: first body name = startingRoom for %d of %d; read one byte late %d, one byte early %d", name, real, set, late, early)
+		if hooked != 1 || set != 5 || real != 5 || late != 0 || early != 0 {
+			t.Errorf("%s: %d passes; %d of %d real, %d late, %d early; want 1 pass, 5 of 5, 0, 0", name, hooked, real, set, late, early)
+		}
+	}
+}
+
 // roomsEqual compares two room lists, with times to the millisecond.
 func roomsEqual(a, b *TimelineRooms) bool { return roomsString(a) == roomsString(b) }
 
