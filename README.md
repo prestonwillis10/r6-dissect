@@ -132,7 +132,7 @@ Round JSON, Y10S4+. `bans` lists the operators banned in the round, read from th
 
 - The key is absent when the replay has no ban phase data (older seasons, modes without bans) or the wire pass did not run. `[]` means the ban phase data is there and no operator is banned, for example when every ban slot ran out of time without a pick.
 - A team's list is what the in-game ban panel shows for that round; the first round a ban appears in is the round it took effect.
-- `portraitID` is the id space of `players[].rolePortrait`. A ban of an operator newer than this build has no `operator` and adds a `bans` warning naming the id.
+- `portraitID` is the id space of `players[].rolePortrait`. A ban whose portrait is absent from the table omits `operator` and adds a `bans` warning with the ID. Osa and Jackal are among the operators whose portraits are missing.
 - A team's bans are operators of the side it is not playing. A replay where that does not hold keeps the bans as read and gets one `bans` warning.
 - Checked on custom games of Y11S2 (build 9838928) and Y11S3 only: the committed fixtures and 42 local rounds from 5 matches, in which the ban data was read in 42 and an operator was named in 40. Ranked and league replays and seasons before Y11S2 have not been checked.
 
@@ -146,7 +146,7 @@ A `readPlayer` warning means a player record was lost. That player can be missin
 
 ## Timeline
 
-`--timeline <dir>` writes one sidecar per round next to the normal output. The round or match JSON is unchanged.
+`--timeline <dir>` writes one sidecar per round next to the normal output. Warnings from timeline processing and `timelineError` can appear in the round or match JSON.
 
 ```bash
 r6-dissect --timeline out/ Match-2026-10-18_18-19-54-14012 -o match.json
@@ -249,6 +249,7 @@ lib.dissect_free(ptr)
 | `reinforce <round.rec> [--markdown]` | One line per reinforcement counter change with candidate players. The flag prints a Markdown table. |
 | `timebase <round.rec>` | A single line with container version, frame time table statistics, and decoded World entries. |
 | `bans <round.rec>` | One line per ban slot of the HUD ban view model with team, slot, state, result, portrait, operator, side, banned and source (`"prelude"` or the tick). Prints nothing when the round has no ban view model. |
+| `controller <round.rec> [--summary] [--characters]` | One line per change of an account's character handle with tick, player as P1…P10 when known, flags, and handle. `--summary` prints counts. `--characters` prints one line per character handle with its Entity channel records. |
 
 Channels are named from their header id (`HUD`, `Entity`, `Timeline`, ...; `name` in `segments` and `coverage`), and the walk starts right after the block chain at the start of the buffer (the prelude); both are described in `docs/wire-coverage.md`.
 
