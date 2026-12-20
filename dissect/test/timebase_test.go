@@ -167,6 +167,14 @@ func TestTimeline_Timebase_NoTable(t *testing.T) {
 		t.Fatalf("positions %v with the table, %v without, want present and absent", tlGood.Positions != nil, tl.Positions != nil)
 	}
 	tlGood.Positions = nil
+	if tl.Health == nil || tlGood.Health == nil {
+		t.Fatal("no health samples")
+	}
+	for i, s := range tl.Health.Samples {
+		if s.TimeSeconds != nil {
+			t.Fatalf("no table: health sample %d has timeSeconds", i)
+		}
+	}
 	tlGood.Clock.TicksPerSecond, tlGood.Clock.End.TimeSeconds = 0, nil
 	if tl.Watching != nil {
 		t.Fatal("watching is present without a frame table")
@@ -182,6 +190,9 @@ func TestTimeline_Timebase_NoTable(t *testing.T) {
 		for i := range tlGood.Reinforcements.Events {
 			tlGood.Reinforcements.Events[i].TimeSeconds = nil
 		}
+	}
+	for i := range tlGood.Health.Samples {
+		tlGood.Health.Samples[i].TimeSeconds = nil
 	}
 	a, _ := json.Marshal(tlGood)
 	b, _ := json.Marshal(tl)
