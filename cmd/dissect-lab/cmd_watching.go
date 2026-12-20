@@ -3,6 +3,7 @@ package main
 import (
 	"flag"
 	"fmt"
+	"os"
 
 	"github.com/redraskal/r6-dissect/dissect"
 	"github.com/redraskal/r6-dissect/dissect/wire"
@@ -25,7 +26,7 @@ type watchingLine struct {
 
 // watchAngleLine is one Controller element carrying the 0x1000 view angles (--angles).
 type watchAngleLine struct {
-	Tick     uint32  `json:"tick"`     // 0 for the Controller prelude entry
+	Tick     uint32  `json:"tick"`     // the Controller registry row's first frame for the prelude entry
 	Player   string  `json:"player"`   // P1..P10; "" when the account is not a header player
 	Observed string  `json:"observed"` // the entity the player looks through at that element; "" when their own character
 	Yaw      float32 `json:"yaw"`
@@ -54,6 +55,39 @@ type watchingSummary struct {
 	Watching  bool   `json:"watching"`  // the sidecar has the watching key
 	Sessions  int    `json:"sessions"`
 	After     int    `json:"afterDeath"` // sessions that start after the player's death
+}
+
+// controllerEntry is one parsed Controller entry and the tick it is read at.
+type controllerEntry struct {
+	tick uint32
+	els  []wire.ControllerElement
+}
+
+// controllerEntries returns the Controller prelude entry, then every non-empty stream entry in buffer
+// order. The prelude entry is read at the first frame of its registry row (rule 8 of the rec-extract
+// design), which is later than 0 for a channel that opens mid-round. It is read at 0 when the prelude
+// has no registry row for that block, since the lab still prints what it can there. Nothing is
+// returned when the layout was not detected.
+func controllerEntries(b []byte, pre wire.Prelude, link wire.ControllerLink, stream []wire.Envelope) []controllerEntry {
+	if !link.Detected {
+		return nil
+	}
+	var entries []controllerEntry
+	if link.PreludeBlock >= 0 {
+		var first uint32
+		if i := link.PreludeBlock; i < len(pre.Registry) && pre.Registry[i].Kind == "Controller" {
+			first = pre.Registry[i].First
+		}
+		els, _ := wire.ParseControllerEntry(pre.Payload(b, link.PreludeBlock), link.Layout)
+		entries = append(entries, controllerEntry{first, els})
+	}
+	for _, e := range stream {
+		if len(e.Payload) > 0 {
+			els, _ := wire.ParseControllerEntry(e.Payload, link.Layout)
+			entries = append(entries, controllerEntry{e.Tick, els})
+		}
+	}
+	return entries
 }
 
 // watching prints one line per session of the sidecar's watching key, players as P1..P10.
@@ -128,25 +162,16 @@ func (l *lab) watching(args []string) error {
 		return fmt.Errorf("%s: %w", path, err)
 	}
 	pre, _ := wire.ParsePrelude(b)
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	if rows, ok := wire.ParseRegistry(raw); ok {
+		pre = pre.WithRegistry(rows)
+	}
 	link := wire.LinkControllers(b, lay, pre, accounts)
-	type entry struct {
-		tick uint32
-		els  []wire.ControllerElement
-	}
-	var entries []entry
-	if link.Detected {
-		if link.PreludeBlock >= 0 {
-			els, _ := wire.ParseControllerEntry(pre.Payload(b, link.PreludeBlock), link.Layout)
-			entries = append(entries, entry{0, els})
-		}
-		c, _ := lay.Channel("Controller")
-		for _, e := range c.Envelopes {
-			if len(e.Payload) > 0 {
-				els, _ := wire.ParseControllerEntry(e.Payload, link.Layout)
-				entries = append(entries, entry{e.Tick, els})
-			}
-		}
-	}
+	c, _ := lay.Channel("Controller")
+	entries := controllerEntries(b, pre, link, c.Envelopes)
 
 	s := watchingSummary{Summary: true, Entries: link.Entries, Parsed: link.Parsed, Prelude: link.PreludeBlock >= 0}
 	if link.Detected {
