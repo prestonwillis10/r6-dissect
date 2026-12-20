@@ -60,7 +60,7 @@ func TestTimelinePhases_PlantWithoutJump(t *testing.T) {
 	c.observe(1000, clockTok(fieldRoundClockMs, 45500)) // the plant, 45.5 s left: no jump
 	plant := buildEvent(0, MatchUpdate{Type: DefuserPlantComplete, Phase: ActionPhase, ElapsedSeconds: 134}, 1000, c)
 	got := timelinePhases(c, []TimelineEvent{plant})
-	if len(got) != 2 || got[0].Phase != ActionPhase || got[1] != (TimelinePhase{PostPlantPhase, 1000, 45500}) {
+	if len(got) != 2 || got[0].Phase != ActionPhase || got[1] != (TimelinePhase{Phase: PostPlantPhase, Tick: 1000, RoundClockMs: 45500}) {
 		t.Fatalf("%+v", got)
 	}
 	if plant.ElapsedMs != 179917-45500 {
@@ -301,9 +301,10 @@ func TestBuildEvent_OperatorMatchesLegacyForUnknownOperator(t *testing.T) {
 	}
 }
 
-// buildTimeline runs after nameUnknownSwapOperators, so a named unknown operator reaches the
-// sidecar. No fixture holds an unknown operator, so the order is pinned on the two call
-// statements in Read (each must occur exactly once as a statement, not in a comment).
+// The wire pass, which assembles the sidecar, runs after nameUnknownSwapOperators, so a named
+// unknown operator reaches the sidecar. No fixture holds an unknown operator, so the order is
+// pinned on the two call statements in Read (each must occur exactly once as a statement, not in
+// a comment).
 func TestRead_TimelineAfterOperatorNaming(t *testing.T) {
 	src, err := os.ReadFile("reader.go")
 	if err != nil {
@@ -311,12 +312,12 @@ func TestRead_TimelineAfterOperatorNaming(t *testing.T) {
 	}
 	s := string(src)
 	const name = "\n\tr.nameUnknownSwapOperators()\n"
-	const build = "\n\t\tr.timeline, r.timelineErr = buildTimeline(r)\n"
+	const build = "\n\t\tr.runWirePass()\n"
 	if strings.Count(s, name) != 1 || strings.Count(s, build) != 1 {
 		t.Fatalf("want one call statement each: name=%d build=%d", strings.Count(s, name), strings.Count(s, build))
 	}
 	if strings.Index(s, build) < strings.Index(s, name) {
-		t.Fatal("buildTimeline must run after nameUnknownSwapOperators")
+		t.Fatal("the wire pass must run after nameUnknownSwapOperators")
 	}
 }
 

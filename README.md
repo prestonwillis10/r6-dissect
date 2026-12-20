@@ -11,6 +11,7 @@ Download the latest version here: https://github.com/redraskal/r6-dissect/releas
 ## Features
 - **Match Info** — Game version, map, gamemode, match type, teams, players, operators
 - **Match Feedback** — Kills, teamkills, headshots, DBNOs (downs) and revives (Y10S4+), objective locates, defuser plants/disables, BattlEye bans, DCs
+- **Operator Bans** — The operators each team banned, per round (Y10S4+ replays that have a ban phase, checked on Y11S2 and Y11S3)
 - **Round Timeline** — Every event has a round phase and a monotonic time since the action phase started
 - **Scoreboard** — Per-player kills, assists, deaths, and scores with kill/death reconciliation
 - **Output Formats** — JSON or Excel (.xlsx)
@@ -118,6 +119,25 @@ See example outputs in [/examples](https://github.com/redraskal/r6-dissect/tree/
 
 On Y10S4+ replays, the defuser planter/disabler is read from the defuser packets; if that player cannot be resolved, they are inferred from the +100 score bonus or the last player alive. A `DefuserDisableComplete` is added when defense wins a round after a plant without one being recorded. On Y10S4+ replays, the killer of a kill can be corrected from the scoreboard when the kill feed and the scoreboard disagree. Downs and revives are read from each player's health state; the reviver is inferred from the +50 score bonus of a teammate within 3 seconds of the revive.
 
+### Bans
+Round JSON, Y10S4+. `bans` lists the operators banned in the round, read from the ban panel data the replay carries:
+
+```jsonc
+"bans": [
+  { "teamIndex": 0,          // header team that made the ban
+    "side": "Defense",       // side of the banned operator: the side teamIndex is not playing this round
+    "slot": 0,               // 0..2, position in that team's list
+    "operator": { "name": "Kapkan", "id": 92270641980 },  // as players[].operator; omitted when the portrait is unknown
+    "portraitID": 27880706822 }
+]
+```
+
+- The key is absent when the replay has no ban phase data (older seasons, modes without bans) or the wire pass did not run. `[]` means the ban phase data is there and no operator is banned, for example when every ban slot ran out of time without a pick.
+- A team's list is what the in-game ban panel shows for that round; the first round a ban appears in is the round it took effect.
+- `portraitID` is the id space of `players[].rolePortrait`. A ban whose portrait is absent from the table omits `operator` and adds a `bans` warning with the ID. Osa and Jackal are among the operators whose portraits are missing.
+- A team's bans are operators of the side it is not playing. A replay where that does not hold keeps the bans as read and gets one `bans` warning.
+- Checked on custom games of Y11S2 (build 9838928) and Y11S3 only: the committed fixtures and 42 local rounds from 5 matches, in which the ban data was read in 42 and an operator was named in 40. Ranked and league replays and seasons before Y11S2 have not been checked.
+
 ### Round warnings
 A round can carry `warnings` when a part of the replay could not be read, for example because a newer game build moved a marker the parser looks for. The packet that failed is skipped and the rest of the round is still read; each entry says what may be missing: `listener` (the parser function), `pattern` (the bytes it looks for), `error`, `count` (how many packets failed that way) and `firstOffset` (where the first failing match starts in the decompressed round). The key is absent when nothing failed.
 
@@ -128,7 +148,7 @@ A `readPlayer` warning means a player record was lost. That player can be missin
 
 ## Timeline
 
-`--timeline <dir>` writes one sidecar per round next to the normal output. The round or match JSON is unchanged.
+`--timeline <dir>` writes one sidecar per round next to the normal output. Warnings from timeline processing and `timelineError` can appear in the round or match JSON.
 
 ```bash
 r6-dissect --timeline out/ Match-2026-10-18_18-19-54-14012 -o match.json
@@ -142,7 +162,7 @@ The sidecar is named after the `.rec` file without its extension plus `.timeline
   "version": 1,
   "clock": { "tickFirst": 7, "tickLast": 47357,
              "phases": [{ "phase": "Prep", "tick": 44, "roundClockMs": 44832 }] },
-  "entities": [{ "id": "<16 hex>", "kind": "player" | "pawn", "owner": "<username>", "class": "<8 hex or empty>", "status": "observed" }],
+  "entities": [{ "id": "<16 hex>", "kind": "player" | "pawn" | "character", "owner": "<username>", "class": "<8 hex or empty>", "status": "observed" }],
   "events": [{ "seq": 0, "tick": 25743, "elapsedMs": 73379, "roundClockMs": 106538, "phase": "Action",
                "type": { "name": "Kill", "id": 0 }, "actor": "...", "target": "...",
                "data": { "headshot": true }, "status": "observed" }],
@@ -155,7 +175,9 @@ The sidecar is named after the `.rec` file without its extension plus `.timeline
 - `status` is `observed` for events read from a packet and `derived` for events the reader inferred, such as a defuser disable at round end or a defuser actor resolved from the score bonus. A derived event at round end takes the last tick.
 - `phases` lists the clock phases (`Prep`, `Action`, `PostPlant`) with the tick and clock value where each starts.
 - `entities` lists the player objects and the defuser pawns that resolve to a player (`owner`).
+- `entities` of kind `character` are the world entities players control, linked to the player by the Controller channel (Y11S2 and Y11S3; none when the channel's layout is not recognised). They are not the `pawn` entities, which are HUD objects of the defuser view. A player can own more than one `character` entity in a round: in the replays we measured this happened only to players on Skopos (5 of 9 such player-rounds), whose Controller entries switch the player between two handles, and both entities have Entity channel records from the first tick of the round.
 - `reinforcements` (Y11S2+, omitted when the round has no single reinforcement counter) is the defending team's pool: `team` (header team index), `initial` (`initialStatus` `observed` from the round-start snapshot, or `assumed`), `remaining`, `used` (`initial − remaining`), `started` and `cancelled` (`started − cancelled == used`). Its `events` hold one entry per counter change, `kind` `start` or `cancel`, with `tick`, `elapsedMs`, `roundClockMs`, `phase`, `count`, `remaining` and the round-local `objects` whose state changed in that tick. The sidecar does not say who placed a reinforcement.
+- `timeSeconds` (on `events`, `clock.phases` and `reinforcements.events`) is the recording time of a tick, in seconds since the first frame, read from the replay's frame time table; it is omitted when the replay has no such table or the table does not cover the tick. Ticks are frames of the recording player's game, so the tick rate differs between recordings (between about 120 and 220 ticks per second on the Y11 files we measured); `clock.ticksPerSecond` is the round's average. `clock.end` (`tick`, and `timeSeconds` when the table covers it) is the tick the round was decided.
 
 ### timelineError
 
@@ -225,6 +247,13 @@ lib.dissect_free(ptr)
 | `coverage <round.rec>` | A single line with layout, TLV and movement statistics. |
 | `join <round.rec>` | One line per timeline event with seq, type, actor, target, tick, elapsed and round-clock milliseconds, phase and status. Fails on layouts the timeline cannot read. |
 | `graph <round.rec>` | One line per ownership edge in tick order, with `ownerPlayer` set when the owner belongs to a player. Fails on layouts the timeline cannot read. |
+| `refrule <round.rec>` | A single line measuring which object a value token after a reference op belongs to (see `docs/wire-coverage.md`, "Reference receiver rule"). |
+| `reinforce <round.rec> [--markdown]` | One line per reinforcement counter change with candidate players. The flag prints a Markdown table. |
+| `timebase <round.rec>` | A single line with container version, frame time table statistics, and decoded World entries. |
+| `bans <round.rec>` | One line per ban slot of the HUD ban view model with team, slot, state, result, portrait, operator, side, banned and source (`"prelude"` or the tick). Prints nothing when the round has no ban view model. |
+| `controller <round.rec> [--summary] [--characters]` | One line per change of an account's character handle with tick, player as P1…P10 when known, flags, and handle. `--summary` prints counts. `--characters` prints one line per character handle with its Entity channel records. |
+
+Channels are named from their header id (`HUD`, `Entity`, `Timeline`, ...; `name` in `segments` and `coverage`), and the walk starts right after the block chain at the start of the buffer (the prelude); both are described in `docs/wire-coverage.md`.
 
 Exit codes are 0 on success, 2 on a usage error and 1 on a runtime error. A failed run prints one line to stderr and nothing to stdout.
 

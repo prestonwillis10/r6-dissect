@@ -7,8 +7,6 @@ import (
 	"os"
 )
 
-const commandList = "segments, tlv, movement, coverage, join, graph, reinforce"
-
 func main() {
 	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
 }
@@ -17,27 +15,12 @@ func main() {
 // A failed run writes one line to stderr and nothing to stdout.
 func run(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprintf(stderr, "dissect-lab: usage: dissect-lab <%s> <round.rec> [flags]\n", commandList)
+		fmt.Fprintf(stderr, "dissect-lab: usage: dissect-lab <%s> <round.rec> [flags]\n", commandList())
 		return 2
 	}
-	var cmd func(*lab, []string) error
-	switch args[0] {
-	case "segments":
-		cmd = (*lab).segments
-	case "tlv":
-		cmd = (*lab).tlv
-	case "movement":
-		cmd = (*lab).movement
-	case "coverage":
-		cmd = (*lab).coverage
-	case "join":
-		cmd = (*lab).join
-	case "graph":
-		cmd = (*lab).graph
-	case "reinforce":
-		cmd = (*lab).reinforce
-	default:
-		fmt.Fprintf(stderr, "dissect-lab: unknown command %q (want %s)\n", args[0], commandList)
+	cmd, ok := commands[args[0]]
+	if !ok {
+		fmt.Fprintf(stderr, "dissect-lab: unknown command %q (want %s)\n", args[0], commandList())
 		return 2
 	}
 	// Output is buffered so that a failure after the first line still leaves stdout empty.
