@@ -162,6 +162,14 @@ func TestTimeline_Timebase_NoTable(t *testing.T) {
 			t.Fatalf("no table: event %d has timeSeconds", i)
 		}
 	}
+	if tl.Health == nil || tlGood.Health == nil {
+		t.Fatal("no health samples")
+	}
+	for i, s := range tl.Health.Samples {
+		if s.TimeSeconds != nil {
+			t.Fatalf("no table: health sample %d has timeSeconds", i)
+		}
+	}
 	tlGood.Clock.TicksPerSecond, tlGood.Clock.End.TimeSeconds = 0, nil
 	for i := range tlGood.Events {
 		tlGood.Events[i].TimeSeconds = nil
@@ -173,6 +181,9 @@ func TestTimeline_Timebase_NoTable(t *testing.T) {
 		for i := range tlGood.Reinforcements.Events {
 			tlGood.Reinforcements.Events[i].TimeSeconds = nil
 		}
+	}
+	for i := range tlGood.Health.Samples {
+		tlGood.Health.Samples[i].TimeSeconds = nil
 	}
 	a, _ := json.Marshal(tlGood)
 	b, _ := json.Marshal(tl)
