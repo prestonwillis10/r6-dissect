@@ -40,7 +40,7 @@ func (*effectsTracker) finish(p *wirePass) {
 	players := p.r.Header.Players
 	victim := func(h wire.Handle) (string, bool) {
 		i, ok := p.characters[h]
-		if !ok || i < 0 || i >= len(players) {
+		if !ok || i >= len(players) {
 			return "", false
 		}
 		return players[i].Username, true
