@@ -4,6 +4,8 @@ package dissect
 
 import (
 	"encoding/binary"
+	"fmt"
+	"sort"
 
 	wire "github.com/redraskal/r6-dissect/dissect/wire"
 )
@@ -78,11 +80,16 @@ const maxShotFall = 5
 //	                                  └SecondaryGadgetVM | OperatorAbilityVM→ GadgetViewModel (Ammo)
 //
 // Inert before Y11S2 and when the HUD players tracker is off.
+//
+// It also sets each team's result code from Team0RoundState and Team1RoundState, and, when the
+// timeline is on, its health samples.
 type hudStatsTracker struct {
-	h        *hudPlayers
-	clock    *msClock // its own: the clock tracker runs only with the timeline
-	writes   map[wire.Handle]map[wire.FieldID][]hudWrite
-	badWidth map[wire.Handle]int // writes of a recorded field whose value has another width; not recorded
+	h          *hudPlayers
+	clock      *msClock // its own: the clock tracker runs only with the timeline
+	writes     map[wire.Handle]map[wire.FieldID][]hudWrite
+	roundState [2][]hudWrite       // stream writes of TeamNRoundState, N the header team
+	badWidth   map[wire.Handle]int // writes of a recorded field whose value has another width; not recorded
+	lifeOf     map[int]wire.Handle // header index → resolved life object; set by finish
 }
 
 func newHUDStatsTracker(p *wirePass) wireTracker {
@@ -116,16 +123,29 @@ func (t *hudStatsTracker) hud(tick uint32, prelude bool, tk wire.Token) {
 	if width == 4 {
 		v = binary.LittleEndian.Uint32(tk.Value)
 	}
+	w := hudWrite{Tick: tick, Prelude: prelude, Value: v}
+	switch tk.Field {
+	case wire.FieldTeam0RoundState, wire.FieldTeam1RoundState:
+		if !prelude { // the prelude holds earlier rounds' results
+			n := 0
+			if tk.Field == wire.FieldTeam1RoundState {
+				n = 1
+			}
+			t.roundState[n] = append(t.roundState[n], w)
+		}
+		return
+	}
 	fields := t.writes[tk.Object]
 	if fields == nil {
 		fields = map[wire.FieldID][]hudWrite{}
 		t.writes[tk.Object] = fields
 	}
-	fields[tk.Field] = append(fields[tk.Field], hudWrite{Tick: tick, Prelude: prelude, Value: v})
+	fields[tk.Field] = append(fields[tk.Field], w)
 }
 
-// finish sets Header.Players[i].hud for every player bound to a PlayerViewModel object. It does
-// nothing when the HUD players tracker failed, bound no player, or the clock shows no Action phase.
+// finish sets each team's result code, then Header.Players[i].hud for every player bound to a
+// PlayerViewModel object and, when the timeline is on, the health samples. It does nothing when the
+// HUD players tracker failed or bound no player; without an Action phase it sets only the codes.
 func (t *hudStatsTracker) finish(p *wirePass) {
 	if p.players == nil {
 		return
@@ -140,12 +160,14 @@ func (t *hudStatsTracker) finish(p *wirePass) {
 	if !anyBound {
 		return
 	}
+	t.setResultCodes(p.r)
 	action, ok := firstActionTick(t.clock)
 	if !ok {
 		return
 	}
 	g := t.h.graph()
 	stats := make([]PlayerHUDStats, len(players))
+	t.lifeOf = map[int]wire.Handle{}
 	for obj, o := range t.resolve(g) {
 		w, s := t.writes[obj], &stats[o.Player]
 		switch c, _ := g.Class(obj); c {
@@ -169,6 +191,7 @@ func (t *hudStatsTracker) finish(p *wirePass) {
 				s.AbilityUses += countGadgetUses(w[wire.FieldAmmo], action)
 			}
 		case wire.ClassPlayerLifeViewModel:
+			t.lifeOf[o.Player] = obj
 			for _, x := range w[wire.FieldDamageTakenEvent] {
 				if !x.Prelude && x.Value != 0 {
 					s.HitsTaken++
@@ -184,6 +207,155 @@ func (t *hudStatsTracker) finish(p *wirePass) {
 		s.ShotsFired = s.ShotsPrimary + s.ShotsSecondary + s.ShotsAbility
 		players[i].hud = &s
 	}
+	t.warnLifeStates(p.r)
+	if p.tl != nil && len(t.lifeOf) > 0 {
+		p.tl.Health = &TimelineHealth{Samples: t.samples(p.r, action)}
+	}
+}
+
+func hudStatsWarning(r *Reader, msg string) {
+	r.Warnings = append(r.Warnings, ReadWarning{Listener: "hudStats", Error: msg, Count: 1})
+}
+
+// setResultCodes sets Header.Teams[N].ResultCode to the last stream write of TeamNRoundState. The
+// game writes one code per team per round; writes that disagree keep the last, with one warning.
+func (t *hudStatsTracker) setResultCodes(r *Reader) {
+	warned := false
+	for n, ws := range t.roundState {
+		if len(ws) == 0 {
+			continue
+		}
+		code := int(ws[len(ws)-1].Value)
+		for _, w := range ws {
+			if int(w.Value) != code && !warned {
+				hudStatsWarning(r, fmt.Sprintf("Team%dRoundState is written as %d and as %d in one round; the last is kept", n, w.Value, code))
+				warned = true
+			}
+		}
+		r.Header.Teams[n].ResultCode = &code
+	}
+}
+
+// lifeStateName names a PlayerLifeState value: 0 and 2 (wounded, after a revive) are alive, 3 is
+// downed, 4 dead. 1 is taken as alive (over-heal is the guess; our rounds never show it).
+func lifeStateName(v uint32) (string, bool) {
+	switch v {
+	case 0, 1, 2:
+		return "alive", true
+	case 3:
+		return "downed", true
+	case 4:
+		return "dead", true
+	}
+	return "", false
+}
+
+// warnLifeStates adds one warning when a resolved life object carries a state lifeStateName does
+// not know.
+func (t *hudStatsTracker) warnLifeStates(r *Reader) {
+	for i := range r.Header.Players {
+		obj, ok := t.lifeOf[i]
+		if !ok {
+			continue
+		}
+		for _, w := range t.writes[obj][wire.FieldPlayerLifeState] {
+			if _, known := lifeStateName(w.Value); !known {
+				hudStatsWarning(r, fmt.Sprintf("PlayerLifeState %d is not a known life state", w.Value))
+				return
+			}
+		}
+	}
+}
+
+// samples returns every resolved player's health samples, in tick order, with timeSeconds when the
+// frame table has the tick.
+func (t *hudStatsTracker) samples(r *Reader, action uint32) []TimelineHealthSample {
+	out := []TimelineHealthSample{}
+	for i, pl := range r.Header.Players {
+		obj, ok := t.lifeOf[i]
+		if !ok {
+			continue
+		}
+		w := t.writes[obj]
+		out = append(out, healthSamples(pl.Username, w[wire.FieldHealth], w[wire.FieldMaxHealth], w[wire.FieldPlayerLifeState], action)...)
+	}
+	sort.SliceStable(out, func(a, b int) bool { return out[a].Tick < out[b].Tick })
+	for i := range out {
+		if s, ok := r.frameSecondsAt(out[i].Tick); ok {
+			out[i].TimeSeconds = &s
+		}
+	}
+	return out
+}
+
+// healthSamples returns one player's samples: one at the action start with the values in force
+// then, one per later tick in which Health, MaxHealth or PlayerLifeState changed. Writes before the
+// action start (the prep resets among them) are never samples. No sample is made before all three
+// values are known and a state has been named; an unknown state keeps the name before it.
+func healthSamples(player string, health, maxHealth, state []hudWrite, actionStart uint32) []TimelineHealthSample {
+	type change struct {
+		hudWrite
+		field int // 0 Health, 1 MaxHealth, 2 PlayerLifeState
+	}
+	var all []change
+	for f, ws := range [][]hudWrite{health, maxHealth, state} {
+		for _, w := range ws {
+			all = append(all, change{w, f})
+		}
+	}
+	sort.SliceStable(all, func(a, b int) bool { return all[a].Tick < all[b].Tick })
+
+	var cur, last [3]uint32
+	var known [3]bool
+	name, emitted := "", false
+	var out []TimelineHealthSample
+	emit := func(tick uint32) {
+		if !known[0] || !known[1] || !known[2] || name == "" || (emitted && cur == last) {
+			return
+		}
+		out = append(out, TimelineHealthSample{Tick: tick, Player: player, Health: int(cur[0]), MaxHealth: int(cur[1]), State: name})
+		last, emitted = cur, true
+	}
+	// apply takes in every change up to and including tick, from all[i] on, and returns the next i.
+	apply := func(i int, tick uint32) int {
+		for ; i < len(all) && all[i].Tick <= tick; i++ {
+			c := all[i]
+			cur[c.field], known[c.field] = c.Value, true
+			if n, ok := lifeStateName(c.Value); ok && c.field == 2 {
+				name = n
+			}
+		}
+		return i
+	}
+	i := apply(0, actionStart)
+	emit(actionStart)
+	for i < len(all) {
+		tick := all[i].Tick
+		i = apply(i, tick)
+		emit(tick)
+	}
+	return out
+}
+
+// healthSeries returns the Health values of a player's resolved life object in HUD order, in the
+// form damageTakenFromSeries reads: prelude values first, not started; a stream value is started
+// once the HUD clock has a sample, with its phase.
+func (t *hudStatsTracker) healthSeries(player int) []healthSample {
+	obj, ok := t.lifeOf[player]
+	if !ok {
+		return nil
+	}
+	var out []healthSample
+	for _, w := range t.writes[obj][wire.FieldHealth] {
+		s := healthSample{hp: w.Value}
+		if !w.Prelude {
+			if phase, _, elapsedMs, ok := t.clock.at(w.Tick); ok {
+				s.started, s.phase, s.elapsed = true, phase, float64(elapsedMs)/1000
+			}
+		}
+		out = append(out, s)
+	}
+	return out
 }
 
 // firstActionTick returns the tick the clock's first Action phase starts.
