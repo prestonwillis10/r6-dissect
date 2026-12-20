@@ -62,6 +62,12 @@
 					"secondary": 39149216440,
 					"gadget": 133651070294,
 					"ability": 133651069324
+				},
+				"loadoutNames": {
+					"primary": "Vector .45 ACP",
+					"secondary": "ITA12S",
+					"gadget": "Nitro Cell",
+					"ability": "Black Mirror"
 				}
 			},
 			{
@@ -84,6 +90,12 @@
 					"secondary": 168013421977,
 					"gadget": 133651070294,
 					"ability": 184227273319
+				},
+				"loadoutNames": {
+					"primary": "P10 RONI",
+					"secondary": "SDP 9mm",
+					"gadget": "Nitro Cell",
+					"ability": "Pest Launcher"
 				}
 			},
 			{
@@ -106,6 +118,12 @@
 					"secondary": 127174503990,
 					"gadget": 127363389074,
 					"ability": 201523838464
+				},
+				"loadoutNames": {
+					"primary": "AUG A2",
+					"secondary": "Keratos .357",
+					"gadget": "Proximity Alarm",
+					"ability": "Mag-NET"
 				}
 			},
 			{
@@ -128,6 +146,12 @@
 					"secondary": 1366019496,
 					"gadget": 133651070294,
 					"ability": 133651069186
+				},
+				"loadoutNames": {
+					"primary": "MP7",
+					"secondary": "P12",
+					"gadget": "Nitro Cell",
+					"ability": "Shock Wire"
 				}
 			},
 			{
@@ -150,6 +174,12 @@
 					"secondary": 78526932130,
 					"gadget": 133651070318,
 					"ability": 133651069396
+				},
+				"loadoutNames": {
+					"primary": "K1A",
+					"secondary": "SMG-12",
+					"gadget": "Impact Grenade",
+					"ability": "ERC-7"
 				}
 			},
 			{
@@ -168,6 +198,12 @@
 					"secondary": 13333481774,
 					"gadget": 133651070436,
 					"ability": 201523838470
+				},
+				"loadoutNames": {
+					"primary": "G36C",
+					"secondary": "Mk1 9mm",
+					"gadget": "Frag Grenade",
+					"ability": "Gemini Replicator"
 				}
 			},
 			{
@@ -186,6 +222,12 @@
 					"secondary": 1366019484,
 					"gadget": 133651070436,
 					"ability": 133651069354
+				},
+				"loadoutNames": {
+					"primary": "L85A2",
+					"secondary": "P226 Mk 25",
+					"gadget": "Frag Grenade",
+					"ability": "Tactical Breaching Hammer"
 				}
 			},
 			{
@@ -204,6 +246,12 @@
 					"secondary": 1366019412,
 					"gadget": 133651070240,
 					"ability": 133651069180
+				},
+				"loadoutNames": {
+					"primary": "G36C",
+					"secondary": "5.7 USG",
+					"gadget": "Claymore",
+					"ability": "Breaching Round"
 				}
 			},
 			{
@@ -222,6 +270,12 @@
 					"secondary": 1366019472,
 					"gadget": 133651070240,
 					"ability": 201523838482
+				},
+				"loadoutNames": {
+					"primary": "AK-12",
+					"secondary": "P9",
+					"gadget": "Claymore",
+					"ability": "S.E.L.M.A. Aqua Breacher"
 				}
 			},
 			{
@@ -240,6 +294,12 @@
 					"secondary": 1366019412,
 					"gadget": 133651070312,
 					"ability": 133651069378
+				},
+				"loadoutNames": {
+					"primary": "556XI",
+					"secondary": "5.7 USG",
+					"gadget": "Smoke Grenade",
+					"ability": "Exothermic Charge"
 				}
 			}
 		],
@@ -358,7 +418,8 @@
 			"phase": "Action",
 			"elapsedSeconds": 19,
 			"weaponID": 1366019220,
-			"weaponSlot": "primary"
+			"weaponSlot": "primary",
+			"weaponName": "AK-12"
 		},
 		{
 			"type": {
@@ -373,7 +434,8 @@
 			"phase": "Action",
 			"elapsedSeconds": 33,
 			"weaponID": 133651070436,
-			"weaponSlot": "gadget"
+			"weaponSlot": "gadget",
+			"weaponName": "Frag Grenade"
 		},
 		{
 			"type": {
@@ -388,7 +450,8 @@
 			"phase": "Action",
 			"elapsedSeconds": 36,
 			"weaponID": 1366019256,
-			"weaponSlot": "primary"
+			"weaponSlot": "primary",
+			"weaponName": "G36C"
 		},
 		{
 			"type": {
@@ -403,7 +466,8 @@
 			"phase": "Action",
 			"elapsedSeconds": 46,
 			"weaponID": 1366019256,
-			"weaponSlot": "primary"
+			"weaponSlot": "primary",
+			"weaponName": "G36C"
 		},
 		{
 			"type": {
@@ -418,7 +482,8 @@
 			"phase": "Action",
 			"elapsedSeconds": 49,
 			"weaponID": 133651070294,
-			"weaponSlot": "gadget"
+			"weaponSlot": "gadget",
+			"weaponName": "Nitro Cell"
 		},
 		{
 			"type": {
@@ -433,7 +498,8 @@
 			"phase": "Action",
 			"elapsedSeconds": 52,
 			"weaponID": 1366019340,
-			"weaponSlot": "primary"
+			"weaponSlot": "primary",
+			"weaponName": "556XI"
 		}
 	]
 }

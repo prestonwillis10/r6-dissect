@@ -28,8 +28,8 @@ private-name scan: 0 hits
 
 | Wave | Sections | Dependency | Slot PRs | Landing PR |
 |---|---|---|---|---|
-| 2 | 02 (#96, #94) | Verified `origin/main` | #113 MERGE-WITH-NITS, merged as `8cc4604` | Pending |
-| 3 | rec-port 05 (#83), 04 (#85), 03 (#97), 05 (#98), 06 (#99), 07 (#100), 08 (#101), 11 (#104) | Foundation | Pending | Pending |
+| 2 | 02 (#96, #94) | Verified `origin/main` | #113 MERGE-WITH-NITS, merged as `8cc4604` | #114, integration review with nits applied, revised CI pending |
+| 3 | rec-port 05 (#83), 04 (#85), 03 (#97), 05 (#98), 06 (#99), 07 (#100), 08 (#101), 11 (#104) | Foundation | 83, 04, 03, 05 dispatched | Pending |
 | 4 | 09 (#102), 10A (#103) | Positions, bomb site, rooms and 12 for 09. rec-port 05 for 10A. | Pending | Pending |
 
 Wave 3 dispatch order follows the table with at most four implementers. Section 04 leaves #85 open for the plot check. Section 09 stops if room-cell agreement falls below 90%. Section 10 leaves #103 open for scripted stance validation.
@@ -39,6 +39,13 @@ Wave 3 dispatch order follows the table with at most four implementers. Section 
 worktree: /home/prest/r6-dissect-worktrees/recx-orch branch=track/rec-extract for=orchestrator
 worktree: /home/prest/r6-dissect-worktrees/recx-02 branch=feat/rec-extract-02-foundation for=02
 worktree: /home/prest/r6-dissect-worktrees/recx-rev-113 branch=(detached 01e3c48) for=rev-113
+
+worktree: /home/prest/r6-dissect-worktrees/recx-83 branch=feat/rec-port-05-timeline-channel-events for=rec-port-05
+worktree: /home/prest/r6-dissect-worktrees/recx-04 branch=feat/rec-extract-04-positions for=04
+worktree: /home/prest/r6-dissect-worktrees/recx-03 branch=feat/rec-extract-03-hud-stats for=03
+worktree: /home/prest/r6-dissect-worktrees/recx-05 branch=feat/rec-extract-05-watching for=05
+worktree: /home/prest/r6-dissect-worktrees/recx-rev-114 branch=(detached 8e08839) for=rev-114
+worktree: /home/prest/r6-dissect-worktrees/recx-verify-base branch=(detached 2025dac) for=verify
 
 ## Event log
 
@@ -98,6 +105,37 @@ ok  	github.com/redraskal/r6-dissect/dissect	10.570s
 The corpus counts equal the plan’s 42 rounds, 420 matching bindings, 210 resolved attackers and 61 corrected attacker spawns. The JSON comparison found the eight expected changes to `header.players[].spawn` across four of the five fixtures.
 
 The plan records the stream-only spawn clock, the legacy retag test isolation, the ammo parent edge used for reload checks, the per-round health and gadget checks, and the README Player fields row. The registry’s first frame is compared to the opening envelope with an inclusive bound. The lab summary displayed `{"players":10,"bound":10,"boundFromPrelude":10,"writes":28564}`.
+
+## Wave 2 landing
+
+PR #114 targets main with head `8e08839684def7cc178010297b82e3d5ae4f8116`. Closing references are #94 and #96. GitHub Actions run 50600485718 checked out the synthetic merge commit `2c16be5679660bd18217e99cf87890f140d1c3a9`, whose main parent is `2025dac495a74cffa9148342e695a6beee7e3759`.
+
+```text
+build-test:pull_request@track/rec-extract/lint          completed success
+build-test:pull_request@track/rec-extract/test (1.26)   completed success
+build-test:pull_request@track/rec-extract/test (1.27)   completed success
+build-test:pull_request@track/rec-extract/vulncheck     completed success
+SETTLED PASS 8e08839684def7cc178010297b82e3d5ae4f8116
+```
+
+The composed local build, vet, formatting, module tidy, staticcheck, govulncheck and locked suite also passed at this head. The independent Opus integration review at this head returned MERGE-WITH-NITS. The orchestrator confirmed the PR metadata and CI checkout directly. The README now describes first-vote behavior on partial reads. The revised head needs its own CI check. Worktrees 83, 04, 03 and 05 were dispatched in order for Wave 3 using the pinned integration base.
+
+### Default-read cost check
+
+Built the main base and reviewed head with Go 1.27.5. Ran their command-line binaries on the same committed `custom_lair_plant_stop.rec` with default options and discarded the output. After a warmup, interleaved runs measured with `/usr/bin/time -f "%e %M"` gave medians of base 0.07 s and 101,220 KiB; head 0.08 s and 102,376 KiB. RSS is in KiB.
+
+```text
+base 0.07 100804
+head 0.08 102532
+base 0.08 101220
+head 0.08 102088
+base 0.07 101220
+head 0.07 101480
+base 0.06 101420
+head 0.08 102376
+base 0.07 102788
+head 0.08 103720
+```
 
 ## Candidates
 

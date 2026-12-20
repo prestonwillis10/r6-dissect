@@ -62,6 +62,12 @@
 					"secondary": 1366019400,
 					"gadget": 133651070294,
 					"ability": 133651069336
+				},
+				"loadoutNames": {
+					"primary": "M590A1",
+					"secondary": "SMG-11",
+					"gadget": "Nitro Cell",
+					"ability": "Signal Disruptor"
 				}
 			},
 			{
@@ -84,6 +90,12 @@
 					"secondary": 39149216440,
 					"gadget": 133651070294,
 					"ability": 133651069324
+				},
+				"loadoutNames": {
+					"primary": "Vector .45 ACP",
+					"secondary": "ITA12S",
+					"gadget": "Nitro Cell",
+					"ability": "Black Mirror"
 				}
 			},
 			{
@@ -106,6 +118,12 @@
 					"secondary": 1366019400,
 					"gadget": 133651070318,
 					"ability": 391752121072
+				},
+				"loadoutNames": {
+					"primary": "P90",
+					"secondary": "SMG-11",
+					"gadget": "Impact Grenade",
+					"ability": "SPEC-IO Electro-Sensor"
 				}
 			},
 			{
@@ -128,6 +146,12 @@
 					"secondary": 78526932130,
 					"gadget": 133651070294,
 					"ability": 201523838440
+				},
+				"loadoutNames": {
+					"primary": "MPX",
+					"secondary": "SMG-12",
+					"gadget": "Nitro Cell",
+					"ability": "Glance Smart Glasses"
 				}
 			},
 			{
@@ -146,6 +170,12 @@
 					"secondary": 139558931725,
 					"gadget": 133651070312,
 					"ability": 188410281800
+				},
+				"loadoutNames": {
+					"primary": "F90",
+					"secondary": "Super Shorty",
+					"gadget": "Smoke Grenade",
+					"ability": "Trax Stingers"
 				}
 			},
 			{
@@ -164,6 +194,12 @@
 					"secondary": 34160268720,
 					"gadget": 387197346354,
 					"ability": 201523838434
+				},
+				"loadoutNames": {
+					"primary": "FMG-9",
+					"secondary": "D-50",
+					"gadget": "Impact EMP Grenade",
+					"ability": "HEL Presence Reduction"
 				}
 			},
 			{
@@ -182,6 +218,12 @@
 					"secondary": 1366019460,
 					"gadget": 263047965420,
 					"ability": 133651069264
+				},
+				"loadoutNames": {
+					"primary": "AK-12",
+					"secondary": "PMM",
+					"gadget": "Hard Breach Charge",
+					"ability": "Cluster Charge"
 				}
 			},
 			{
@@ -200,6 +242,12 @@
 					"secondary": 1366019472,
 					"gadget": 133651070240,
 					"ability": 201523838482
+				},
+				"loadoutNames": {
+					"primary": "AK-12",
+					"secondary": "P9",
+					"gadget": "Claymore",
+					"ability": "S.E.L.M.A. Aqua Breacher"
 				}
 			},
 			{
@@ -218,6 +266,12 @@
 					"secondary": 1366019496,
 					"gadget": 133651070306,
 					"ability": 133651069282
+				},
+				"loadoutNames": {
+					"primary": "AUG A2",
+					"secondary": "P12",
+					"gadget": "Breach Charge",
+					"ability": "Electronics Detector"
 				}
 			},
 			{
@@ -236,6 +290,12 @@
 					"secondary": 127174503972,
 					"gadget": 127363389074,
 					"ability": 201523838476
+				},
+				"loadoutNames": {
+					"primary": "T-5 SMG",
+					"secondary": "Bailiff 410",
+					"gadget": "Proximity Alarm",
+					"ability": "Remah Dash"
 				}
 			}
 		],
@@ -294,7 +354,8 @@
 			"phase": "Action",
 			"elapsedSeconds": 32,
 			"weaponID": 1366019628,
-			"weaponSlot": "primary"
+			"weaponSlot": "primary",
+			"weaponName": "P90"
 		},
 		{
 			"type": {
@@ -309,7 +370,8 @@
 			"phase": "Action",
 			"elapsedSeconds": 38,
 			"weaponID": 1366019628,
-			"weaponSlot": "primary"
+			"weaponSlot": "primary",
+			"weaponName": "P90"
 		},
 		{
 			"type": {
@@ -324,7 +386,8 @@
 			"phase": "Action",
 			"elapsedSeconds": 41,
 			"weaponID": 34160268747,
-			"weaponSlot": "primary"
+			"weaponSlot": "primary",
+			"weaponName": "MPX"
 		},
 		{
 			"type": {
@@ -340,7 +403,8 @@
 			"elapsedSeconds": 41,
 			"teamKill": true,
 			"weaponID": 133651070294,
-			"weaponSlot": "gadget"
+			"weaponSlot": "gadget",
+			"weaponName": "Nitro Cell"
 		},
 		{
 			"type": {
@@ -377,7 +441,8 @@
 			"phase": "Action",
 			"elapsedSeconds": 97,
 			"weaponID": 1366019400,
-			"weaponSlot": "secondary"
+			"weaponSlot": "secondary",
+			"weaponName": "SMG-11"
 		},
 		{
 			"type": {
@@ -392,7 +457,8 @@
 			"phase": "Action",
 			"elapsedSeconds": 100,
 			"weaponID": 1366019232,
-			"weaponSlot": "primary"
+			"weaponSlot": "primary",
+			"weaponName": "AUG A2"
 		},
 		{
 			"type": {
@@ -407,7 +473,8 @@
 			"phase": "Action",
 			"elapsedSeconds": 116,
 			"weaponID": 1366019400,
-			"weaponSlot": "secondary"
+			"weaponSlot": "secondary",
+			"weaponName": "SMG-11"
 		}
 	]
 }

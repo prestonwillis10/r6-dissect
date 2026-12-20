@@ -61,6 +61,12 @@
 					"secondary": 39149216440,
 					"gadget": 133651070294,
 					"ability": 133651069324
+				},
+				"loadoutNames": {
+					"primary": "Vector .45 ACP",
+					"secondary": "ITA12S",
+					"gadget": "Nitro Cell",
+					"ability": "Black Mirror"
 				}
 			},
 			{
@@ -83,6 +89,12 @@
 					"secondary": 78526932130,
 					"gadget": 133651070282,
 					"ability": 201523838440
+				},
+				"loadoutNames": {
+					"primary": "M590A1",
+					"secondary": "SMG-12",
+					"gadget": "Deployable Shield",
+					"ability": "Glance Smart Glasses"
 				}
 			},
 			{
@@ -105,6 +117,12 @@
 					"secondary": 68967567430,
 					"gadget": 133651070318,
 					"ability": 133651070252
+				},
+				"loadoutNames": {
+					"primary": "Scorpion EVO 3 A1",
+					"secondary": "RG15",
+					"gadget": "Impact Grenade",
+					"ability": "Grzmot Mine"
 				}
 			},
 			{
@@ -127,6 +145,12 @@
 					"secondary": 34160268720,
 					"gadget": 133651070258,
 					"ability": 375628878643
+				},
+				"loadoutNames": {
+					"primary": "9x19VSN",
+					"secondary": "D-50",
+					"gadget": "Barbed Wire",
+					"ability": "Kiba Barrier"
 				}
 			},
 			{
@@ -149,6 +173,12 @@
 					"secondary": 139558931725,
 					"gadget": 133651070282,
 					"ability": 201523838464
+				},
+				"loadoutNames": {
+					"primary": "MP5K",
+					"secondary": "Super Shorty",
+					"gadget": "Deployable Shield",
+					"ability": "Mag-NET"
 				}
 			},
 			{
@@ -171,6 +201,12 @@
 					"secondary": 1366019472,
 					"gadget": 133651070288,
 					"ability": 201523838482
+				},
+				"loadoutNames": {
+					"primary": "AK-12",
+					"secondary": "P9",
+					"gadget": "Stun Grenade",
+					"ability": "S.E.L.M.A. Aqua Breacher"
 				}
 			},
 			{
@@ -192,6 +228,11 @@
 					"primary": 133651069198,
 					"secondary": 1366019496,
 					"gadget": 133651070312
+				},
+				"loadoutNames": {
+					"primary": "G52-Tactical Shield",
+					"secondary": "P12",
+					"gadget": "Smoke Grenade"
 				}
 			},
 			{
@@ -214,6 +255,12 @@
 					"secondary": 405866692215,
 					"gadget": 133651070436,
 					"ability": 401511231600
+				},
+				"loadoutNames": {
+					"primary": "M590A1",
+					"secondary": ".44 Vendetta",
+					"gadget": "Frag Grenade",
+					"ability": "DeathMark"
 				}
 			},
 			{
@@ -236,6 +283,12 @@
 					"secondary": 127174503972,
 					"gadget": 263047965420,
 					"ability": 374667788026
+				},
+				"loadoutNames": {
+					"primary": "552 Commando",
+					"secondary": "Bailiff 410",
+					"gadget": "Hard Breach Charge",
+					"ability": "Kawan Hive Launcher"
 				}
 			},
 			{
@@ -258,6 +311,12 @@
 					"secondary": 39149214668,
 					"gadget": 133651070312,
 					"ability": 133651069270
+				},
+				"loadoutNames": {
+					"primary": "OTs-03",
+					"secondary": "Bearing 9",
+					"gadget": "Smoke Grenade",
+					"ability": "Flip Sight"
 				}
 			}
 		],
@@ -351,7 +410,8 @@
 			"phase": "Action",
 			"elapsedSeconds": 73,
 			"weaponID": 1366019496,
-			"weaponSlot": "secondary"
+			"weaponSlot": "secondary",
+			"weaponName": "P12"
 		},
 		{
 			"type": {
@@ -366,7 +426,8 @@
 			"phase": "Action",
 			"elapsedSeconds": 79,
 			"weaponID": 78526932130,
-			"weaponSlot": "secondary"
+			"weaponSlot": "secondary",
+			"weaponName": "SMG-12"
 		},
 		{
 			"type": {
@@ -381,7 +442,8 @@
 			"phase": "Action",
 			"elapsedSeconds": 90,
 			"weaponID": 9817293379,
-			"weaponSlot": "primary"
+			"weaponSlot": "primary",
+			"weaponName": "OTs-03"
 		},
 		{
 			"type": {
@@ -396,7 +458,8 @@
 			"phase": "Action",
 			"elapsedSeconds": 126,
 			"weaponID": 1366019508,
-			"weaponSlot": "primary"
+			"weaponSlot": "primary",
+			"weaponName": "M590A1"
 		},
 		{
 			"type": {
@@ -423,7 +486,8 @@
 			"phase": "Action",
 			"elapsedSeconds": 133,
 			"weaponID": 1366019328,
-			"weaponSlot": "primary"
+			"weaponSlot": "primary",
+			"weaponName": "552 Commando"
 		},
 		{
 			"type": {
@@ -438,7 +502,8 @@
 			"phase": "Action",
 			"elapsedSeconds": 134,
 			"weaponID": 78526932130,
-			"weaponSlot": "secondary"
+			"weaponSlot": "secondary",
+			"weaponName": "SMG-12"
 		},
 		{
 			"type": {
@@ -453,7 +518,8 @@
 			"phase": "Action",
 			"elapsedSeconds": 150,
 			"weaponID": 39149214668,
-			"weaponSlot": "secondary"
+			"weaponSlot": "secondary",
+			"weaponName": "Bearing 9"
 		},
 		{
 			"type": {
@@ -490,7 +556,8 @@
 			"phase": "PostPlant",
 			"elapsedSeconds": 170,
 			"weaponID": 1366019328,
-			"weaponSlot": "primary"
+			"weaponSlot": "primary",
+			"weaponName": "552 Commando"
 		}
 	],
 	"bans": []
