@@ -69,7 +69,7 @@ Example output (abbreviated):
 
 `matchFeedback` is always an array: `[]` for a round with no events.
 
-Loadouts (Y8S1+) are the game's asset IDs for the primary/secondary weapon, secondary gadget and operator ability at the end of the preparation phase. IDs are stable across seasons and shared by every operator who can equip the item; names are not resolved.
+Loadouts (Y8S1+) are the game's asset IDs for the primary/secondary weapon, secondary gadget and operator ability at the end of the preparation phase. IDs are stable across seasons and shared by operators who can equip the item. `loadoutNames` gives each slot's name from `dissect/data/items.tsv`, a table copied from r6-rec-reverse (MIT). A replay carries IDs, not names, so the names are trusted as data and cannot be checked against the game. A slot whose ID is absent from the table has no name.
 
 On Y9S4+ replays, a round whose replay holds no result (neither header score moved: the round was abandoned or remade, or the recording ended first) has `"won": false` on both teams and no `winCondition`, and credits no 1vX.
 
@@ -96,7 +96,7 @@ See example outputs in [/examples](https://github.com/redraskal/r6-dissect/tree/
 ### Player fields
 | Field | Description |
 |---|---|
-| `spawn` | The attacker spawn location. For defenders, this is the defended site. For attackers it is the spawn their vote showed when the action phase began (Y11S2 build 9838928 and later; earlier builds keep the first vote value). |
+| `spawn` | The attacker spawn location. For defenders, this is the defended site. For attackers, a full read on Y11S2 build 9838928 and later reports the vote at action start. Earlier builds and partial reads report the first vote. |
 | `operator` | `name` and `id`. An operator ID newer than this build's operator table gets its `name` from the header `roleName` (for example `SOLID SNAKE` becomes `SolidSnake`); the `id` is unchanged. An `OperatorSwap` event to such an ID is named the same way when it is that player's final operator. |
 | `startingRoom` | The room a defender was in when the round started (Y9S1–Y11S2; Y11S3 replays no longer contain per-player room names). |
 
@@ -114,6 +114,7 @@ See example outputs in [/examples](https://github.com/redraskal/r6-dissect/tree/
 | `teamKill` | The kill was a teamkill. Teamkills count as a death for the victim but not as a kill. On a `DBNO`, the player in `username` is on the downed player's team. |
 | `weaponID` | Kill events. The asset ID of the item that made the kill, read from the kill packet: the same IDs as a player's `loadout` fields. It can be another player's deployed gadget. Omitted when the kill packet has no weapon field. |
 | `weaponSlot` | Kill events. `primary`, `secondary`, `gadget` or `ability`: the slot `weaponID` has in the loadout of the player the kill packet names. On Y10S4+ that player can differ from `username`, which can be corrected from the scoreboard to the player who downed the target. Omitted when the ID is in none of that player's slots. |
+| `weaponName` | Kill events. The name of `weaponID` from the same table. Omitted when the ID is absent from the table. |
 | `DBNO` events | Y10S4+. `target` is the downed player. `username` is the player who downed `target`: read from the replay's Timeline channel when it has one (checked on Y11S2 and Y11S3), otherwise the player the kill feed credits with the kill; empty when neither names one. |
 | `Revive` events | Y10S4+. `target` is the revived player. `username` is the reviver, from the Timeline channel when present, otherwise the teammate with a matching +50 score; a self-revive names the player as their own reviver. |
 

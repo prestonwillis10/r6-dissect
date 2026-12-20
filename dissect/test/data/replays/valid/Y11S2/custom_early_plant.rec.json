@@ -63,6 +63,12 @@
 					"secondary": 1366019472,
 					"gadget": 133651070294,
 					"ability": 133651069348
+				},
+				"loadoutNames": {
+					"primary": "SG-CQB",
+					"secondary": "P9",
+					"gadget": "Nitro Cell",
+					"ability": "Armor Pack"
 				}
 			},
 			{
@@ -86,6 +92,12 @@
 					"secondary": 139558931689,
 					"gadget": 133651070282,
 					"ability": 201523838440
+				},
+				"loadoutNames": {
+					"primary": "M590A1",
+					"secondary": "P-10C",
+					"gadget": "Deployable Shield",
+					"ability": "Glance Smart Glasses"
 				}
 			},
 			{
@@ -109,6 +121,12 @@
 					"secondary": 1366019400,
 					"gadget": 127363389074,
 					"ability": 133651069360
+				},
+				"loadoutNames": {
+					"primary": "M590A1",
+					"secondary": "SMG-11",
+					"gadget": "Proximity Alarm",
+					"ability": "Remote Gas Grenade"
 				}
 			},
 			{
@@ -132,6 +150,12 @@
 					"secondary": 34160268720,
 					"gadget": 133651070318,
 					"ability": 375628878643
+				},
+				"loadoutNames": {
+					"primary": "9x19VSN",
+					"secondary": "D-50",
+					"gadget": "Impact Grenade",
+					"ability": "Kiba Barrier"
 				}
 			},
 			{
@@ -155,6 +179,12 @@
 					"secondary": 38581443676,
 					"gadget": 133651070258,
 					"ability": 201523838512
+				},
+				"loadoutNames": {
+					"primary": "Mk 14 EBR",
+					"secondary": "PRB92",
+					"gadget": "Barbed Wire",
+					"ability": "Surya Laser Gate"
 				}
 			},
 			{
@@ -177,6 +207,12 @@
 					"secondary": 78526932130,
 					"gadget": 133651070312,
 					"ability": 445433447876
+				},
+				"loadoutNames": {
+					"primary": "Mk 14 EBR",
+					"secondary": "SMG-12",
+					"gadget": "Smoke Grenade",
+					"ability": "Jegeo Payload"
 				}
 			},
 			{
@@ -199,6 +235,12 @@
 					"secondary": 1366019436,
 					"gadget": 133651070288,
 					"ability": 328397387054
+				},
+				"loadoutNames": {
+					"primary": "AR33",
+					"secondary": "GSH-18",
+					"gadget": "Stun Grenade",
+					"ability": "RCE-RATERO Drone"
 				}
 			},
 			{
@@ -221,6 +263,12 @@
 					"secondary": 1366019472,
 					"gadget": 133651070240,
 					"ability": 201523838482
+				},
+				"loadoutNames": {
+					"primary": "AK-12",
+					"secondary": "P9",
+					"gadget": "Claymore",
+					"ability": "S.E.L.M.A. Aqua Breacher"
 				}
 			},
 			{
@@ -243,6 +291,12 @@
 					"secondary": 127174503972,
 					"gadget": 133651070240,
 					"ability": 374667788026
+				},
+				"loadoutNames": {
+					"primary": "552 Commando",
+					"secondary": "Bailiff 410",
+					"gadget": "Claymore",
+					"ability": "Kawan Hive Launcher"
 				}
 			},
 			{
@@ -265,6 +319,12 @@
 					"secondary": 410903041523,
 					"gadget": 133651070436,
 					"ability": 133651069354
+				},
+				"loadoutNames": {
+					"primary": "L85A2",
+					"secondary": "Reaper MK2",
+					"gadget": "Frag Grenade",
+					"ability": "Tactical Breaching Hammer"
 				}
 			}
 		],
@@ -392,7 +452,8 @@
 			"phase": "Action",
 			"elapsedSeconds": 12,
 			"weaponID": 1366019268,
-			"weaponSlot": "primary"
+			"weaponSlot": "primary",
+			"weaponName": "AR33"
 		},
 		{
 			"type": {
@@ -419,7 +480,8 @@
 			"phase": "Action",
 			"elapsedSeconds": 17,
 			"weaponID": 78526932091,
-			"weaponSlot": "primary"
+			"weaponSlot": "primary",
+			"weaponName": "Mk 14 EBR"
 		},
 		{
 			"type": {
@@ -434,7 +496,8 @@
 			"phase": "Action",
 			"elapsedSeconds": 31,
 			"weaponID": 1366019508,
-			"weaponSlot": "primary"
+			"weaponSlot": "primary",
+			"weaponName": "M590A1"
 		},
 		{
 			"type": {
@@ -449,7 +512,8 @@
 			"phase": "Action",
 			"elapsedSeconds": 40,
 			"weaponID": 1366019304,
-			"weaponSlot": "primary"
+			"weaponSlot": "primary",
+			"weaponName": "L85A2"
 		},
 		{
 			"type": {
@@ -464,7 +528,8 @@
 			"phase": "Action",
 			"elapsedSeconds": 41,
 			"weaponID": 1366019652,
-			"weaponSlot": "primary"
+			"weaponSlot": "primary",
+			"weaponName": "9x19VSN"
 		},
 		{
 			"type": {
@@ -479,7 +544,8 @@
 			"phase": "Action",
 			"elapsedSeconds": 41,
 			"weaponID": 1366019268,
-			"weaponSlot": "primary"
+			"weaponSlot": "primary",
+			"weaponName": "AR33"
 		},
 		{
 			"type": {
@@ -506,7 +572,8 @@
 			"phase": "Action",
 			"elapsedSeconds": 45,
 			"weaponID": 1366019652,
-			"weaponSlot": "primary"
+			"weaponSlot": "primary",
+			"weaponName": "9x19VSN"
 		},
 		{
 			"type": {
@@ -543,7 +610,8 @@
 			"phase": "PostPlant",
 			"elapsedSeconds": 56,
 			"weaponID": 1366019304,
-			"weaponSlot": "primary"
+			"weaponSlot": "primary",
+			"weaponName": "L85A2"
 		}
 	],
 	"bans": [

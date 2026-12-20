@@ -61,6 +61,12 @@
 					"secondary": 39149214734,
 					"gadget": 243267468233,
 					"ability": 201523838452
+				},
+				"loadoutNames": {
+					"primary": "TCSG12",
+					"secondary": "P229",
+					"gadget": "Bulletproof Camera",
+					"ability": "Volcan Canister"
 				}
 			},
 			{
@@ -83,6 +89,12 @@
 					"secondary": 139558931725,
 					"gadget": 133651070294,
 					"ability": 133651070258
+				},
+				"loadoutNames": {
+					"primary": "TCSG12",
+					"secondary": "Super Shorty",
+					"gadget": "Nitro Cell",
+					"ability": "Barbed Wire"
 				}
 			},
 			{
@@ -105,6 +117,12 @@
 					"secondary": 1366019400,
 					"gadget": 133651070318,
 					"ability": 391752121072
+				},
+				"loadoutNames": {
+					"primary": "ITA12L",
+					"secondary": "SMG-11",
+					"gadget": "Impact Grenade",
+					"ability": "SPEC-IO Electro-Sensor"
 				}
 			},
 			{
@@ -127,6 +145,12 @@
 					"secondary": 34160268720,
 					"gadget": 133651070258,
 					"ability": 375628878643
+				},
+				"loadoutNames": {
+					"primary": "9x19VSN",
+					"secondary": "D-50",
+					"gadget": "Barbed Wire",
+					"ability": "Kiba Barrier"
 				}
 			},
 			{
@@ -149,6 +173,12 @@
 					"secondary": 1366019400,
 					"gadget": 133651070294,
 					"ability": 133651069336
+				},
+				"loadoutNames": {
+					"primary": "M590A1",
+					"secondary": "SMG-11",
+					"gadget": "Nitro Cell",
+					"ability": "Signal Disruptor"
 				}
 			},
 			{
@@ -171,6 +201,12 @@
 					"secondary": 139558931725,
 					"gadget": 133651070436,
 					"ability": 188410281800
+				},
+				"loadoutNames": {
+					"primary": "F90",
+					"secondary": "Super Shorty",
+					"gadget": "Frag Grenade",
+					"ability": "Trax Stingers"
 				}
 			},
 			{
@@ -193,6 +229,12 @@
 					"secondary": 68967567430,
 					"gadget": 263047965420,
 					"ability": 133651069408
+				},
+				"loadoutNames": {
+					"primary": "M762",
+					"secondary": "RG15",
+					"gadget": "Hard Breach Charge",
+					"ability": "KS79 LIFELINE"
 				}
 			},
 			{
@@ -215,6 +257,12 @@
 					"secondary": 10929932395,
 					"gadget": 133651070436,
 					"ability": 395972905309
+				},
+				"loadoutNames": {
+					"primary": "H.U.L.L. Adaptable Shield",
+					"secondary": "Mk17 CQB",
+					"gadget": "Frag Grenade",
+					"ability": "H.U.L.L. Adaptable Shield"
 				}
 			},
 			{
@@ -237,6 +285,12 @@
 					"secondary": 1366019472,
 					"gadget": 133651070288,
 					"ability": 201523838482
+				},
+				"loadoutNames": {
+					"primary": "AK-12",
+					"secondary": "P9",
+					"gadget": "Stun Grenade",
+					"ability": "S.E.L.M.A. Aqua Breacher"
 				}
 			},
 			{
@@ -259,6 +313,12 @@
 					"secondary": 139558931725,
 					"gadget": 133651070312,
 					"ability": 288200866756
+				},
+				"loadoutNames": {
+					"primary": "PARA-308",
+					"secondary": "Super Shorty",
+					"gadget": "Smoke Grenade",
+					"ability": "Kludge Drone"
 				}
 			}
 		],
@@ -368,7 +428,8 @@
 			"phase": "Action",
 			"elapsedSeconds": 57,
 			"weaponID": 38581443640,
-			"weaponSlot": "primary"
+			"weaponSlot": "primary",
+			"weaponName": "PARA-308"
 		},
 		{
 			"type": {
@@ -383,7 +444,8 @@
 			"phase": "Action",
 			"elapsedSeconds": 63,
 			"weaponID": 1366019220,
-			"weaponSlot": "primary"
+			"weaponSlot": "primary",
+			"weaponName": "AK-12"
 		},
 		{
 			"type": {
@@ -422,7 +484,8 @@
 			"phase": "Action",
 			"elapsedSeconds": 63,
 			"weaponID": 1366019652,
-			"weaponSlot": "primary"
+			"weaponSlot": "primary",
+			"weaponName": "9x19VSN"
 		},
 		{
 			"type": {
@@ -437,7 +500,8 @@
 			"phase": "Action",
 			"elapsedSeconds": 64,
 			"weaponID": 1366019400,
-			"weaponSlot": "secondary"
+			"weaponSlot": "secondary",
+			"weaponName": "SMG-11"
 		},
 		{
 			"type": {
@@ -452,7 +516,8 @@
 			"phase": "Action",
 			"elapsedSeconds": 66,
 			"weaponID": 38581443640,
-			"weaponSlot": "primary"
+			"weaponSlot": "primary",
+			"weaponName": "PARA-308"
 		},
 		{
 			"type": {
@@ -467,7 +532,8 @@
 			"phase": "Action",
 			"elapsedSeconds": 79,
 			"weaponID": 1366019652,
-			"weaponSlot": "primary"
+			"weaponSlot": "primary",
+			"weaponName": "9x19VSN"
 		},
 		{
 			"type": {
@@ -482,7 +548,8 @@
 			"phase": "Action",
 			"elapsedSeconds": 87,
 			"weaponID": 1366019652,
-			"weaponSlot": "primary"
+			"weaponSlot": "primary",
+			"weaponName": "9x19VSN"
 		},
 		{
 			"type": {
@@ -521,7 +588,8 @@
 			"phase": "Action",
 			"elapsedSeconds": 138,
 			"weaponID": 161289761794,
-			"weaponSlot": "primary"
+			"weaponSlot": "primary",
+			"weaponName": "TCSG12"
 		}
 	],
 	"bans": [
