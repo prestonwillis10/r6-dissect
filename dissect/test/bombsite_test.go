@@ -376,7 +376,13 @@ func TestBombSite_Local(t *testing.T) {
 					last = r.tick
 				}
 			}
-			t.Logf("round %d: DefuserPlantComplete at %d, not planted; last round-flag update at %d", rounds, ev, last)
+			lastKill := uint32(0)
+			for _, e := range tl.Events {
+				if e.Type == dissect.Kill && e.Tick < ev {
+					lastKill = e.Tick
+				}
+			}
+			t.Logf("round %d: DefuserPlantComplete at %d, not planted; last round-flag update at %d; last kill before it at %d", rounds, ev, last, lastKill)
 		}
 	}
 
