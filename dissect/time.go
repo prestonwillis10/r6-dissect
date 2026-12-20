@@ -350,6 +350,8 @@ func (r *Reader) roundEnd() {
 			r.addUpdate(u)
 			log.Debug().Interface("match_update", u).Msg("inferred DefuserDisableComplete")
 			r.Header.Teams[winner].WinCondition = DisabledDefuser
+		case roles[winner] == Attack && sizes[loser] > 0 && deaths[loser] >= sizes[loser]:
+			r.Header.Teams[winner].WinCondition = KilledOpponents
 		case planted:
 			r.Header.Teams[winner].WinCondition = DefusedBomb
 		case sizes[loser] > 0 && deaths[loser] >= sizes[loser]:

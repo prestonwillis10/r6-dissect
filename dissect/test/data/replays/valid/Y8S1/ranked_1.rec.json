@@ -3,6 +3,7 @@
 		"gameVersion": "Y8S1",
 		"codeVersion": 7422506,
 		"timestamp": "2023-03-08T21:06:26Z",
+		"timestampLocal": true,
 		"matchType": {
 			"name": "Ranked",
 			"id": 2
