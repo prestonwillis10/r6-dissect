@@ -3,8 +3,9 @@ package dissect
 // TimelineWatching is the time players spent looking through something other than their own
 // character, read from the Controller channel's observed entity (watching.go). The channel does not
 // say what the entity is: a drone, a camera, or another player's character (a Skopos body). Nil when
-// the channel's layout is not recognised, it has no prelude entry, the clock has no phase, or the
-// frame time table does not cover the round.
+// the channel's layout is not recognised, it has no prelude entry (or that entry is empty or does not
+// parse), the clock has no known phase, or the frame time table does not cover both the prelude
+// entry's frame and the round end.
 type TimelineWatching struct {
 	Sessions []TimelineWatchSession `json:"sessions"` // one per change of observed device
 	Totals   []TimelineWatchTotal   `json:"totals"`   // one per player
