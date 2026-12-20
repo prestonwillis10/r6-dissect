@@ -37,8 +37,8 @@ type roomLinks interface {
 type roomWrite struct {
 	tick     uint32 // 0 for the prelude
 	obj      wire.Handle
-	value    []byte // the token's value; aliases the buffer it was decoded from
-	at       int    // offset of value in that buffer
+	value    []byte // the token's value; aliases the buffer it was decoded from (for roomTrackerHook)
+	at       int    // offset of value in that buffer (for roomTrackerHook)
 	room     string // roomName of the token
 	resolved bool   // obj was a player's body or device location object
 	player   int    // header index, when resolved
@@ -52,7 +52,8 @@ type roomWrite struct {
 //	body:   PlayerViewModel -fieldLocation-> location object
 //	device: PlayerViewModel -fieldDevice-> object -fieldLocation-> location object
 //
-// resolved when the name is written. Timeline-only (order 37).
+// resolved when the name is written (for the prelude block, when the block ends). Timeline-only
+// (order 37).
 type roomTracker struct {
 	links   roomLinks
 	players int
