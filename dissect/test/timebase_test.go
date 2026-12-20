@@ -174,6 +174,30 @@ func TestTimeline_Timebase_NoTable(t *testing.T) {
 			tlGood.Reinforcements.Events[i].TimeSeconds = nil
 		}
 	}
+	if tl.Pings != nil {
+		for i, e := range tl.Pings.Events {
+			if e.TimeSeconds != nil {
+				t.Errorf("no table: ping %d has timeSeconds", i)
+			}
+		}
+	}
+	if tl.Impacts != nil {
+		for i, e := range tl.Impacts.Events {
+			if e.TimeSeconds != nil {
+				t.Errorf("no table: impact %d has timeSeconds", i)
+			}
+		}
+	}
+	if tlGood.Pings != nil {
+		for i := range tlGood.Pings.Events {
+			tlGood.Pings.Events[i].TimeSeconds = nil
+		}
+	}
+	if tlGood.Impacts != nil {
+		for i := range tlGood.Impacts.Events {
+			tlGood.Impacts.Events[i].TimeSeconds = nil
+		}
+	}
 	a, _ := json.Marshal(tlGood)
 	b, _ := json.Marshal(tl)
 	if !bytes.Equal(a, b) {

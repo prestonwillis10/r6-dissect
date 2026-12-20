@@ -193,6 +193,7 @@ func TestCharacters_LinkPanic(t *testing.T) {
 		t.Error("the sidecar has a character entity")
 	}
 	c1, c2 := *tl1, *tl2
+	compareWithoutLinkedMarkers(t, &c1, &c2)
 	c1.Entities = withoutCharacters(c1.Entities)
 	j1, _ := json.Marshal(c1)
 	j2, _ := json.Marshal(c2)
@@ -248,6 +249,7 @@ func TestCharacterTracker_Additive(t *testing.T) {
 			t.Errorf("%s: player and pawn entities differ", path)
 		}
 		c1, c2 := *tl1, *tl2
+		compareWithoutLinkedMarkers(t, &c1, &c2)
 		c1.Entities, c2.Entities = nil, nil
 		j1, _ := json.Marshal(c1)
 		j2, _ := json.Marshal(c2)
@@ -259,5 +261,37 @@ func TestCharacterTracker_Additive(t *testing.T) {
 		if string(o1) != string(o2) {
 			t.Errorf("%s: the round JSON differs", path)
 		}
+	}
+}
+
+// compareWithoutLinkedMarkers checks the fields that depend on character links, then
+// excludes their expected differences from the caller's comparison of the sidecars.
+func compareWithoutLinkedMarkers(t *testing.T, withLink, withoutLink *Timeline) {
+	t.Helper()
+	if pings := withoutLink.Pings; pings != nil {
+		for i, ping := range pings.Events {
+			if ping.Kind == "spot" {
+				t.Errorf("without the character link: ping %d is a spot", i)
+			}
+		}
+	}
+	if impacts := withoutLink.Impacts; impacts != nil {
+		for i, impact := range impacts.Events {
+			if impact.Victim != "" {
+				t.Errorf("without the character link: impact %d has a victim", i)
+			}
+		}
+	}
+	if pings := withLink.Pings; pings != nil {
+		withLink.Pings = &TimelinePings{Events: slices.DeleteFunc(slices.Clone(pings.Events), func(ping TimelinePing) bool {
+			return ping.Kind == "spot"
+		})}
+	}
+	if impacts := withLink.Impacts; impacts != nil {
+		events := slices.Clone(impacts.Events)
+		for i := range events {
+			events[i].Victim = ""
+		}
+		withLink.Impacts = &TimelineImpacts{Events: events}
 	}
 }
