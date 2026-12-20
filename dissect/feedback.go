@@ -50,6 +50,7 @@ type MatchUpdate struct {
 	// Kill: the slot that holds WeaponID in the loadout of the player the kill packet names, ""
 	// for an item outside that loadout
 	WeaponSlot WeaponSlot `json:"weaponSlot,omitempty"`
+	WeaponName string     `json:"weaponName,omitempty"`
 	// Y10S4+: the player whose scoreboard kill counter increased right before this kill packet
 	scoreboardKiller string
 	// Y10S4+: for a DBNO read from the health state, the index+1 of its transition in

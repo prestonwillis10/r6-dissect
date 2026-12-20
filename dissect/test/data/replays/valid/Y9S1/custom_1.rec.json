@@ -63,6 +63,12 @@
 					"secondary": 39149216440,
 					"gadget": 133651070282,
 					"ability": 133651069258
+				},
+				"loadoutNames": {
+					"primary": "9mm C1",
+					"secondary": "ITA12S",
+					"gadget": "Deployable Shield",
+					"ability": "Welcome Mat"
 				}
 			},
 			{
@@ -86,6 +92,12 @@
 					"secondary": 139558931725,
 					"gadget": 243267468233,
 					"ability": 133651069216
+				},
+				"loadoutNames": {
+					"primary": "UMP45",
+					"secondary": "Super Shorty",
+					"gadget": "Bulletproof Camera",
+					"ability": "Armor Panel"
 				}
 			},
 			{
@@ -109,6 +121,12 @@
 					"secondary": 38581443676,
 					"gadget": 133651070258,
 					"ability": 201523838512
+				},
+				"loadoutNames": {
+					"primary": "Mk 14 EBR",
+					"secondary": "PRB92",
+					"gadget": "Barbed Wire",
+					"ability": "Surya Laser Gate"
 				}
 			},
 			{
@@ -132,6 +150,12 @@
 					"secondary": 127174503972,
 					"gadget": 127363389074,
 					"ability": 133651069174
+				},
+				"loadoutNames": {
+					"primary": "Mx4 Storm",
+					"secondary": "Bailiff 410",
+					"gadget": "Proximity Alarm",
+					"ability": "Prisma"
 				}
 			},
 			{
@@ -155,6 +179,12 @@
 					"secondary": 34160268720,
 					"gadget": 133651070294,
 					"ability": 133651069390
+				},
+				"loadoutNames": {
+					"primary": "MPX",
+					"secondary": "D-50",
+					"gadget": "Nitro Cell",
+					"ability": "Black Eye"
 				}
 			},
 			{
@@ -173,6 +203,12 @@
 					"secondary": 1366019448,
 					"gadget": 133651070288,
 					"ability": 133651069378
+				},
+				"loadoutNames": {
+					"primary": "556XI",
+					"secondary": "M45 MEUSOC",
+					"gadget": "Stun Grenade",
+					"ability": "Exothermic Charge"
 				}
 			},
 			{
@@ -191,6 +227,12 @@
 					"secondary": 1366019472,
 					"gadget": 133651070306,
 					"ability": 201523838482
+				},
+				"loadoutNames": {
+					"primary": "AK-12",
+					"secondary": "P9",
+					"gadget": "Breach Charge",
+					"ability": "S.E.L.M.A. Aqua Breacher"
 				}
 			},
 			{
@@ -209,6 +251,12 @@
 					"secondary": 1366019496,
 					"gadget": 133651070306,
 					"ability": 133651069282
+				},
+				"loadoutNames": {
+					"primary": "552 Commando",
+					"secondary": "P12",
+					"gadget": "Breach Charge",
+					"ability": "Electronics Detector"
 				}
 			},
 			{
@@ -227,6 +275,12 @@
 					"secondary": 1366019448,
 					"gadget": 133651070306,
 					"ability": 133651069180
+				},
+				"loadoutNames": {
+					"primary": "R4-C",
+					"secondary": "M45 MEUSOC",
+					"gadget": "Breach Charge",
+					"ability": "Breaching Round"
 				}
 			},
 			{
@@ -245,6 +299,12 @@
 					"secondary": 39149214734,
 					"gadget": 263047965420,
 					"ability": 374667788026
+				},
+				"loadoutNames": {
+					"primary": "552 Commando",
+					"secondary": "P229",
+					"gadget": "Hard Breach Charge",
+					"ability": "Kawan Hive Launcher"
 				}
 			}
 		],
@@ -372,7 +432,8 @@
 			"phase": "Action",
 			"elapsedSeconds": 25,
 			"weaponID": 127174504008,
-			"weaponSlot": "primary"
+			"weaponSlot": "primary",
+			"weaponName": "Mx4 Storm"
 		},
 		{
 			"type": {
@@ -387,7 +448,8 @@
 			"phase": "Action",
 			"elapsedSeconds": 57,
 			"weaponID": 78526932091,
-			"weaponSlot": "primary"
+			"weaponSlot": "primary",
+			"weaponName": "Mk 14 EBR"
 		},
 		{
 			"type": {
@@ -402,7 +464,8 @@
 			"phase": "Action",
 			"elapsedSeconds": 58,
 			"weaponID": 78526932091,
-			"weaponSlot": "primary"
+			"weaponSlot": "primary",
+			"weaponName": "Mk 14 EBR"
 		},
 		{
 			"type": {
@@ -417,7 +480,8 @@
 			"phase": "Action",
 			"elapsedSeconds": 69,
 			"weaponID": 78526932091,
-			"weaponSlot": "primary"
+			"weaponSlot": "primary",
+			"weaponName": "Mk 14 EBR"
 		},
 		{
 			"type": {
@@ -432,7 +496,8 @@
 			"phase": "Action",
 			"elapsedSeconds": 78,
 			"weaponID": 1366019340,
-			"weaponSlot": "primary"
+			"weaponSlot": "primary",
+			"weaponName": "556XI"
 		},
 		{
 			"type": {
@@ -447,7 +512,8 @@
 			"phase": "Action",
 			"elapsedSeconds": 102,
 			"weaponID": 1366019340,
-			"weaponSlot": "primary"
+			"weaponSlot": "primary",
+			"weaponName": "556XI"
 		},
 		{
 			"type": {
@@ -462,7 +528,8 @@
 			"phase": "Action",
 			"elapsedSeconds": 119,
 			"weaponID": 13333481354,
-			"weaponSlot": "primary"
+			"weaponSlot": "primary",
+			"weaponName": "9mm C1"
 		}
 	]
 }
