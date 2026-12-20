@@ -3,6 +3,7 @@
 		"gameVersion": "Y11S2_Alpha04",
 		"codeVersion": 9838928,
 		"timestamp": "2026-08-25T20:55:05Z",
+		"timestampLocal": true,
 		"matchType": {
 			"name": "CustomGameOnline",
 			"id": 4
