@@ -42,11 +42,11 @@ The ban and Controller rows include the implementation rechecks in the run log.
 | A character stops updating after its player is killed | 344 of 353 resolved kills |
 | A reinforcement's own records carry the placer's account id | 340 of 346 placements; 339 are defenders |
 | HUD `IsReinforcing` names the placer | **False.** It sits on the pool object; it is a team-level flag |
-| Timeline channel entries decode exactly | 323 of 323 non-empty entries (tagged form on Y11S3, five-list form on Y11S2) |
-| Timeline channel kills are our kills | 349 of 357 same killer and victim; 6 are our deliberate downer credit (5 name the channel's downer); 2 are self-kills we do not list |
-| Timeline channel names who downed a player | 75 downs: 68 agree with ours, 5 fill an attacker we leave empty, 2 contradict ours (one round, two attackers swapped) |
+| Timeline channel entries decode exactly | 283 of 283 non-empty entries on the 42 distinct rounds (tagged form on Y11S3, five-list form on Y11S2) |
+| Timeline channel kills are our kills | 308 of 316 same killer and victim on the 42 distinct rounds. Six have the same victim and a different killer, five from our downer credit. Two are self-kills reported as Death. |
+| Timeline channel names who downed a player | 67 downs on the 42 distinct rounds. 61 agree with ours, four fill an empty attacker, and two contradict ours. |
 | Timeline channel names the reviver | 3 revives: 2 agree, 1 fills a reviver we leave empty |
-| Timeline channel names the planter | 17 of 17 plant starts and 10 plant completions name the player we name; no disable sample |
+| Timeline channel names the planter | 13 plant starts and seven plant completions on the 42 distinct rounds name the player we name. The corpus has no disable records. |
 | World channel entries decode exactly | 164 of 164; every file has prep, action and end entries; the action entry is at our clock's action tick in 42 of 47 files and 6–24 ticks after it in the other 5 |
 | Frame time table parses | 47 of 47 (container version 8); one entry per tick; monotonic |
 | Frame time table agrees with the HUD millisecond countdown | median step difference 0.3–0.4 ms; 99th percentile at most 10 ms in 45 of 47 files |
