@@ -15,6 +15,7 @@ type Header struct {
 	GameVersion            string    `json:"gameVersion"`
 	CodeVersion            int       `json:"codeVersion"`
 	Timestamp              time.Time `json:"timestamp"`
+	TimestampLocal         bool      `json:"timestampLocal,omitempty"`
 	MatchType              MatchType `json:"matchType"`
 	Map                    Map       `json:"map"`
 	Site                   string    `json:"site,omitempty"`
@@ -460,6 +461,20 @@ func splitHeaderEntries(entries []headerEntry) (props map[string]string, gmSetti
 	return props, gmSettings, players, nil
 }
 
+// headerTimestamp returns the UTC starttime truncated to the second when available.
+// Otherwise it returns the datetime wall clock with local set because the recorder's offset is unknown.
+func headerTimestamp(props map[string]string) (t time.Time, local bool, err error) {
+	if millis, err := strconv.ParseInt(props["starttime"], 10, 64); err == nil && millis > 0 {
+		start := time.UnixMilli(millis).UTC()
+		// time.Time.MarshalJSON requires a four-digit year.
+		if start.Year() <= 9999 {
+			return start.Truncate(time.Second), false, nil
+		}
+	}
+	t, err = time.Parse("2006-01-02-15-04-05", props["datetime"])
+	return t, true, err
+}
+
 func (r *Reader) readHeader() (Header, error) {
 	// Reads until the last property.
 	entries := make([]headerEntry, 0)
@@ -495,11 +510,10 @@ func (r *Reader) readHeader() (Header, error) {
 	}
 	h.CodeVersion = n
 	// Parse timestamp
-	t, err := time.Parse("2006-01-02-15-04-05", props["datetime"])
+	h.Timestamp, h.TimestampLocal, err = headerTimestamp(props)
 	if err != nil {
 		return h, err
 	}
-	h.Timestamp = t
 	// Parse match type
 	n, err = strconv.Atoi(props["matchtype"])
 	if err != nil {
