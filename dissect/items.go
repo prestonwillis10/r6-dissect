@@ -60,3 +60,27 @@ func parseItems(b []byte) (map[uint64]Item, error) {
 	}
 	return items, nil
 }
+
+// LoadoutNames contains the catalog names for the known items in a player's loadout.
+type LoadoutNames struct {
+	Primary   string `json:"primary,omitempty"`
+	Secondary string `json:"secondary,omitempty"`
+	Gadget    string `json:"gadget,omitempty"`
+	Ability   string `json:"ability,omitempty"`
+}
+
+// Names returns the known slot names, or nil if the loadout has no named items.
+func (l *Loadout) Names() *LoadoutNames {
+	if l == nil {
+		return nil
+	}
+	primary, _ := LookupItem(l.Primary)
+	secondary, _ := LookupItem(l.Secondary)
+	gadget, _ := LookupItem(l.Gadget)
+	ability, _ := LookupItem(l.Ability)
+	names := LoadoutNames{Primary: primary.Name, Secondary: secondary.Name, Gadget: gadget.Name, Ability: ability.Name}
+	if names == (LoadoutNames{}) {
+		return nil
+	}
+	return &names
+}

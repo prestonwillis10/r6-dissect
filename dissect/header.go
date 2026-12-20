@@ -56,10 +56,13 @@ type Player struct {
 	RolePortrait int      `json:"rolePortrait,omitempty"`
 	Spawn        string   `json:"spawn,omitempty"`
 	StartingRoom string   `json:"startingRoom,omitempty"`
-	Loadout      *Loadout `json:"loadout,omitempty"`
-	DissectID    []byte   `json:"-" deep:"-"` // dissect player id at end of packet (4 bytes)
-	uiID         uint64   `json:"-" deep:"-"`
-	slotID       []byte   `json:"-" deep:"-"` // Y10S4+: player slot entity ID, links defuser pawns to players (4 bytes)
+
+	Loadout      *Loadout      `json:"loadout,omitempty"`
+	LoadoutNames *LoadoutNames `json:"loadoutNames,omitempty"`
+
+	DissectID []byte `json:"-" deep:"-"` // dissect player id at end of packet (4 bytes)
+	uiID      uint64 `json:"-" deep:"-"`
+	slotID    []byte `json:"-" deep:"-"` // Y10S4+: player slot entity ID, links defuser pawns to players (4 bytes)
 }
 
 type stringerIntMarshal struct {

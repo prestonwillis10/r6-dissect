@@ -156,3 +156,36 @@ func FuzzParseItems(f *testing.F) {
 		}
 	})
 }
+func TestLoadoutNames(t *testing.T) {
+	loadout := &Loadout{Primary: 133651069198, Secondary: 1366019496, Gadget: 133651070288}
+	want := LoadoutNames{Primary: "G52-Tactical Shield", Secondary: "P12", Gadget: "Stun Grenade"}
+	if got := loadout.Names(); got == nil || *got != want {
+		t.Fatalf("loadout names = %v, want %v", got, want)
+	}
+	for _, empty := range []*Loadout{nil, {}, {Primary: 1, Gadget: 386098331518}} {
+		if got := empty.Names(); got != nil {
+			t.Errorf("loadout %v has names %v, want nil", empty, got)
+		}
+	}
+
+	r := &Reader{
+		Header: Header{Players: []Player{{Username: "P1", Loadout: loadout}}},
+		MatchFeedback: []MatchUpdate{
+			{Type: Kill, Username: "P1", WeaponID: 133651070294},
+			{Type: Kill, Username: "P2", WeaponID: 133651070294},
+			{Type: Kill, Username: "P1", WeaponID: 1},
+			{Type: Kill, Username: "P1", WeaponID: 1366019496},
+			{Type: Kill, Username: "P1"},
+			{Type: Death, Username: "P1", WeaponID: 1366019496},
+		},
+	}
+	r.classifyKillWeapons()
+	wantNames := []string{"Nitro Cell", "Nitro Cell", "", "P12", "", ""}
+	wantSlots := []WeaponSlot{"", "", "", SecondarySlot, "", ""}
+	for i, update := range r.MatchFeedback {
+		if update.WeaponName != wantNames[i] || update.WeaponSlot != wantSlots[i] {
+			t.Errorf("event %d has weapon name %q and slot %q, want %q and %q",
+				i, update.WeaponName, update.WeaponSlot, wantNames[i], wantSlots[i])
+		}
+	}
+}

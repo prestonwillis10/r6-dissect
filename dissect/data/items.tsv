@@ -1,7 +1,7 @@
 # Source: github.com/SorrowXXX/r6-rec-reverse, commit 4a3e4cb, format/catalogs.go, maps Weapons and UniqueGadgets
 # Licence: MIT; the project's LICENSE is copied in THIRD_PARTY_NOTICES.md
 # Generated: 2026-12-20, by reading that file as text
-# Checked by: TestItemsTable
+# Checked by: TestItemNames_Fixtures
 # Left out: 386098331518 70077334926 133651070300 420075303436 (unnamed on purpose; see the PR)
 561213591	Bleed Out	bleed_out
 1366019208	416-C Carbine	ar

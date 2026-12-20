@@ -63,6 +63,12 @@
 					"secondary": 139558931725,
 					"gadget": 243267468233,
 					"ability": 133651069216
+				},
+				"loadoutNames": {
+					"primary": "UMP45",
+					"secondary": "Super Shorty",
+					"gadget": "Bulletproof Camera",
+					"ability": "Armor Panel"
 				}
 			},
 			{
@@ -86,6 +92,12 @@
 					"secondary": 139558931689,
 					"gadget": 133651070282,
 					"ability": 201523838440
+				},
+				"loadoutNames": {
+					"primary": "M590A1",
+					"secondary": "P-10C",
+					"gadget": "Deployable Shield",
+					"ability": "Glance Smart Glasses"
 				}
 			},
 			{
@@ -109,6 +121,11 @@
 					"secondary": 39149214734,
 					"gadget": 133651070318,
 					"ability": 386098331518
+				},
+				"loadoutNames": {
+					"primary": "PCX-33",
+					"secondary": "P229",
+					"gadget": "Impact Grenade"
 				}
 			},
 			{
@@ -132,6 +149,12 @@
 					"secondary": 34160268720,
 					"gadget": 133651070318,
 					"ability": 375628878643
+				},
+				"loadoutNames": {
+					"primary": "9x19VSN",
+					"secondary": "D-50",
+					"gadget": "Impact Grenade",
+					"ability": "Kiba Barrier"
 				}
 			},
 			{
@@ -155,6 +178,12 @@
 					"secondary": 68967567430,
 					"gadget": 133651070318,
 					"ability": 133651070252
+				},
+				"loadoutNames": {
+					"primary": "Scorpion EVO 3 A1",
+					"secondary": "RG15",
+					"gadget": "Impact Grenade",
+					"ability": "Grzmot Mine"
 				}
 			},
 			{
@@ -177,6 +206,12 @@
 					"secondary": 1366019472,
 					"gadget": 133651070288,
 					"ability": 201523838482
+				},
+				"loadoutNames": {
+					"primary": "AK-12",
+					"secondary": "P9",
+					"gadget": "Stun Grenade",
+					"ability": "S.E.L.M.A. Aqua Breacher"
 				}
 			},
 			{
@@ -199,6 +234,12 @@
 					"secondary": 410903041523,
 					"gadget": 133651070436,
 					"ability": 133651069354
+				},
+				"loadoutNames": {
+					"primary": "L85A2",
+					"secondary": "Reaper MK2",
+					"gadget": "Frag Grenade",
+					"ability": "Tactical Breaching Hammer"
 				}
 			},
 			{
@@ -221,6 +262,12 @@
 					"secondary": 38581443676,
 					"gadget": 133651070288,
 					"ability": 161289666146
+				},
+				"loadoutNames": {
+					"primary": "ARX200",
+					"secondary": "PRB92",
+					"gadget": "Stun Grenade",
+					"ability": "Airjab Launcher"
 				}
 			},
 			{
@@ -243,6 +290,12 @@
 					"secondary": 78526932130,
 					"gadget": 387197346354,
 					"ability": 445433447876
+				},
+				"loadoutNames": {
+					"primary": "Mk 14 EBR",
+					"secondary": "SMG-12",
+					"gadget": "Impact EMP Grenade",
+					"ability": "Jegeo Payload"
 				}
 			},
 			{
@@ -265,6 +318,12 @@
 					"secondary": 1366019472,
 					"gadget": 133651070312,
 					"ability": 133651069384
+				},
+				"loadoutNames": {
+					"primary": "F2",
+					"secondary": "P9",
+					"gadget": "Smoke Grenade",
+					"ability": "Shock Drone"
 				}
 			}
 		],
@@ -407,7 +466,8 @@
 			"phase": "Action",
 			"elapsedSeconds": 22,
 			"weaponID": 139558931689,
-			"weaponSlot": "secondary"
+			"weaponSlot": "secondary",
+			"weaponName": "P-10C"
 		},
 		{
 			"type": {
@@ -422,7 +482,8 @@
 			"phase": "Action",
 			"elapsedSeconds": 42,
 			"weaponID": 409707105529,
-			"weaponSlot": "primary"
+			"weaponSlot": "primary",
+			"weaponName": "PCX-33"
 		},
 		{
 			"type": {
@@ -437,7 +498,8 @@
 			"phase": "Action",
 			"elapsedSeconds": 49,
 			"weaponID": 1366019244,
-			"weaponSlot": "primary"
+			"weaponSlot": "primary",
+			"weaponName": "F2"
 		},
 		{
 			"type": {
@@ -452,7 +514,8 @@
 			"phase": "Action",
 			"elapsedSeconds": 65,
 			"weaponID": 78526932091,
-			"weaponSlot": "primary"
+			"weaponSlot": "primary",
+			"weaponName": "Mk 14 EBR"
 		},
 		{
 			"type": {
@@ -479,7 +542,8 @@
 			"phase": "Action",
 			"elapsedSeconds": 75,
 			"weaponID": 78526932091,
-			"weaponSlot": "primary"
+			"weaponSlot": "primary",
+			"weaponName": "Mk 14 EBR"
 		},
 		{
 			"type": {
@@ -494,7 +558,8 @@
 			"phase": "Action",
 			"elapsedSeconds": 80,
 			"weaponID": 68967567430,
-			"weaponSlot": "secondary"
+			"weaponSlot": "secondary",
+			"weaponName": "RG15"
 		},
 		{
 			"type": {
@@ -520,7 +585,8 @@
 			"phase": "Action",
 			"elapsedSeconds": 99,
 			"weaponID": 161289761758,
-			"weaponSlot": "primary"
+			"weaponSlot": "primary",
+			"weaponName": "ARX200"
 		},
 		{
 			"type": {
@@ -546,7 +612,8 @@
 			"phase": "PostPlant",
 			"elapsedSeconds": 106,
 			"weaponID": 1366019640,
-			"weaponSlot": "primary"
+			"weaponSlot": "primary",
+			"weaponName": "UMP45"
 		},
 		{
 			"type": {
@@ -561,7 +628,8 @@
 			"phase": "PostPlant",
 			"elapsedSeconds": 115,
 			"weaponID": 161289761758,
-			"weaponSlot": "primary"
+			"weaponSlot": "primary",
+			"weaponName": "ARX200"
 		}
 	],
 	"bans": [
