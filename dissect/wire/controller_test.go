@@ -2,6 +2,7 @@ package wire_test
 
 import (
 	"encoding/binary"
+	"math"
 	"os"
 	"path/filepath"
 	"testing"
@@ -183,6 +184,167 @@ func TestParseControllerEntry_Fixtures(t *testing.T) {
 	}
 }
 
+func lef32(v float32) []byte { return binary.LittleEndian.AppendUint32(nil, math.Float32bits(v)) }
+
+func TestParseControllerEntry_Watching(t *testing.T) {
+	// flags 0x1D40: the 0x0040 byte, then the observed handle (0x0100), the angles (0x1000), the
+	// character handle (0x0400) and the spectated account (0x0800), in that order.
+	observed := hb("0102030405060708")
+	angles := concat(lef32(1.5), lef32(-0.25))
+	tail := concat(hb("1112131415161718"), le64(0x0A0B0C0D0E0F1011))
+	p := concat([]byte{1}, le64(0x77), le16(0x1D40), []byte{9}, observed, angles, tail)
+	els, ok := wire.ParseControllerEntry(p, wire.ControllerY11S2)
+	want := wire.ControllerElement{
+		Account: 0x77, Flags: 0x1D40,
+		Observed: h("0102030405060708"), HasObserved: true,
+		Yaw: 1.5, Pitch: -0.25, HasAngles: true,
+		Character: h("1112131415161718"), HasCharacter: true,
+		Spectated: 0x0A0B0C0D0E0F1011, HasSpectated: true,
+	}
+	if !ok || len(els) != 1 || els[0] != want {
+		t.Fatalf("0x1D40 entry: ok=%v els=%+v, want %+v", ok, els, want)
+	}
+
+	els, ok = wire.ParseControllerEntry(concat([]byte{1}, le64(0x77), le16(0x0400), hb("1112131415161718")), wire.ControllerY11S2)
+	if !ok || len(els) != 1 || els[0].HasObserved || els[0].HasAngles || els[0].HasSpectated || !els[0].HasCharacter {
+		t.Errorf("0x0400 entry: ok=%v els=%+v, want only HasCharacter", ok, els)
+	}
+
+	// The observed handle comes before the angles: the same bytes with the two blocks swapped read
+	// other values for both.
+	swapped := concat([]byte{1}, le64(0x77), le16(0x1D40), []byte{9}, angles, observed, tail)
+	els, ok = wire.ParseControllerEntry(swapped, wire.ControllerY11S2)
+	if !ok || len(els) != 1 {
+		t.Fatalf("swapped entry: ok=%v els=%+v", ok, els)
+	}
+	if els[0].Observed == want.Observed || els[0].Yaw == want.Yaw {
+		t.Errorf("swapped entry still reads Observed %v Yaw %v", els[0].Observed, els[0].Yaw)
+	}
+}
+
+// entityHandles returns every entity that has an Entity record in the stream or in the Entity
+// channel's prelude block.
+func entityHandles(t *testing.T, rr registryRound) map[wire.Handle]bool {
+	t.Helper()
+	out := map[wire.Handle]bool{}
+	add := func(g wire.Group) error {
+		for _, rec := range g.Records {
+			out[rec.Entity] = true
+		}
+		return nil
+	}
+	if _, err := wire.DecodeMovement(rr.b, rr.lay, add); err != nil {
+		t.Fatal(err)
+	}
+	if p, _, ok := rr.pre.ChannelPayload(rr.b, rr.lay, "Entity"); ok {
+		if g, ok := wire.ParseGroup(wire.Envelope{Payload: p}); ok {
+			_ = add(g)
+		}
+	}
+	return out
+}
+
+// reversed is h with its bytes in the opposite order.
+func reversed(x wire.Handle) wire.Handle {
+	var r wire.Handle
+	for i := range x {
+		r[i] = x[len(x)-1-i]
+	}
+	return r
+}
+
+func TestParseControllerEntry_FixtureAngles(t *testing.T) {
+	for _, path := range fixtureRecs(t, "Y11S2", "Y11S3") {
+		t.Run(filepath.Base(path), func(t *testing.T) {
+			rr := loadRegistryRound(t, path)
+			entities := entityHandles(t, rr)
+			var entries [][]byte
+			if p, _, ok := rr.pre.ChannelPayload(rr.b, rr.lay, "Controller"); ok {
+				entries = append(entries, p)
+			} else {
+				t.Fatal("no Controller prelude block")
+			}
+			c, _ := rr.lay.Channel("Controller")
+			for _, e := range c.Envelopes {
+				if len(e.Payload) > 0 {
+					entries = append(entries, e.Payload)
+				}
+			}
+			angles, observed, null, missing, reversedHits := 0, 0, 0, 0, 0
+			for i, p := range entries {
+				els, ok := wire.ParseControllerEntry(p, wire.ControllerY11S2)
+				if !ok {
+					t.Fatalf("entry %d does not parse", i)
+				}
+				for _, e := range els {
+					if e.HasAngles {
+						angles++
+						for _, a := range [...]float32{e.Yaw, e.Pitch} {
+							if math.IsNaN(float64(a)) || math.Abs(float64(a)) > math.Pi {
+								t.Errorf("entry %d: angle %v outside ±π (yaw %v pitch %v)", i, a, e.Yaw, e.Pitch)
+							}
+						}
+					}
+					if !e.HasObserved {
+						continue
+					}
+					if e.Observed.IsNull() {
+						null++
+						continue
+					}
+					observed++
+					if !entities[e.Observed] {
+						missing++
+						t.Errorf("entry %d: observed %v has no Entity record", i, e.Observed)
+					}
+					if entities[reversed(e.Observed)] {
+						reversedHits++
+					}
+				}
+			}
+			if observed == 0 || angles == 0 {
+				t.Fatalf("%d non-null observed, %d angle pairs: nothing to check", observed, angles)
+			}
+			// Control: the same handles read in the opposite byte order name almost no entity.
+			if reversedHits*100 > observed {
+				t.Errorf("control: %d of %d observed handles reversed still name an entity", reversedHits, observed)
+			}
+			t.Logf("%d entries, %d angle pairs, %d observed (%d null), %d without an Entity record, control %d",
+				len(entries), angles, observed, null, missing, reversedHits)
+		})
+	}
+}
+
+func TestDetectControllerLayout_ShiftedControl(t *testing.T) {
+	for _, path := range fixtureRecs(t, "Y11S2", "Y11S3") {
+		t.Run(filepath.Base(path), func(t *testing.T) {
+			_, stream, _ := controllerRound(t, path)
+			var shifted [][]byte
+			total, parsed := 0, 0
+			for _, p := range stream {
+				if len(p) < 2 {
+					continue
+				}
+				total++
+				shifted = append(shifted, p[1:])
+				if _, ok := wire.ParseControllerEntry(p[1:], wire.ControllerY11S2); ok {
+					parsed++
+				}
+			}
+			if total == 0 {
+				t.Fatal("no Controller entries")
+			}
+			if l, ok := wire.DetectControllerLayout(shifted); ok {
+				t.Errorf("payloads shifted by one byte detected %v", l)
+			}
+			if parsed*100 > total {
+				t.Errorf("%d of %d shifted payloads still parse", parsed, total)
+			}
+			t.Logf("%d of %d shifted payloads parse", parsed, total)
+		})
+	}
+}
+
 func FuzzParseControllerEntry(f *testing.F) {
 	f.Add(controllerSynthetic())
 	f.Add([]byte{})
@@ -204,6 +366,12 @@ func FuzzParseControllerEntry(f *testing.F) {
 		}
 		if _, ok := wire.ParseControllerEntry(append(p[:len(p):len(p)], 0), wire.ControllerY11S2); ok {
 			t.Fatalf("entry of %d bytes still parses with a trailing byte", len(p))
+		}
+		for i, e := range els {
+			if e.HasObserved != (e.Flags&0x0100 != 0) || e.HasAngles != (e.Flags&0x1000 != 0) ||
+				e.HasSpectated != (e.Flags&0x0800 != 0) || e.HasCharacter != (e.Flags&0x0400 != 0) {
+				t.Fatalf("element %d: Has* %+v do not match flags %#04x", i, e, e.Flags)
+			}
 		}
 	})
 }
