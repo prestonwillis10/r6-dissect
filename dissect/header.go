@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	wire "github.com/redraskal/r6-dissect/dissect/wire"
 	"github.com/rs/zerolog/log"
 )
 
@@ -32,6 +33,9 @@ type Header struct {
 	GMSettings             []int     `json:"gmSettings"`
 	PlaylistCategory       int       `json:"playlistCategory,omitempty"`
 	MatchID                string    `json:"matchID"`
+	// registry is the channel registry of the file prefix (wire.ParseRegistry), read with the
+	// header while the buffer is still the raw file; nil when the file has none.
+	registry []wire.RegistryRow `deep:"-"`
 }
 
 type Team struct {
@@ -507,6 +511,9 @@ func (r *Reader) readHeader() (Header, error) {
 		Players:    players,
 		GMSettings: gmSettings,
 	}
+	// r.b is the raw file here when the file is chunked (container version 8); ParseRegistry
+	// rejects anything else.
+	h.registry, _ = wire.ParseRegistry(r.b)
 	// Parse game version
 	h.GameVersion = props["version"]
 	// Parse code version

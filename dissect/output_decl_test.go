@@ -108,6 +108,7 @@ func TestOutputDeclarations_Tags(t *testing.T) {
 		{PlayerRoundStats{}, "HUD", "hud,omitempty", ""},
 		{Player{}, "hud", "-", "-"},
 		{Header{}, "TimestampLocal", "timestampLocal,omitempty", ""},
+		{Header{}, "registry", "", "-"},
 	}
 	for _, c := range tags {
 		f, ok := reflect.TypeOf(c.v).FieldByName(c.field)
