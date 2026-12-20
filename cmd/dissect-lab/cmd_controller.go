@@ -99,14 +99,9 @@ func (l *lab) controller(args []string) error {
 		return nil
 	}
 
-	type recs struct {
-		n           int
-		first, last uint32
-		ticks       []uint32
-	}
-	records := map[wire.Handle]*recs{}
+	records := map[wire.Handle]*characterRecords{}
 	for h := range link.Characters {
-		records[h] = &recs{}
+		records[h] = &characterRecords{}
 	}
 	if _, err := wire.DecodeMovement(b, lay, func(g wire.Group) error {
 		for _, r := range g.Records {
@@ -149,17 +144,27 @@ func (l *lab) controller(args []string) error {
 		return l.emit(s)
 	}
 
-	// --characters: in the order of each handle's first assignment.
+	return l.emitControllerCharacters(players, index, link, records)
+}
+
+type characterRecords struct {
+	n           int
+	first, last uint32
+	ticks       []uint32
+}
+
+// emitControllerCharacters lists each handle in the order it was assigned to its owner.
+func (l *lab) emitControllerCharacters(players []dissect.Player, index map[uint64]int, link wire.ControllerLink, records map[wire.Handle]*characterRecords) error {
 	seen := map[wire.Handle]bool{}
 	for k, a := range link.Assignments {
 		pi, linked := link.Characters[a.Character]
-		if !linked || seen[a.Character] || index[a.Account] != pi {
+		if ai, ok := index[a.Account]; !linked || seen[a.Character] || !ok || ai != pi {
 			continue
 		}
 		seen[a.Character] = true
 		c := records[a.Character]
 		ln := characterLine{
-			Player: pname(a.Account), Operator: players[pi].Operator.String(), Character: a.Character.String(),
+			Player: fmt.Sprintf("P%d", pi+1), Operator: players[pi].Operator.String(), Character: a.Character.String(),
 			Assigned: a.Tick, Flags: fmt.Sprintf("%04x", a.Flags), Records: c.n, FirstRecord: c.first, LastRecord: c.last,
 		}
 		other := false

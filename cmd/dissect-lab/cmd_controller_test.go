@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/redraskal/r6-dissect/dissect"
+	"github.com/redraskal/r6-dissect/dissect/wire"
 )
 
 // headerUsernames returns the header usernames of one round, to check that no line names a player.
@@ -140,5 +141,34 @@ func TestRun_Controller(t *testing.T) {
 	var out, errb bytes.Buffer
 	if code := run([]string{"controller", "--summary", "--characters", path}, &out, &errb); code != 2 || out.Len() != 0 {
 		t.Errorf("--summary --characters: code %d, out %q", code, out.String())
+	}
+}
+
+func TestControllerCharactersSkipsUnknownAccount(t *testing.T) {
+	character := wire.Handle{1}
+	link := wire.ControllerLink{
+		Characters: map[wire.Handle]int{character: 0},
+		Assignments: []wire.ControllerAssignment{
+			{Account: 99, Tick: 5, Character: character},
+			{Account: 1, Tick: 12, Character: character},
+		},
+	}
+	var l lab
+	players := []dissect.Player{{ID: 1}}
+	index := map[uint64]int{1: 0}
+	records := map[wire.Handle]*characterRecords{character: {}}
+	if err := l.emitControllerCharacters(players, index, link, records); err != nil {
+		t.Fatal(err)
+	}
+	lines := nonEmptyLines(l.out.String())
+	if len(lines) != 1 {
+		t.Fatalf("got %d character lines, want 1", len(lines))
+	}
+	var line characterLine
+	if err := json.Unmarshal([]byte(lines[0]), &line); err != nil {
+		t.Fatal(err)
+	}
+	if line.Player != "P1" || line.Assigned != 12 {
+		t.Fatalf("character assigned to %q at tick %d, want P1 at tick 12", line.Player, line.Assigned)
 	}
 }
