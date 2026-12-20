@@ -100,10 +100,16 @@ See example outputs in [/examples](https://github.com/redraskal/r6-dissect/tree/
 | `operator` | `name` and `id`. An operator ID newer than this build's operator table gets its `name` from the header `roleName` (for example `SOLID SNAKE` becomes `SolidSnake`); the `id` is unchanged. An `OperatorSwap` event to such an ID is named the same way when it is that player's final operator. |
 | `startingRoom` | The room a defender was in when the round started (Y9S1–Y11S2; Y11S3 replays no longer contain per-player room names). |
 
+### Team fields
+| Field | Description |
+|---|---|
+| `resultCode` | Y11S2+. The game's own round result code for the team, raw, read from the HUD. Seen: 2 lost, 3 won by elimination, 4 won with the defuser planted, 5 won on time; other values may exist. Absent when the HUD does not carry it. |
+
 ### Stats fields
 | Field | Description |
 |---|---|
 | `damageTaken` | Y10S4+, on round and match `stats[]`. HP the player lost that round from any source (enemies, self, falls, teammates, Rook armor HP), read from the player's health component. Boost-health decay (Finka) is not counted, revives and armor are not subtracted, and overkill is not visible (clamped at the player's remaining HP). A match row sums only the rounds in which that player has health records, so a match total can be a partial sum: the match-level `stats[]` row's `rounds` counts every round the player appears in, and no field says how many of them the `damageTaken` sum covers, but that count can be read from `rounds[].stats[]`, where a player's row carries `damageTaken` only in those rounds. Absent before Y10S4 and in rounds without health data. Not checked against replays with other heal sources (Doc's stim pistol, Thunderbird's Kóna station), Skopos body swaps, or disconnects and reconnects; treat the value as unvalidated for such rounds. |
+| `hud` | Y11S2+, round `stats[]`. What the player's HUD counted: shots per slot (`shotsPrimary`, `shotsSecondary`, `shotsAbility`, summed in `shotsFired`; a magazine fall of 1 to 5 rounds between two writes, so a larger fall, a swap or a reset is not a shot), `reloads`, secondary gadgets (`gadgetsUsed`) and ability charges (`abilityUses`) used in the action phase, and `hitsTaken`. A hit is a damage pulse, with no amount or source. Absent before Y11S2 and when the HUD binds no player. |
 
 ### Match feedback fields
 | Field | Description |
@@ -177,6 +183,7 @@ The sidecar is named after the `.rec` file without its extension plus `.timeline
 - `entities` lists the player objects and the defuser pawns that resolve to a player (`owner`).
 - `entities` of kind `character` are the world entities players control, linked to the player by the Controller channel (Y11S2 and Y11S3; none when the channel's layout is not recognised). They are not the `pawn` entities, which are HUD objects of the defuser view. A player can own more than one `character` entity in a round: in the replays we measured this happened only to players on Skopos (5 of 9 such player-rounds), whose Controller entries switch the player between two handles, and both entities have Entity channel records from the first tick of the round.
 - `reinforcements` (Y11S2+, omitted when the round has no single reinforcement counter) is the defending team's pool: `team` (header team index), `initial` (`initialStatus` `observed` from the round-start snapshot, or `assumed`), `remaining`, `used` (`initial − remaining`), `started` and `cancelled` (`started − cancelled == used`). Its `events` hold one entry per counter change, `kind` `start` or `cancel`, with `tick`, `elapsedMs`, `roundClockMs`, `phase`, `count`, `remaining` and the round-local `objects` whose state changed in that tick. The sidecar does not say who placed a reinforcement.
+- `health.samples` (Y11S2+) is each player's health from the HUD: `health`, `maxHealth` and `state` (`alive`, `downed` or `dead`), one sample per player at the start of the action phase and one per later tick in which any of the three changed, with `tick`, `timeSeconds` and `player`. Prep-phase values are not sampled.
 - `timeSeconds` (on `events`, `clock.phases` and `reinforcements.events`) is the recording time of a tick, in seconds since the first frame, read from the replay's frame time table; it is omitted when the replay has no such table or the table does not cover the tick. Ticks are frames of the recording player's game, so the tick rate differs between recordings (between about 120 and 220 ticks per second on the Y11 files we measured); `clock.ticksPerSecond` is the round's average. `clock.end` (`tick`, and `timeSeconds` when the table covers it) is the tick the round was decided.
 
 ### timelineError
@@ -252,6 +259,7 @@ lib.dissect_free(ptr)
 | `timebase <round.rec>` | A single line with container version, frame time table statistics, and decoded World entries. |
 | `bans <round.rec>` | One line per ban slot of the HUD ban view model with team, slot, state, result, portrait, operator, side, banned and source (`"prelude"` or the tick). Prints nothing when the round has no ban view model. |
 | `controller <round.rec> [--summary] [--characters]` | One line per change of an account's character handle with tick, player as P1…P10 when known, flags, and handle. `--summary` prints counts. `--characters` prints one line per character handle with its Entity channel records. |
+| `hudstats <round.rec> [--samples]` | One line per player as P1…P10 with the round's `hud` counts, `largeDrops` (magazine falls over 5) and `resets` (falls undone in their tick), then a `teams` line with each team's `resultCode`. `--samples` prints the timeline's health samples instead. Fails on layouts the timeline cannot read. |
 
 Channels are named from their header id (`HUD`, `Entity`, `Timeline`, ...; `name` in `segments` and `coverage`), and the walk starts right after the block chain at the start of the buffer (the prelude); both are described in `docs/wire-coverage.md`.
 

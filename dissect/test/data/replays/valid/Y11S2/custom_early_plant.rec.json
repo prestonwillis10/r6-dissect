@@ -31,14 +31,16 @@
 				"score": 1,
 				"won": true,
 				"winCondition": "KilledOpponents",
-				"role": "Attack"
+				"role": "Attack",
+				"resultCode": 4
 			},
 			{
 				"name": "VT n Co",
 				"startingScore": 0,
 				"score": 0,
 				"won": false,
-				"role": "Defense"
+				"role": "Defense",
+				"resultCode": 2
 			}
 		],
 		"players": [

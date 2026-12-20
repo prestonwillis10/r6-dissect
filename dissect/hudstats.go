@@ -5,7 +5,6 @@ package dissect
 import (
 	"encoding/binary"
 	"fmt"
-	"sort"
 
 	wire "github.com/redraskal/r6-dissect/dissect/wire"
 )
@@ -235,107 +234,6 @@ func (t *hudStatsTracker) setResultCodes(r *Reader) {
 		}
 		r.Header.Teams[n].ResultCode = &code
 	}
-}
-
-// lifeStateName names a PlayerLifeState value: 0 and 2 (wounded, after a revive) are alive, 3 is
-// downed, 4 dead. 1 is taken as alive (over-heal is the guess; our rounds never show it).
-func lifeStateName(v uint32) (string, bool) {
-	switch v {
-	case 0, 1, 2:
-		return "alive", true
-	case 3:
-		return "downed", true
-	case 4:
-		return "dead", true
-	}
-	return "", false
-}
-
-// warnLifeStates adds one warning when a resolved life object carries a state lifeStateName does
-// not know.
-func (t *hudStatsTracker) warnLifeStates(r *Reader) {
-	for i := range r.Header.Players {
-		obj, ok := t.lifeOf[i]
-		if !ok {
-			continue
-		}
-		for _, w := range t.writes[obj][wire.FieldPlayerLifeState] {
-			if _, known := lifeStateName(w.Value); !known {
-				hudStatsWarning(r, fmt.Sprintf("PlayerLifeState %d is not a known life state", w.Value))
-				return
-			}
-		}
-	}
-}
-
-// samples returns every resolved player's health samples, in tick order, with timeSeconds when the
-// frame table has the tick.
-func (t *hudStatsTracker) samples(r *Reader, action uint32) []TimelineHealthSample {
-	out := []TimelineHealthSample{}
-	for i, pl := range r.Header.Players {
-		obj, ok := t.lifeOf[i]
-		if !ok {
-			continue
-		}
-		w := t.writes[obj]
-		out = append(out, healthSamples(pl.Username, w[wire.FieldHealth], w[wire.FieldMaxHealth], w[wire.FieldPlayerLifeState], action)...)
-	}
-	sort.SliceStable(out, func(a, b int) bool { return out[a].Tick < out[b].Tick })
-	for i := range out {
-		if s, ok := r.frameSecondsAt(out[i].Tick); ok {
-			out[i].TimeSeconds = &s
-		}
-	}
-	return out
-}
-
-// healthSamples returns one player's samples: one at the action start with the values in force
-// then, one per later tick in which Health, MaxHealth or PlayerLifeState changed. Writes before the
-// action start (the prep resets among them) are never samples. No sample is made before all three
-// values are known and a state has been named; an unknown state keeps the name before it.
-func healthSamples(player string, health, maxHealth, state []hudWrite, actionStart uint32) []TimelineHealthSample {
-	type change struct {
-		hudWrite
-		field int // 0 Health, 1 MaxHealth, 2 PlayerLifeState
-	}
-	var all []change
-	for f, ws := range [][]hudWrite{health, maxHealth, state} {
-		for _, w := range ws {
-			all = append(all, change{w, f})
-		}
-	}
-	sort.SliceStable(all, func(a, b int) bool { return all[a].Tick < all[b].Tick })
-
-	var cur, last [3]uint32
-	var known [3]bool
-	name, emitted := "", false
-	var out []TimelineHealthSample
-	emit := func(tick uint32) {
-		if !known[0] || !known[1] || !known[2] || name == "" || (emitted && cur == last) {
-			return
-		}
-		out = append(out, TimelineHealthSample{Tick: tick, Player: player, Health: int(cur[0]), MaxHealth: int(cur[1]), State: name})
-		last, emitted = cur, true
-	}
-	// apply takes in every change up to and including tick, from all[i] on, and returns the next i.
-	apply := func(i int, tick uint32) int {
-		for ; i < len(all) && all[i].Tick <= tick; i++ {
-			c := all[i]
-			cur[c.field], known[c.field] = c.Value, true
-			if n, ok := lifeStateName(c.Value); ok && c.field == 2 {
-				name = n
-			}
-		}
-		return i
-	}
-	i := apply(0, actionStart)
-	emit(actionStart)
-	for i < len(all) {
-		tick := all[i].Tick
-		i = apply(i, tick)
-		emit(tick)
-	}
-	return out
 }
 
 // healthSeries returns the Health values of a player's resolved life object in HUD order, in the
