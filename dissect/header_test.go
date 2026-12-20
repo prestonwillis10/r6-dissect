@@ -181,3 +181,44 @@ func TestHeader_TimestampBadStartTime(t *testing.T) {
 		t.Error("headerTimestamp accepted an invalid datetime with no usable starttime")
 	}
 }
+
+func TestHeader_TimestampJSONRange(t *testing.T) {
+	tests := []struct {
+		name      string
+		starttime string
+		timestamp string
+		local     bool
+	}{
+		{"last_millisecond", "253402300799999", "9999-12-31T23:59:59Z", false},
+		{"first_unsupportable_millisecond", "253402300800000", "2026-10-18T19:55:48Z", true},
+		{"max_int64", "9223372036854775807", "2026-10-18T19:55:48Z", true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			props := map[string]string{"datetime": "2026-10-18-19-55-48", "starttime": tt.starttime}
+			ts, local, err := headerTimestamp(props)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			data := RoundOutput{Header: Header{Timestamp: ts, TimestampLocal: local}}
+			encoded, err := json.Marshal(data)
+			if err != nil {
+				t.Fatalf("encode round: %v", err)
+			}
+			var fields map[string]json.RawMessage
+			if err := json.Unmarshal(encoded, &fields); err != nil {
+				t.Fatal(err)
+			}
+			if got := string(fields["timestamp"]); got != strconv.Quote(tt.timestamp) {
+				t.Errorf("timestamp = %s, want %q", got, tt.timestamp)
+			}
+			got, present := fields["timestampLocal"]
+			if tt.local && string(got) != "true" {
+				t.Errorf("timestampLocal = %q, want true", string(got))
+			} else if !tt.local && present {
+				t.Errorf("timestampLocal = %s, want omitted", got)
+			}
+		})
+	}
+}

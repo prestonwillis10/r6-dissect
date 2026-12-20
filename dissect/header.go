@@ -465,7 +465,11 @@ func splitHeaderEntries(entries []headerEntry) (props map[string]string, gmSetti
 // Otherwise it returns the datetime wall clock with local set because the recorder's offset is unknown.
 func headerTimestamp(props map[string]string) (t time.Time, local bool, err error) {
 	if millis, err := strconv.ParseInt(props["starttime"], 10, 64); err == nil && millis > 0 {
-		return time.UnixMilli(millis).UTC().Truncate(time.Second), false, nil
+		start := time.UnixMilli(millis).UTC()
+		// time.Time.MarshalJSON requires a four-digit year.
+		if start.Year() <= 9999 {
+			return start.Truncate(time.Second), false, nil
+		}
 	}
 	t, err = time.Parse("2006-01-02-15-04-05", props["datetime"])
 	return t, true, err
