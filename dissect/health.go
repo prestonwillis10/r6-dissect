@@ -250,8 +250,9 @@ func (r *Reader) takeScoreReviver(target int, at float64) string {
 
 // resolveHealthEvents completes the downs read from the health state once the round is read.
 // A down that ends in the player's death is credited to the player the kill feed credits with
-// the kill. A revived down has no known downer (the replay does not say who dealt the damage);
-// a Revive event is added for it, credited to the teammate with a matching +50 score update.
+// the kill. A revived down gets a Revive event, credited to the teammate with a matching +50
+// score update. These are the fallback: when the replay's Timeline channel names the downer and
+// the reviver, applyChanEvents (chanevents.go) puts its names on the events afterwards.
 func (r *Reader) resolveHealthEvents() {
 	var revives []MatchUpdate
 	for i := range r.MatchFeedback {
