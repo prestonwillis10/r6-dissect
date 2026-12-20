@@ -156,11 +156,11 @@ func Blocks(e Envelope) ([]Block, error) {
 	return out, nil
 }
 
-// DecodeBlock walks the tokens of b[blk.Start:blk.End], tracking the current object:
-// OpBatch, OpValueNamed and OpValueNamedIndexed set it to their handle; the ref ops set it to Target when
-// Target is non-null, otherwise (named refs) to their handle. A zero-length value and a null target of an
-// unnamed ref leave the current object unchanged. emit returning a non-nil error stops the walk.
-// An unknown opcode or a token overrunning blk.End returns *DecodeError.
+// DecodeBlock walks the tokens of b[blk.Start:blk.End]. An unnamed token belongs
+// to the object named by the last token that carried its own handle, or to the
+// zero handle if none has. Reference targets do not change that object.
+// emit returning a non-nil error stops the walk. An unknown opcode or a token
+// overrunning blk.End returns *DecodeError.
 func DecodeBlock(b []byte, blk Block, emit func(Token) error) error {
 	if blk.Start < 0 || blk.End > len(b) || blk.Start > blk.End {
 		return &DecodeError{Offset: blk.Start, Reason: "block outside buffer"}
@@ -234,15 +234,8 @@ func DecodeBlock(b []byte, blk Block, emit func(Token) error) error {
 			t.Value = b[q : q+n : q+n]
 			q += n
 		}
-		switch {
-		case t.Op == OpBatch, t.Op == OpValueNamed, t.Op == OpValueNamedIndexed:
+		if named {
 			cur = t.Object
-		case t.Op.IsRef():
-			if !t.Target.IsNull() {
-				cur = t.Target
-			} else if named {
-				cur = t.Object
-			}
 		}
 		p = q
 		if err := emit(t); err != nil {
