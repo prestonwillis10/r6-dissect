@@ -202,9 +202,10 @@ func TestPositionsTracker(t *testing.T) {
 			{100, posRecord(posA, 1, 2, 0)},
 			{50, posRecord(posA, 3, 3, 45)}, // late: neither sampled nor its yaw kept
 			{110, posRecord(posA, 1, 4, 0)}, // sampled only if tick 50 had moved the sampler back
+			{120, posRecord(posA, 1, 5, 0)}, // carries yaw 90, not the late record's 45
 		}
 		got := posKeys(runPositions(positionsPass(&Timeline{}, false), in))
-		want := []posKey{{0, a, 1, 90}, {100, a, 2, 90}}
+		want := []posKey{{0, a, 1, 90}, {100, a, 2, 90}, {120, a, 5, 90}}
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("samples %v, want %v", got, want)
 		}
