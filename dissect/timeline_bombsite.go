@@ -1,8 +1,9 @@
 package dissect
 
 // TimelineBombSite is the round's two active bombs and whether one was planted, read from the Entity
-// channel. Filled by rec-extract section 07; Site, SiteStatus and TimelineBomb.Room by section 09
-// ("lookup"). Nil until then.
+// channel (dissect/bombsite.go) in Bomb and QuickMatchBomb rounds from Y11S2 build 9838928; nil when
+// the round's bombs were not recognised. Slot 1 and 2 are not A and B. Site, SiteStatus and
+// TimelineBomb.Room are section 09's ("lookup"); empty until it fills them.
 type TimelineBombSite struct {
 	Bombs          []TimelineBomb `json:"bombs"` // the two active bombs
 	Planted        bool           `json:"planted"`

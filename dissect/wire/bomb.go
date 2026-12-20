@@ -42,15 +42,18 @@ func ParseBombComponent(b []byte) (BombComponent, bool) {
 		return BombComponent{}, false
 	}
 	c := BombComponent{Mask: m}
-	pos := 1
-	for _, f := range []struct {
-		bit byte
-		dst *byte
-	}{{BombActive, &c.Active}, {BombRoundFlag, &c.RoundFlag}, {BombSlot, &c.Slot}, {BombGlobal, &c.Global}} {
-		if m&f.bit != 0 {
-			*f.dst = b[pos]
-			pos++
-		}
+	fields := b[1 : len(b)-1] // one byte per set bit, in bit order
+	if m&BombActive != 0 {
+		c.Active, fields = fields[0], fields[1:]
+	}
+	if m&BombRoundFlag != 0 {
+		c.RoundFlag, fields = fields[0], fields[1:]
+	}
+	if m&BombSlot != 0 {
+		c.Slot, fields = fields[0], fields[1:]
+	}
+	if m&BombGlobal != 0 {
+		c.Global = fields[0]
 	}
 	if c.Active > 1 {
 		return BombComponent{}, false
