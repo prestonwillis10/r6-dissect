@@ -59,7 +59,11 @@ type hudRound struct {
 	action uint32
 }
 
-func newHUDRound() *hudRound {
+func newHUDRound() *hudRound { return newHUDRoundOf(101, 102) }
+
+// newHUDRoundOf is newHUDRound with the account ids the two player objects carry; the header
+// players' ids stay 101 and 102, so other ids leave both unbound.
+func newHUDRoundOf(accounts ...uint64) *hudRound {
 	s := &hudRound{action: 100}
 	s.p = hudPass(Y11S2, 101, 102)
 	s.p.tl = &Timeline{}
@@ -70,7 +74,7 @@ func newHUDRound() *hudRound {
 		pl, loadout := hnd(base), hnd(base+1)
 		s.life[i], s.weapon[i], s.ammo[i], s.gadget[i], s.abil[i] = hnd(base+2), hnd(base+3), hnd(base+4), hnd(base+5), hnd(base+6)
 		s.feed(0, refTok(testRoot, testField, pl, wire.ClassPlayerViewModel))
-		s.feed(0, accountTok(pl, uint64(101+i)))
+		s.feed(0, accountTok(pl, accounts[i]))
 		s.feed(0, refTok(pl, wire.FieldPlayerLifeVM, s.life[i], wire.ClassPlayerLifeViewModel))
 		s.feed(0, refTok(pl, wire.FieldPlayerLoadoutVM, loadout, testClass))
 		s.feed(0, refTok(loadout, wire.FieldPrimaryWeaponVM, s.weapon[i], classWeaponViewModel))
@@ -200,6 +204,58 @@ func TestHUDStatsTracker_Finish(t *testing.T) {
 		s.run(nil)
 		if s.p.r.Header.Players[0].hud != nil || s.p.r.Header.Teams[0].ResultCode != nil {
 			t.Error("a row or a result code without HUD players")
+		}
+	})
+	t.Run("no header player bound: no code, row or sample", func(t *testing.T) {
+		// The same stream twice: bound to P1 and P2, then with account ids no header player has. Every
+		// write is valid: both round states in the stream, health, ammunition, a reload and a gadget.
+		play := func(accounts ...uint64) *hudRound {
+			s := newHUDRoundOf(accounts...)
+			for _, l := range s.life {
+				s.u32(0, l, wire.FieldHealth, 100)
+				s.u32(0, l, wire.FieldMaxHealth, 100)
+			}
+			s.run(func() {
+				s.u32(200, s.life[0], wire.FieldHealth, 60)
+				s.u32(200, s.ammo[0], wire.FieldAmmoInWeapon, 30)
+				s.u32(201, s.ammo[0], wire.FieldAmmoInWeapon, 29)
+				s.feed(202, valTok(s.weapon[1], wire.FieldIsReloading, []byte{1}))
+				s.u32(203, s.gadget[0], wire.FieldAmmo, 2)
+				s.u32(204, s.gadget[0], wire.FieldAmmo, 1)
+				s.u32(210, hnd(901), wire.FieldTeam0RoundState, 4)
+				s.u32(210, hnd(901), wire.FieldTeam1RoundState, 2)
+			})
+			return s
+		}
+		control := play(101, 102)
+		ch := control.p.r.Header
+		if ch.Teams[0].ResultCode == nil || ch.Teams[1].ResultCode == nil || ch.Players[0].hud == nil || control.p.tl.Health == nil {
+			t.Fatalf("control, bound: codes %v, hud %+v, health %+v; want all set",
+				deref([2]*int{ch.Teams[0].ResultCode, ch.Teams[1].ResultCode}), ch.Players[0].hud, control.p.tl.Health)
+		}
+		s := play(901, 902)
+		if s.p.players == nil {
+			t.Fatal("the HUD players tracker failed; the case is a tracker that is up and binds nobody")
+		}
+		for i := range s.p.r.Header.Players {
+			if _, ok := s.p.players.playerObject(i); ok {
+				t.Fatalf("header player %d is bound", i)
+			}
+		}
+		got := [2]*int{s.p.r.Header.Teams[0].ResultCode, s.p.r.Header.Teams[1].ResultCode}
+		if got != [2]*int{} {
+			t.Errorf("result codes %v, want none", deref(got))
+		}
+		for i, pl := range s.p.r.Header.Players {
+			if pl.hud != nil {
+				t.Errorf("player %d: hud %+v, want none", i, pl.hud)
+			}
+		}
+		if s.p.tl.Health != nil {
+			t.Errorf("health %+v, want none", s.p.tl.Health)
+		}
+		if ws := hudWarnings(s.p.r); len(ws) != 0 {
+			t.Errorf("warnings %q, want none", ws)
 		}
 	})
 	t.Run("a value of another width is not recorded", func(t *testing.T) {

@@ -487,6 +487,103 @@ func TestHUDStats_Fixtures(t *testing.T) {
 	}
 }
 
+// hudFieldNames names the fields of hudWidths in failure messages.
+var hudFieldNames = map[wire.FieldID]string{
+	wire.FieldHealth: "Health", wire.FieldMaxHealth: "MaxHealth", wire.FieldPlayerLifeState: "PlayerLifeState",
+	wire.FieldDamageTakenEvent: "DamageTakenEvent", wire.FieldAmmoInWeapon: "AmmoInWeapon",
+	wire.FieldMagazineSize: "MagazineSize", wire.FieldIsReloading: "IsReloading", wire.FieldAmmo: "Ammo",
+	wire.FieldTeam0RoundState: "Team0RoundState", wire.FieldTeam1RoundState: "Team1RoundState",
+}
+
+// TestHUDStats_FieldWidthCensus counts, on each of the five Y11 fixtures, every value written to a
+// field the HUD stats tracker reads, on any object, prelude included, and fails on a value whose
+// width is not the field's. TeamNRoundState sits on no resolved object, so the recount in
+// TestHUDStats_Fixtures never reaches it; here each fixture must also hold a stream write of both,
+// and the header's result codes must be the last of those writes.
+func TestHUDStats_FieldWidthCensus(t *testing.T) {
+	type census struct{ values, stream, bad int }
+	paths := timelineFixtures(t, "Y11S2", "Y11S3")
+	if len(paths) != 5 {
+		t.Fatalf("%d Y11 fixtures, want 5", len(paths))
+	}
+	seen := map[wire.FieldID]int{} // values per field over all fixtures
+	for _, path := range paths {
+		name := filepath.Base(path)
+		f, err := os.Open(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r, err := dissect.NewReader(f)
+		if err != nil {
+			f.Close()
+			t.Fatal(err)
+		}
+		b := r.Data() // only available before Read
+		err = r.Read()
+		f.Close()
+		if !dissect.Ok(err) {
+			t.Fatalf("%s: %v", name, err)
+		}
+		lay, err := wire.Walk(b)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		pre, _ := wire.ParsePrelude(b)
+		got := map[wire.FieldID]*census{}
+		lastState := map[wire.FieldID]uint32{} // the last stream write of each round state
+		count := func(prelude bool, tk wire.Token) {
+			width, read := hudWidths[tk.Field]
+			if !read || !tk.Op.IsValue() {
+				return
+			}
+			c := got[tk.Field]
+			if c == nil {
+				c = &census{}
+				got[tk.Field] = c
+			}
+			c.values++
+			if len(tk.Value) != width {
+				c.bad++
+				return
+			}
+			if !prelude {
+				c.stream++
+				if width == 4 {
+					lastState[tk.Field] = binary.LittleEndian.Uint32(tk.Value)
+				}
+			}
+		}
+		wire.DecodePreludeTLV(b, pre, func(tk wire.Token) error { count(true, tk); return nil })
+		if _, err := wire.DecodeTLV(b, lay, func(_ uint32, tk wire.Token) error { count(false, tk); return nil }); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		for field, c := range got {
+			seen[field] += c.values
+			if c.bad > 0 {
+				t.Errorf("%s: %d of %d %s values have another width than %d", name, c.bad, c.values, hudFieldNames[field], hudWidths[field])
+			}
+		}
+		for n, field := range []wire.FieldID{wire.FieldTeam0RoundState, wire.FieldTeam1RoundState} {
+			c := got[field]
+			if c == nil || c.stream == 0 {
+				t.Errorf("%s: no stream write of %s", name, hudFieldNames[field])
+				continue
+			}
+			team := r.Header.Teams[n]
+			if team.ResultCode == nil {
+				t.Errorf("%s: team %d has no code, the last %s write is %d", name, n, hudFieldNames[field], lastState[field])
+			} else if uint32(*team.ResultCode) != lastState[field] {
+				t.Errorf("%s: team %d has code %d, the last %s write is %d", name, n, *team.ResultCode, hudFieldNames[field], lastState[field])
+			}
+		}
+	}
+	for field := range hudWidths {
+		if seen[field] == 0 {
+			t.Errorf("no %s value on any fixture", hudFieldNames[field])
+		}
+	}
+}
+
 // TestHUDStats_OlderSeasonsOmitted: before Y11S2 no hud row, no result code and no HUD stats warning.
 func TestHUDStats_OlderSeasonsOmitted(t *testing.T) {
 	for _, path := range timelineFixtures(t, "Y8S1", "Y8S2", "Y9S1") {
