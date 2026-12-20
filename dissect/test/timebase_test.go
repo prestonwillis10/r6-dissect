@@ -174,6 +174,26 @@ func TestTimeline_Timebase_NoTable(t *testing.T) {
 			tlGood.Reinforcements.Events[i].TimeSeconds = nil
 		}
 	}
+	// Effects and hits (section 06) take their times from the table too.
+	if tl.Effects == nil || tlGood.Effects == nil {
+		t.Fatal("no effects")
+	}
+	for _, e := range tl.Effects.Events {
+		if e.TimeSeconds != nil || e.DurationSeconds != nil {
+			t.Fatalf("no table: effect at %d has timeSeconds or durationSeconds", e.Tick)
+		}
+	}
+	for _, h := range tl.Effects.Hits {
+		if h.TimeSeconds != nil {
+			t.Fatalf("no table: hit at %d has timeSeconds", h.Tick)
+		}
+	}
+	for i := range tlGood.Effects.Events {
+		tlGood.Effects.Events[i].TimeSeconds, tlGood.Effects.Events[i].DurationSeconds = nil, nil
+	}
+	for i := range tlGood.Effects.Hits {
+		tlGood.Effects.Hits[i].TimeSeconds = nil
+	}
 	a, _ := json.Marshal(tlGood)
 	b, _ := json.Marshal(tl)
 	if !bytes.Equal(a, b) {
