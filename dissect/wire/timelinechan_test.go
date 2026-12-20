@@ -60,10 +60,11 @@ func fiveKill(tick, kind uint32, actor, target uint64, weapon uint64, headshot b
 // fiveListSynthetic is one five-list entry with records in every list.
 func fiveListSynthetic() ([]byte, []wire.ChanEvent) {
 	p := concat(
-		le32(3),
+		le32(4),
 		fiveKill(100, 1, accA, accB, weapon1, 1),
 		fiveKill(110, 3, accA, accC, weapon2, 0),
 		fiveKill(120, 1, accB, accB, weapon1, 0),
+		fiveKill(125, 2, accC, accC, weapon2, 0),
 		le32(2),
 		concat(le32(130), seatB(accA, 0), seatB(accB, 1), le64(source)),
 		concat(le32(135), seatB(accC, 0), seatB(accA, 1), le64(source)),
@@ -79,6 +80,7 @@ func fiveListSynthetic() ([]byte, []wire.ChanEvent) {
 		{Kind: wire.ChanKill, Tick: 100, Actor: accA, Target: accB, Weapon: weapon1, Headshot: true},
 		{Kind: wire.ChanTeamKill, Tick: 110, Actor: accA, Target: accC, Weapon: weapon2},
 		{Kind: wire.ChanKill, Tick: 120, Actor: accB, Target: accB, Weapon: weapon1},
+		{Kind: wire.ChanKill, Tick: 125, Actor: accC, Target: accC, Weapon: weapon2},
 		{Kind: wire.ChanDown, Tick: 130, Actor: accA, Target: accB},
 		{Kind: wire.ChanDown, Tick: 135, Actor: accC, Target: accA},
 		{Kind: wire.ChanRevive, Tick: 140, Actor: accB, Target: accB},
@@ -171,8 +173,8 @@ func TestParseTimelineEntry_FiveList(t *testing.T) {
 	// 52, source 60, headshot 68.
 	assertRejected(t, "trailing byte", concat(p, []byte{0}))
 	assertRejected(t, "missing byte", p[:len(p)-1])
-	assertRejected(t, "count one too high", withU32(p, 0, 4))
-	assertRejected(t, "kill kind 2", withU32(p, 8, 2))
+	assertRejected(t, "count one too high", withU32(p, 0, 5))
+	assertRejected(t, "kill kind 4", withU32(p, 8, 4))
 	assertRejected(t, "kill kind 0", withU32(p, 8, 0))
 	assertRejected(t, "side 17", withU32(p, 28, 17))
 	assertRejected(t, "headshot 2", withByte(p, 68, 2))

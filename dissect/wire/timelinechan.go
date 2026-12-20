@@ -60,9 +60,11 @@ const timelineMaxCount = 4096
 // timelineMaxSide bounds the side word of a seat.
 const timelineMaxSide = 16
 
-// fiveListTeamKill is the five-list form's kind of a team kill; fiveListKill is that of any other kill.
+// The five-list form's kill kinds. Kind 2 is on our replays only with the actor equal to the target
+// (2 of 2 records); it is read as a ChanKill, which a consumer treats as a self-kill.
 const (
 	fiveListKill     = 1
+	fiveListSelfKill = 2
 	fiveListTeamKill = 3
 )
 
@@ -140,6 +142,7 @@ func (r *chanReader) done() bool { return !r.bad && r.q == len(r.p) }
 //	  kind 10 defuser:           [actor seat][action u8]
 //	five-list form:
 //	  [n u32] n × ( [tick u32][kind u32][actor seat][target seat][weapon u64][source u64][headshot u8] )   kills; kind 3 = team kill
+//	                                                     kind 1 kill, 2 kill of oneself (both ChanKill); headshot ≤ 1
 //	  [n u32] n × ( [tick u32][actor seat][target seat][source u64] )                                      downs
 //	  [n u32] n × ( same )                                                                                 revives
 //	  [n u32] n × ( [tick u32][raw u32] )                                                                  phases
@@ -204,7 +207,7 @@ func parseTimelineFiveList(p []byte) ([]ChanEvent, bool) {
 	for i := 0; i < n && !r.bad; i++ {
 		e := ChanEvent{Tick: r.u32()}
 		switch r.u32() {
-		case fiveListKill:
+		case fiveListKill, fiveListSelfKill:
 			e.Kind = ChanKill
 		case fiveListTeamKill:
 			e.Kind = ChanTeamKill
