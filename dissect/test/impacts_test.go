@@ -107,6 +107,13 @@ func TestTimeline_Impacts(t *testing.T) {
 				continue
 			}
 			victims++
+			if name == "custom_clubhouse_short.rec" {
+				switch e.Asset {
+				case "fc5e7f4d02000000", "fd5e7f4d02000000", "fe5e7f4d02000000":
+				default:
+					t.Errorf("%s: event %d names a victim with unobserved asset %s", name, i, e.Asset)
+				}
+			}
 			if !usernames[e.Victim] || !characters[e.Entity] {
 				t.Errorf("%s: event %d (tick %d) victim is not a header player or its entity is not a character", name, i, e.Tick)
 			}

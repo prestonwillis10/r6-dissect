@@ -26,6 +26,13 @@ func roundNames(r *dissect.Reader, tl *dissect.Timeline) (usernames, characters 
 }
 
 func TestTimeline_Pings(t *testing.T) {
+	wantSpots := map[string]int{
+		"custom_early_plant.rec":     2,
+		"custom_solid_snake.rec":     6,
+		"custom_clubhouse_short.rec": 0,
+		"custom_fortress_plant.rec":  26,
+		"custom_lair_plant_stop.rec": 9,
+	}
 	for _, path := range timelineFixtures(t, "Y11S2", "Y11S3") {
 		name := filepath.Base(path)
 		raw, err := os.ReadFile(path)
@@ -74,6 +81,9 @@ func TestTimeline_Pings(t *testing.T) {
 			default:
 				t.Errorf("%s: event %d has kind %q", name, i, e.Kind)
 			}
+		}
+		if want, ok := wantSpots[name]; ok && spots != want {
+			t.Errorf("%s: got %d emitted spots, want %d", name, spots, want)
 		}
 		if name == "custom_clubhouse_short.rec" && events[0].Tick != 4590 {
 			t.Errorf("%s: earliest event at tick %d, want 4590 (the Marker baseline)", name, events[0].Tick)

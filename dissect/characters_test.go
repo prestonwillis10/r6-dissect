@@ -193,7 +193,7 @@ func TestCharacters_LinkPanic(t *testing.T) {
 		t.Error("the sidecar has a character entity")
 	}
 	c1, c2 := *tl1, *tl2
-	compareWithoutLinkedMarkers(t, &c1, &c2)
+	stripLinkedMarkers(t, &c1, &c2)
 	c1.Entities = withoutCharacters(c1.Entities)
 	j1, _ := json.Marshal(c1)
 	j2, _ := json.Marshal(c2)
@@ -249,7 +249,7 @@ func TestCharacterTracker_Additive(t *testing.T) {
 			t.Errorf("%s: player and pawn entities differ", path)
 		}
 		c1, c2 := *tl1, *tl2
-		compareWithoutLinkedMarkers(t, &c1, &c2)
+		stripLinkedMarkers(t, &c1, &c2)
 		c1.Entities, c2.Entities = nil, nil
 		j1, _ := json.Marshal(c1)
 		j2, _ := json.Marshal(c2)
@@ -264,9 +264,9 @@ func TestCharacterTracker_Additive(t *testing.T) {
 	}
 }
 
-// compareWithoutLinkedMarkers checks the fields that depend on character links, then
+// stripLinkedMarkers checks the fields that depend on character links, then
 // excludes their expected differences from the caller's comparison of the sidecars.
-func compareWithoutLinkedMarkers(t *testing.T, withLink, withoutLink *Timeline) {
+func stripLinkedMarkers(t *testing.T, withLink, withoutLink *Timeline) {
 	t.Helper()
 	if pings := withoutLink.Pings; pings != nil {
 		for i, ping := range pings.Events {
