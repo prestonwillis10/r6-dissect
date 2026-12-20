@@ -246,14 +246,11 @@ func buildWatching(r watchRound, entries []watchEntry) *TimelineWatching {
 		devices[s.player][s.entity] = true
 
 		// Cut the span at the counting start, the action start and the death tick, and add each
-		// piece to its bucket.
+		// piece to its bucket. An absent action or death tick is 0, which never lies inside a span.
 		cuts := []uint32{s.start, s.end}
-		for _, c := range []struct {
-			tick uint32
-			has  bool
-		}{{countFrom, true}, {action, hasAction}, {death, dead}} {
-			if c.has && c.tick > s.start && c.tick < s.end {
-				cuts = append(cuts, c.tick)
+		for _, c := range [...]uint32{countFrom, action, death} {
+			if c > s.start && c < s.end {
+				cuts = append(cuts, c)
 			}
 		}
 		sort.Slice(cuts, func(a, b int) bool { return cuts[a] < cuts[b] })
