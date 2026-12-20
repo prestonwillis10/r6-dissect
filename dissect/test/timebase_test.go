@@ -168,6 +168,10 @@ func TestTimeline_Timebase_NoTable(t *testing.T) {
 	}
 	tlGood.Positions = nil
 	tlGood.Clock.TicksPerSecond, tlGood.Clock.End.TimeSeconds = 0, nil
+	if tl.Watching != nil {
+		t.Fatal("watching is present without a frame table")
+	}
+	tlGood.Watching = nil // Watching requires the frame table.
 	for i := range tlGood.Events {
 		tlGood.Events[i].TimeSeconds = nil
 	}
