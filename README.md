@@ -225,6 +225,8 @@ lib.dissect_free(ptr)
 | `join <round.rec>` | One line per timeline event with seq, type, actor, target, tick, elapsed and round-clock milliseconds, phase and status. Fails on layouts the timeline cannot read. |
 | `graph <round.rec>` | One line per ownership edge in tick order, with `ownerPlayer` set when the owner belongs to a player. Fails on layouts the timeline cannot read. |
 | `refrule <round.rec>` | A single line measuring which object a value token after a reference op belongs to (see `docs/wire-coverage.md`, "Reference receiver rule"). |
+| `reinforce <round.rec> [--markdown]` | One line per reinforcement counter change with candidate players. The flag prints a Markdown table. |
+| `timebase <round.rec>` | A single line with container version, frame time table statistics, and decoded World entries. |
 
 Channels are named from their header id (`HUD`, `Entity`, `Timeline`, ...; `name` in `segments` and `coverage`), and the walk starts right after the block chain at the start of the buffer (the prelude); both are described in `docs/wire-coverage.md`.
 
