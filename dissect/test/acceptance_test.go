@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/redraskal/r6-dissect/dissect"
+	"github.com/rs/zerolog"
 )
 
 // TestAcceptance_Replays checks invariants of the parsed output on real match folders that are too
@@ -144,5 +145,70 @@ func checkRound(t *testing.T, name string, r *dissect.Reader) {
 		case dissect.Death:
 			delete(downed, u.Username)
 		}
+	}
+}
+
+func TestWinCondition_Local(t *testing.T) {
+	dirs := os.Getenv("R6_DISSECT_REPLAY_DIRS")
+	if dirs == "" {
+		t.Skip("R6_DISSECT_REPLAY_DIRS not set")
+	}
+	previousLevel := zerolog.GlobalLevel()
+	zerolog.SetGlobalLevel(zerolog.Disabled)
+	t.Cleanup(func() { zerolog.SetGlobalLevel(previousLevel) })
+
+	var rounds, plantedRounds, attackingWins, eliminations int
+	for _, dir := range filepath.SplitList(dirs) {
+		files, err := filepath.Glob(filepath.Join(dir, "*.rec"))
+		if err != nil || len(files) == 0 {
+			t.Fatal("a replay directory has no .rec files")
+		}
+		for _, file := range files {
+			r := readRound(t, file)
+			rounds++
+			planted := false
+			dead := make(map[string]bool)
+			for _, event := range r.MatchFeedback {
+				switch event.Type {
+				case dissect.DefuserPlantComplete:
+					planted = true
+				case dissect.Kill:
+					dead[event.Target] = true
+				case dissect.Death:
+					dead[event.Username] = true
+				}
+			}
+			if !planted {
+				continue
+			}
+			plantedRounds++
+			for winner, team := range r.Header.Teams {
+				if !team.Won || team.Role != dissect.Attack {
+					continue
+				}
+				attackingWins++
+				loser := winner ^ 1
+				defenders, deadDefenders := 0, 0
+				for _, p := range r.Header.Players {
+					if p.TeamIndex == loser {
+						defenders++
+						if dead[p.Username] {
+							deadDefenders++
+						}
+					}
+				}
+				if defenders == 5 && deadDefenders == defenders {
+					eliminations++
+					if team.WinCondition != dissect.KilledOpponents {
+						t.Errorf("round %d: want %q, got %q", rounds, dissect.KilledOpponents, team.WinCondition)
+					}
+				}
+			}
+		}
+	}
+	t.Logf("rounds: %d, completed plants: %d, attacking wins after a plant: %d, eliminations after a plant: %d",
+		rounds, plantedRounds, attackingWins, eliminations)
+	if eliminations < 8 {
+		t.Errorf("want at least 8 attacker eliminations after a plant, got %d", eliminations)
 	}
 }
