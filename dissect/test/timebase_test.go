@@ -162,6 +162,11 @@ func TestTimeline_Timebase_NoTable(t *testing.T) {
 			t.Fatalf("no table: event %d has timeSeconds", i)
 		}
 	}
+	// positions (section 04) are sampled by recording time, so a round without the table has none
+	if tlGood.Positions == nil || tl.Positions != nil {
+		t.Fatalf("positions %v with the table, %v without, want present and absent", tlGood.Positions != nil, tl.Positions != nil)
+	}
+	tlGood.Positions = nil
 	tlGood.Clock.TicksPerSecond, tlGood.Clock.End.TimeSeconds = 0, nil
 	if tl.Watching != nil {
 		t.Fatal("watching is present without a frame table")
