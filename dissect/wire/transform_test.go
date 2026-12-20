@@ -97,7 +97,9 @@ func TestTransformYaw(t *testing.T) {
 		{[4]float32{0, 0, s225, c225}, 135},
 		{[4]float32{0, 0, 1, 0}, -90},
 		{[4]float32{0, 0, -s225, c225}, 45},
-		{[4]float32{0, 0, float32(math.Sin(math.Pi / 4)), float32(math.Cos(math.Pi / 4))}, 180}, // never −180
+		{[4]float32{0, 0, float32(math.Sin(math.Pi / 4)), float32(math.Cos(math.Pi / 4))}, 180},
+		// a small x tips 1 − 2(x² + z²) just below 0: atan2 gives −179.9999986°, which is −180 in float32
+		{[4]float32{1.5e-4, 0, float32(math.Sin(math.Pi / 4)), float32(math.Cos(math.Pi / 4))}, 180},
 	} {
 		got := wire.Transform{HasRotation: true, Quat: tc.q}.Yaw()
 		if math.Abs(float64(got-tc.want)) > 1e-4 {
