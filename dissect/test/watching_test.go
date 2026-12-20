@@ -150,6 +150,7 @@ func TestWatching_Local(t *testing.T) {
 		rounds, watching, entries, parsedEntries, elements  int
 		angles, badAngles, observed, nullObserved, noEntity int
 		spectated, spectatedHeader                          int
+		ownBody, otherBody, ownSessions                     int
 		sessions, afterDeath                                [2]int // attackers, defenders
 		prepAttackers, prepAttackersOver, prepDefendersOver int
 		prepDefenders, prepDefendersZero                    int
@@ -210,8 +211,16 @@ func TestWatching_Local(t *testing.T) {
 				}
 			}
 			accounts := map[uint64]bool{}
+			owner := map[uint64]string{} // account → username
 			for _, p := range r.Header.Players {
 				accounts[p.ID] = true
+				owner[p.ID] = p.Username
+			}
+			own := map[string]string{} // character entity → owner
+			for _, e := range tl.Entities {
+				if e.Kind == "character" {
+					own[e.ID] = e.Owner
+				}
 			}
 			var payloads [][]byte
 			if p, _, ok := pre.ChannelPayload(b, lay, "Controller"); ok {
@@ -260,6 +269,13 @@ func TestWatching_Local(t *testing.T) {
 							if !ents[e.Observed] {
 								noEntity++
 							}
+							if o, isChar := own[e.Observed.String()]; isChar {
+								if o == owner[e.Account] {
+									ownBody++
+								} else {
+									otherBody++
+								}
+							}
 						}
 					}
 				}
@@ -281,6 +297,9 @@ func TestWatching_Local(t *testing.T) {
 			roles := watchRoles(r)
 			deaths := watchDeathTicks(tl)
 			for _, s := range w.Sessions {
+				if own[s.Entity] == s.Player {
+					ownSessions++
+				}
 				side := 0
 				if roles[s.Player] == dissect.Defense {
 					side = 1
@@ -354,6 +373,7 @@ func TestWatching_Local(t *testing.T) {
 	t.Logf("rounds %d, watching %d; Controller entries %d of %d parse, %d elements", rounds, watching, parsedEntries, entries, elements)
 	t.Logf("angles %d (%d outside ±π); observed %d non-null, %d null, %d without an Entity record; spectated %d, %d a header account",
 		angles, badAngles, observed, nullObserved, noEntity, spectated, spectatedHeader)
+	t.Logf("observed characters: %d the player's own, %d another player's; sessions on the own character %d", ownBody, otherBody, ownSessions)
 	t.Logf("sessions: attackers %d (%d after death), defenders %d (%d after death)", sessions[0], afterDeath[0], sessions[1], afterDeath[1])
 	t.Logf("prep, alive attackers: %d of %d above 0.5, median %.3f s (%.3f–%.3f)", prepAttackersOver, prepAttackers, medPrep,
 		minOf(prepAttackerSeconds), maxOf(prepAttackerSeconds))
@@ -381,6 +401,9 @@ func TestWatching_Local(t *testing.T) {
 	}
 	if noEntity != 0 || observed == 0 {
 		t.Errorf("%d of %d observed entities without an Entity record, want none", noEntity, observed)
+	}
+	if ownSessions != 0 {
+		t.Errorf("%d sessions on the player's own character, want none (%d such elements)", ownSessions, ownBody)
 	}
 	if badAngles != 0 || angles == 0 {
 		t.Errorf("%d of %d angle pairs outside ±π, want none", badAngles, angles)
