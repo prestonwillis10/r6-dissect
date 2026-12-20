@@ -38,6 +38,10 @@ type reinforceTracker struct {
 	runOpen bool
 	runTick uint32
 	runWant int
+
+	// snapshotLookups counts the times the initial value was looked up with the byte search
+	// (snapshotInitial) because the HUD prelude had no counter token.
+	snapshotLookups int
 }
 
 func newReinforceTracker(initial int, haveInitial bool) *reinforceTracker {
@@ -108,6 +112,55 @@ func (t *reinforceTracker) counterToken(tick uint32, obj wire.Handle, v int) {
 // initialObserved is true when the initial value came from the snapshot.
 func (t *reinforceTracker) observations() (obs []reinforceObs, initial int, initialObserved bool, ok bool) {
 	return t.obs, t.initial, t.haveInitial, !t.voided
+}
+
+func init() { registerWireTracker(20, true, newReinforceWireTracker) }
+
+// reinforceWireTracker feeds the wire pass to a reinforceTracker. The counter's initial value is
+// the first counter token of the HUD prelude; when the prelude has none, it is looked up with the
+// byte search before the first TLV envelope (snapshotInitial), as before the wire pass.
+type reinforceWireTracker struct {
+	t *reinforceTracker
+}
+
+func newReinforceWireTracker(p *wirePass) wireTracker {
+	w := &reinforceWireTracker{t: newReinforceTracker(0, false)}
+	p.reinf = w.t
+	return w
+}
+
+func (w *reinforceWireTracker) hud(tick uint32, prelude bool, tok wire.Token) {
+	if !prelude {
+		w.t.observe(tick, tok)
+		return
+	}
+	if w.t.haveInitial || !tok.Op.IsValue() || tok.Field != fieldReinforcementsLeft {
+		return
+	}
+	if v, ok := tok.Uint32(); ok {
+		w.t.initial, w.t.haveInitial = int(v), true
+	}
+}
+
+func (w *reinforceWireTracker) preludeDone(p *wirePass) {
+	if w.t.haveInitial {
+		return
+	}
+	w.t.snapshotLookups++
+	w.t.initial, w.t.haveInitial = snapshotInitial(p.r.b, firstTLVEnvelopeStart(p.layout))
+}
+
+func (w *reinforceWireTracker) finish(*wirePass) {}
+
+// firstTLVEnvelopeStart is the buffer offset of the first TLV envelope, or -1 when there is none.
+func firstTLVEnvelopeStart(l wire.Layout) int {
+	first := -1
+	for _, c := range l.ChannelsOf(wire.PayloadTLV) {
+		if len(c.Envelopes) > 0 && (first < 0 || c.Envelopes[0].Start < first) {
+			first = c.Envelopes[0].Start
+		}
+	}
+	return first
 }
 
 // snapshotInitialPattern is a value token of fieldReinforcementsLeft with a 4-byte payload.

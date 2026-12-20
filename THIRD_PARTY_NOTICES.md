@@ -7,6 +7,11 @@ named in each ported file's header comment is the evidence.
 ## r6-rec-reverse
 
 - Project: `github.com/SorrowXXX/r6-rec-reverse`
+- Commit: `e871d52`
+- Ported (read as reference text; their code is not built, run or imported):
+  - The prelude block chain at the start of the decompressed buffer and its trailer
+    (`dissect/wire/prelude.go`).
+  - The channel names and their CRC-32 ids (`dissect/wire/channels.go`).
 - Commit: `4a3e4cb`
 - Item names (`dissect/data/items.tsv`), copied as data from `format/catalogs.go`.
 
