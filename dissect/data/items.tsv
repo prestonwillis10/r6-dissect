@@ -1,0 +1,221 @@
+# Source: github.com/SorrowXXX/r6-rec-reverse, commit 4a3e4cb, format/catalogs.go, maps Weapons and UniqueGadgets
+# Licence: MIT; the project's LICENSE is copied in THIRD_PARTY_NOTICES.md
+# Generated: 2026-12-20, by reading that file as text
+# Checked by: TestItemsTable
+# Left out: 386098331518 70077334926 133651070300 420075303436 (unnamed on purpose; see the PR)
+561213591	Bleed Out	bleed_out
+1366019208	416-C Carbine	ar
+1366019220	AK-12	ar
+1366019232	AUG A2	ar
+1366019244	F2	ar
+1366019256	G36C	ar
+1366019268	AR33	ar
+1366019292	417	dmr
+1366019304	L85A2	ar
+1366019316	R4-C	ar
+1366019328	552 Commando	ar
+1366019340	556XI	ar
+1366019352	G8A1	lmg
+1366019364	6P41	lmg
+1366019400	SMG-11	machine_pistol
+1366019412	5.7 USG	pistol
+1366019424	LFP586	pistol
+1366019436	GSH-18	pistol
+1366019448	M45 MEUSOC	pistol
+1366019460	PMM	pistol
+1366019472	P9	pistol
+1366019484	P226 Mk 25	pistol
+1366019496	P12	pistol
+1366019508	M590A1	shotgun
+1366019520	M1014	shotgun
+1366019532	M870	shotgun
+1366019544	SASG-12	shotgun
+1366019556	SG-CQB	shotgun
+1366019592	MP5K	smg
+1366019604	MP5	smg
+1366019616	MP7	smg
+1366019628	P90	smg
+1366019640	UMP45	smg
+1366019652	9x19VSN	smg
+1366019988	FMG-9	smg
+3099101909	Melee	melee
+9817293379	OTs-03	dmr
+10929932395	Mk17 CQB	ar
+13333480638	CAMRS	dmr
+13333481354	9mm C1	smg
+13333481726	C8-SFW	ar
+13333481738	SPAS-12	shotgun
+13333481762	SR-25	dmr
+13333481774	Mk1 9mm	pistol
+34160268720	D-50	pistol
+34160268747	MPX	smg
+38581443640	PARA-308	ar
+38581443658	M249	lmg
+38581443676	PRB92	pistol
+38581443694	SPAS-15	shotgun
+38581443712	M12	smg
+39149214650	MP5SD	smg
+39149214668	Bearing 9	machine_pistol
+39149214686	SuperNova	shotgun
+39149214704	Type-89	ar
+39149214734	P229	pistol
+39149216440	ITA12S	shotgun
+39149216458	C7E	ar
+39149216488	USP40	pistol
+39404979943	Luison	pistol
+44316587774	ITA12L	shotgun
+44316587819	Vector .45 ACP	smg
+44316587837	PDW9	smg
+53995319813	T-95 LSW	lmg
+53995319846	SIX12	shotgun
+53995319879	SIX12 SD	shotgun
+53995319912	T-5 SMG	smg
+53995319945	Q-929	pistol
+55586802030	V308	ar
+55586802095	ACS12	shotgun
+55586802503	Spear .308	ar
+68967567352	M762	ar
+68967567391	LMG-E	lmg
+68967567430	RG15	pistol
+68967567469	FO-12	shotgun
+68967567508	Scorpion EVO 3 A1	smg
+78526932091	Mk 14 EBR	dmr
+78526932130	SMG-12	machine_pistol
+78526932169	C75 Auto	machine_pistol
+78526932208	BOSG.12.2	shotgun
+78526932247	K1A	smg
+127174503954	ALDA 5.56	lmg
+127174503972	Bailiff 410	shotgun
+127174503990	Keratos .357	pistol
+127174504008	Mx4 Storm	smg
+127363389074	Proximity Alarm	gadget
+133651069174	Prisma	unique_gadget
+133651069180	Breaching Round	unique_gadget
+133651069186	Shock Wire	unique_gadget
+133651069192	Rifle Shield	unique_gadget
+133651069198	G52-Tactical Shield	shield
+133651069204	Skeleton Key	unique_gadget
+133651069210	Tactical Crossbow	unique_gadget
+133651069216	Armor Panel	unique_gadget
+133651069222	Silent Step	unique_gadget
+133651069228	Stim Pistol	unique_gadget
+133651069234	Logic Bomb	unique_gadget
+133651069240	Yokai	unique_gadget
+133651069252	Adrenal Surge	unique_gadget
+133651069258	Welcome Mat	unique_gadget
+133651069264	Cluster Charge	unique_gadget
+133651069270	Flip Sight	unique_gadget
+133651069276	X-KAIROS	unique_gadget
+133651069282	Electronics Detector	unique_gadget
+133651069288	Eyenox Model III	unique_gadget
+133651069294	Active Defense System	unique_gadget
+133651069300	Entry Denial Device	unique_gadget
+133651069306	Gu Mine	unique_gadget
+133651069312	EE-ONE-D	unique_gadget
+133651069318	Evil Eye	unique_gadget
+133651069324	Black Mirror	unique_gadget
+133651069330	Le Roc Shield	shield
+133651069336	Signal Disruptor	unique_gadget
+133651069342	Heartbeat Sensor	unique_gadget
+133651069348	Armor Pack	unique_gadget
+133651069354	Tactical Breaching Hammer	unique_gadget
+133651069360	Remote Gas Grenade	unique_gadget
+133651069372	EMP Grenade	unique_gadget
+133651069378	Exothermic Charge	unique_gadget
+133651069384	Shock Drone	unique_gadget
+133651069390	Black Eye	unique_gadget
+133651069396	ERC-7	unique_gadget
+133651069402	Candela	unique_gadget
+133651069408	KS79 LIFELINE	unique_gadget
+133651070240	Claymore	gadget
+133651070252	Grzmot Mine	unique_gadget
+133651070258	Barbed Wire	gadget
+133651070282	Deployable Shield	gadget
+133651070288	Stun Grenade	gadget
+133651070294	Nitro Cell	c4
+133651070306	Breach Charge	gadget
+133651070312	Smoke Grenade	gadget
+133651070318	Impact Grenade	gadget
+133651070436	Frag Grenade	frag
+139558931653	AR-15.50	dmr
+139558931671	M4	ar
+139558931689	P-10C	pistol
+139558931707	1911 TACOPS	pistol
+139558931725	Super Shorty	shotgun
+139558932060	SPSMG9	machine_pistol
+145723339848	CCE Shield	shield
+145723339854	Breaching Torch	unique_gadget
+161289666128	Rtila Electroclaw	unique_gadget
+161289666146	Airjab Launcher	unique_gadget
+161289761740	AK-74M	ar
+161289761758	ARX200	ar
+161289761776	.44 Mag Semi-Auto	pistol
+161289761794	TCSG12	shotgun
+161289761812	AUG A3	smg
+168013421923	F90	ar
+168013421941	Commando 9	ar
+168013421959	M249 SAW	lmg
+168013421977	SDP 9mm	pistol
+168013421995	P10 RONI	smg
+184227273319	Pest Launcher	unique_gadget
+188410281800	Trax Stingers	unique_gadget
+201523838434	HEL Presence Reduction	unique_gadget
+201523838440	Glance Smart Glasses	unique_gadget
+201523838446	Garra Hook	unique_gadget
+201523838452	Volcan Canister	unique_gadget
+201523838458	LV Explosive Lance	unique_gadget
+201523838464	Mag-NET	unique_gadget
+201523838470	Gemini Replicator	unique_gadget
+201523838476	Remah Dash	unique_gadget
+201523838482	S.E.L.M.A. Aqua Breacher	unique_gadget
+201523838488	Banshee Sonic Defense	unique_gadget
+201523838512	Surya Laser Gate	unique_gadget
+202492079847	CSRX 300	dmr
+243267468233	Bulletproof Camera	gadget
+249219679725	Drone	drone
+263047965420	Hard Breach Charge	gadget
+263048049828	5.7 USG	pistol
+282404990418	DP27	lmg
+288200866756	Kludge Drone	unique_gadget
+288200867379	Talon-8 Clear Shield	unique_gadget
+288200867496	Zoto Canister	unique_gadget
+291191140237	ARGUS Camera	unique_gadget
+291191166795	SC3000K	ar
+291437347555	Shumikha Launcher	unique_gadget
+328397387054	RCE-RATERO Drone	unique_gadget
+329764649241	Melee (Prosthetic Arm)	melee
+350658628377	GONNE-6	hand_cannon
+359135665211	Observation Blocker	gadget
+362035190801	Kona Station	unique_gadget
+371820933471	Razorbloom Shell	unique_gadget
+372271879863	UZK50GI	smg
+374667787924	T.R.I.P. Connector	unique_gadget
+374667788026	Kawan Hive Launcher	unique_gadget
+374708016933	Ballistic Shield	shield
+375628878643	Kiba Barrier	unique_gadget
+378305111650	Melee (Kunai)	melee
+384797789248	R.O.U. Projector System	unique_gadget
+385168104894	POF-9	ar
+387197346354	Impact EMP Grenade	gadget
+387336878940	CAMRS	dmr
+391752121072	SPEC-IO Electro-Sensor	unique_gadget
+395943091097	BU-GI Auto Breacher	unique_gadget
+395972905309	H.U.L.L. Adaptable Shield	shield
+396493597839	Dread Mine	unique_gadget
+401511231600	DeathMark	unique_gadget
+405866692215	.44 Vendetta	pistol
+408633399301	P229	pistol
+409707105529	PCX-33	ar
+410390222965	PCX-33	ar
+410903041523	Reaper MK2	machine_pistol
+419258819322	CCE Shield	shield
+424122423516	Glaive-12	shotgun
+428908289098	E.G.S. Disruptor	unique_gadget
+431308949290	PMR90A2	dmr
+437464101745	XK23	ar
+440916839951	Soliton Radar Mk. III	unique_gadget
+441691679238	TACIT .45	pistol
+445433447876	Jegeo Payload	unique_gadget
+449922733130	MBZ-19	smg
+456757349435	Horus Lance Launcher	unique_gadget
+457403192970	E-HEAL Monitor	unique_gadget
