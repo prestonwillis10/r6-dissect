@@ -63,6 +63,12 @@
 					"secondary": 1366019484,
 					"gadget": 133651070294,
 					"ability": 288200867496
+				},
+				"loadoutNames": {
+					"primary": "MPX",
+					"secondary": "P226 Mk 25",
+					"gadget": "Nitro Cell",
+					"ability": "Zoto Canister"
 				}
 			},
 			{
@@ -85,6 +91,12 @@
 					"secondary": 34160268720,
 					"gadget": 133651070318,
 					"ability": 375628878643
+				},
+				"loadoutNames": {
+					"primary": "9x19VSN",
+					"secondary": "D-50",
+					"gadget": "Impact Grenade",
+					"ability": "Kiba Barrier"
 				}
 			},
 			{
@@ -107,6 +119,12 @@
 					"secondary": 78526932169,
 					"gadget": 133651070258,
 					"ability": 371820933471
+				},
+				"loadoutNames": {
+					"primary": "UZK50GI",
+					"secondary": "C75 Auto",
+					"gadget": "Barbed Wire",
+					"ability": "Razorbloom Shell"
 				}
 			},
 			{
@@ -129,6 +147,12 @@
 					"secondary": 1366019400,
 					"gadget": 133651070294,
 					"ability": 133651069336
+				},
+				"loadoutNames": {
+					"primary": "M590A1",
+					"secondary": "SMG-11",
+					"gadget": "Nitro Cell",
+					"ability": "Signal Disruptor"
 				}
 			},
 			{
@@ -151,6 +175,12 @@
 					"secondary": 68967567430,
 					"gadget": 133651070318,
 					"ability": 133651070252
+				},
+				"loadoutNames": {
+					"primary": "Scorpion EVO 3 A1",
+					"secondary": "RG15",
+					"gadget": "Impact Grenade",
+					"ability": "Grzmot Mine"
 				}
 			},
 			{
@@ -173,6 +203,12 @@
 					"secondary": 1366019472,
 					"gadget": 133651070436,
 					"ability": 133651069312
+				},
+				"loadoutNames": {
+					"primary": "417",
+					"secondary": "P9",
+					"gadget": "Frag Grenade",
+					"ability": "EE-ONE-D"
 				}
 			},
 			{
@@ -195,6 +231,12 @@
 					"secondary": 1366019472,
 					"gadget": 133651070288,
 					"ability": 201523838482
+				},
+				"loadoutNames": {
+					"primary": "AK-12",
+					"secondary": "P9",
+					"gadget": "Stun Grenade",
+					"ability": "S.E.L.M.A. Aqua Breacher"
 				}
 			},
 			{
@@ -216,6 +258,11 @@
 					"primary": 133651069330,
 					"secondary": 1366019472,
 					"gadget": 133651070312
+				},
+				"loadoutNames": {
+					"primary": "Le Roc Shield",
+					"secondary": "P9",
+					"gadget": "Smoke Grenade"
 				}
 			},
 			{
@@ -238,6 +285,12 @@
 					"secondary": 139558931725,
 					"gadget": 133651070436,
 					"ability": 188410281800
+				},
+				"loadoutNames": {
+					"primary": "F90",
+					"secondary": "Super Shorty",
+					"gadget": "Frag Grenade",
+					"ability": "Trax Stingers"
 				}
 			},
 			{
@@ -260,6 +313,12 @@
 					"secondary": 410903041523,
 					"gadget": 133651070312,
 					"ability": 133651069402
+				},
+				"loadoutNames": {
+					"primary": "SIX12",
+					"secondary": "Reaper MK2",
+					"gadget": "Smoke Grenade",
+					"ability": "Candela"
 				}
 			}
 		],
@@ -387,7 +446,8 @@
 			"phase": "Action",
 			"elapsedSeconds": 57,
 			"weaponID": 34160268747,
-			"weaponSlot": "primary"
+			"weaponSlot": "primary",
+			"weaponName": "MPX"
 		},
 		{
 			"type": {
@@ -402,7 +462,8 @@
 			"phase": "Action",
 			"elapsedSeconds": 59,
 			"weaponID": 1366019472,
-			"weaponSlot": "secondary"
+			"weaponSlot": "secondary",
+			"weaponName": "P9"
 		},
 		{
 			"type": {
@@ -417,7 +478,8 @@
 			"phase": "Action",
 			"elapsedSeconds": 78,
 			"weaponID": 1366019400,
-			"weaponSlot": "secondary"
+			"weaponSlot": "secondary",
+			"weaponName": "SMG-11"
 		},
 		{
 			"type": {
@@ -432,7 +494,8 @@
 			"phase": "Action",
 			"elapsedSeconds": 95,
 			"weaponID": 1366019292,
-			"weaponSlot": "primary"
+			"weaponSlot": "primary",
+			"weaponName": "417"
 		},
 		{
 			"type": {
@@ -447,7 +510,8 @@
 			"phase": "Action",
 			"elapsedSeconds": 126,
 			"weaponID": 1366019472,
-			"weaponSlot": "secondary"
+			"weaponSlot": "secondary",
+			"weaponName": "P9"
 		},
 		{
 			"type": {
@@ -484,7 +548,8 @@
 			"phase": "Action",
 			"elapsedSeconds": 143,
 			"weaponID": 1366019652,
-			"weaponSlot": "primary"
+			"weaponSlot": "primary",
+			"weaponName": "9x19VSN"
 		},
 		{
 			"type": {
@@ -499,7 +564,8 @@
 			"phase": "Action",
 			"elapsedSeconds": 144,
 			"weaponID": 1366019292,
-			"weaponSlot": "primary"
+			"weaponSlot": "primary",
+			"weaponName": "417"
 		},
 		{
 			"type": {
@@ -514,7 +580,8 @@
 			"phase": "Action",
 			"elapsedSeconds": 147,
 			"weaponID": 1366019292,
-			"weaponSlot": "primary"
+			"weaponSlot": "primary",
+			"weaponName": "417"
 		}
 	],
 	"bans": [

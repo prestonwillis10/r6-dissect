@@ -62,6 +62,12 @@
 					"secondary": 127174503972,
 					"gadget": 133651070282,
 					"ability": 133651069174
+				},
+				"loadoutNames": {
+					"primary": "Mx4 Storm",
+					"secondary": "Bailiff 410",
+					"gadget": "Deployable Shield",
+					"ability": "Prisma"
 				}
 			},
 			{
@@ -84,6 +90,12 @@
 					"secondary": 38581443676,
 					"gadget": 133651070258,
 					"ability": 201523838512
+				},
+				"loadoutNames": {
+					"primary": "P10 RONI",
+					"secondary": "PRB92",
+					"gadget": "Barbed Wire",
+					"ability": "Surya Laser Gate"
 				}
 			},
 			{
@@ -106,6 +118,12 @@
 					"secondary": 139558931725,
 					"gadget": 127363389074,
 					"ability": 133651069216
+				},
+				"loadoutNames": {
+					"primary": "UMP45",
+					"secondary": "Super Shorty",
+					"gadget": "Proximity Alarm",
+					"ability": "Armor Panel"
 				}
 			},
 			{
@@ -128,6 +146,12 @@
 					"secondary": 68967567430,
 					"gadget": 133651070282,
 					"ability": 133651070252
+				},
+				"loadoutNames": {
+					"primary": "Scorpion EVO 3 A1",
+					"secondary": "RG15",
+					"gadget": "Deployable Shield",
+					"ability": "Grzmot Mine"
 				}
 			},
 			{
@@ -150,6 +174,12 @@
 					"secondary": 1366019400,
 					"gadget": 133651070294,
 					"ability": 133651069336
+				},
+				"loadoutNames": {
+					"primary": "MP5K",
+					"secondary": "SMG-11",
+					"gadget": "Nitro Cell",
+					"ability": "Signal Disruptor"
 				}
 			},
 			{
@@ -168,6 +198,12 @@
 					"secondary": 1366019484,
 					"gadget": 133651070436,
 					"ability": 133651069354
+				},
+				"loadoutNames": {
+					"primary": "L85A2",
+					"secondary": "P226 Mk 25",
+					"gadget": "Frag Grenade",
+					"ability": "Tactical Breaching Hammer"
 				}
 			},
 			{
@@ -186,6 +222,12 @@
 					"secondary": 1366019412,
 					"gadget": 133651070312,
 					"ability": 133651069378
+				},
+				"loadoutNames": {
+					"primary": "556XI",
+					"secondary": "5.7 USG",
+					"gadget": "Smoke Grenade",
+					"ability": "Exothermic Charge"
 				}
 			},
 			{
@@ -204,6 +246,12 @@
 					"secondary": 139558931725,
 					"gadget": 133651070312,
 					"ability": 288200866756
+				},
+				"loadoutNames": {
+					"primary": "CAMRS",
+					"secondary": "Super Shorty",
+					"gadget": "Smoke Grenade",
+					"ability": "Kludge Drone"
 				}
 			},
 			{
@@ -221,6 +269,11 @@
 					"primary": 133651069198,
 					"secondary": 1366019496,
 					"gadget": 133651070312
+				},
+				"loadoutNames": {
+					"primary": "G52-Tactical Shield",
+					"secondary": "P12",
+					"gadget": "Smoke Grenade"
 				}
 			},
 			{
@@ -239,6 +292,12 @@
 					"secondary": 139558931725,
 					"gadget": 133651070312,
 					"ability": 188410281800
+				},
+				"loadoutNames": {
+					"primary": "F90",
+					"secondary": "Super Shorty",
+					"gadget": "Smoke Grenade",
+					"ability": "Trax Stingers"
 				}
 			}
 		],
@@ -327,7 +386,8 @@
 			"phase": "Action",
 			"elapsedSeconds": 108,
 			"weaponID": 1366019640,
-			"weaponSlot": "primary"
+			"weaponSlot": "primary",
+			"weaponName": "UMP45"
 		},
 		{
 			"type": {
@@ -342,7 +402,8 @@
 			"phase": "Action",
 			"elapsedSeconds": 135,
 			"weaponID": 1366019640,
-			"weaponSlot": "primary"
+			"weaponSlot": "primary",
+			"weaponName": "UMP45"
 		},
 		{
 			"type": {
@@ -357,7 +418,8 @@
 			"phase": "Action",
 			"elapsedSeconds": 167,
 			"weaponID": 127174504008,
-			"weaponSlot": "primary"
+			"weaponSlot": "primary",
+			"weaponName": "Mx4 Storm"
 		},
 		{
 			"type": {
@@ -372,7 +434,8 @@
 			"phase": "Action",
 			"elapsedSeconds": 172,
 			"weaponID": 1366019304,
-			"weaponSlot": "primary"
+			"weaponSlot": "primary",
+			"weaponName": "L85A2"
 		},
 		{
 			"type": {
@@ -387,7 +450,8 @@
 			"phase": "Action",
 			"elapsedSeconds": 172,
 			"weaponID": 168013421923,
-			"weaponSlot": "primary"
+			"weaponSlot": "primary",
+			"weaponName": "F90"
 		},
 		{
 			"type": {
@@ -402,7 +466,8 @@
 			"phase": "Action",
 			"elapsedSeconds": 179,
 			"weaponID": 1366019304,
-			"weaponSlot": "primary"
+			"weaponSlot": "primary",
+			"weaponName": "L85A2"
 		},
 		{
 			"type": {
