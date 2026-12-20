@@ -14,6 +14,7 @@ import (
 	"sync"
 
 	"github.com/klauspost/compress/zstd"
+	wire "github.com/redraskal/r6-dissect/dissect/wire"
 	"github.com/rs/zerolog/log"
 )
 
@@ -143,6 +144,8 @@ func (r *Reader) readChunkedData(genericReader io.Reader) error {
 	if err != nil {
 		return err
 	}
+	// r.b is still the raw file here; a file without a version-8 table keeps none.
+	r.frameFirst, r.frameSeconds, _ = wire.ParseFrameTable(r.b)
 	log.Debug().Msg("decompressing data")
 	zstdMagic := []byte{0x28, 0xB5, 0x2F, 0xFD}
 	// Sections are small, so the synchronous decoder is as fast and allocates far less.
