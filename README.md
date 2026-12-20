@@ -174,6 +174,7 @@ The sidecar is named after the `.rec` file without its extension plus `.timeline
 - `phases` lists the clock phases (`Prep`, `Action`, `PostPlant`) with the tick and clock value where each starts.
 - `entities` lists the player objects and the defuser pawns that resolve to a player (`owner`).
 - `reinforcements` (Y11S2+, omitted when the round has no single reinforcement counter) is the defending team's pool: `team` (header team index), `initial` (`initialStatus` `observed` from the round-start snapshot, or `assumed`), `remaining`, `used` (`initial − remaining`), `started` and `cancelled` (`started − cancelled == used`). Its `events` hold one entry per counter change, `kind` `start` or `cancel`, with `tick`, `elapsedMs`, `roundClockMs`, `phase`, `count`, `remaining` and the round-local `objects` whose state changed in that tick. The sidecar does not say who placed a reinforcement.
+- `timeSeconds` (on `events`, `clock.phases` and `reinforcements.events`) is the recording time of a tick, in seconds since the first frame, read from the replay's frame time table; it is omitted when the replay has no such table or the table does not cover the tick. Ticks are frames of the recording player's game, so the tick rate differs between recordings (between about 120 and 220 ticks per second on the Y11 files we measured); `clock.ticksPerSecond` is the round's average. `clock.end` (`tick`, and `timeSeconds` when the table covers it) is the tick the round was decided.
 
 ### timelineError
 
@@ -244,6 +245,8 @@ lib.dissect_free(ptr)
 | `join <round.rec>` | One line per timeline event with seq, type, actor, target, tick, elapsed and round-clock milliseconds, phase and status. Fails on layouts the timeline cannot read. |
 | `graph <round.rec>` | One line per ownership edge in tick order, with `ownerPlayer` set when the owner belongs to a player. Fails on layouts the timeline cannot read. |
 | `refrule <round.rec>` | A single line measuring which object a value token after a reference op belongs to (see `docs/wire-coverage.md`, "Reference receiver rule"). |
+| `reinforce <round.rec> [--markdown]` | One line per reinforcement counter change with candidate players. The flag prints a Markdown table. |
+| `timebase <round.rec>` | A single line with container version, frame time table statistics, and decoded World entries. |
 | `bans <round.rec>` | One line per ban slot of the HUD ban view model with team, slot, state, result, portrait, operator, side, banned and source (`"prelude"` or the tick). Prints nothing when the round has no ban view model. |
 
 Channels are named from their header id (`HUD`, `Entity`, `Timeline`, ...; `name` in `segments` and `coverage`), and the walk starts right after the block chain at the start of the buffer (the prelude); both are described in `docs/wire-coverage.md`.
