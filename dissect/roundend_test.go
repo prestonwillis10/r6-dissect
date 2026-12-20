@@ -1,6 +1,9 @@
 package dissect
 
-import "testing"
+import (
+	"os"
+	"testing"
+)
 
 func roundEndPlayers() []Player {
 	return []Player{
@@ -219,4 +222,88 @@ func TestPlayerStats_NoWinnerNoClutchForTeam0(t *testing.T) {
 	if oneVxTotal(r) == 0 {
 		t.Fatal("control: with team 0 marked as winner the same feed should credit a 1vX")
 	}
+}
+
+func TestRoundEnd_EliminationAfterPlant(t *testing.T) {
+	plant := MatchUpdate{Type: DefuserPlantComplete, Username: "a1"}
+	death1 := MatchUpdate{Type: Death, Username: "d1"}
+	death2 := MatchUpdate{Type: Death, Username: "d2"}
+	cases := []struct {
+		name string
+		feed []MatchUpdate
+	}{
+		{"plant before elimination", []MatchUpdate{plant, death1, death2}},
+		{"elimination before plant", []MatchUpdate{death1, death2, plant}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			r := &Reader{Header: Header{CodeVersion: Y10S4, GameMode: Bomb,
+				Teams:   [2]Team{{Role: Attack, Score: 1}, {Role: Defense}},
+				Players: roundEndPlayers()},
+				MatchFeedback: tc.feed,
+			}
+			r.roundEnd()
+			if got := r.Header.Teams[0].WinCondition; got != KilledOpponents {
+				t.Errorf("want %q, got %q", KilledOpponents, got)
+			}
+		})
+	}
+}
+
+func TestRoundEnd_PlantWithDefenderAlive(t *testing.T) {
+	r := &Reader{Header: Header{CodeVersion: Y10S4, GameMode: Bomb,
+		Teams:   [2]Team{{Role: Attack, Score: 1}, {Role: Defense}},
+		Players: roundEndPlayers()},
+		MatchFeedback: []MatchUpdate{
+			{Type: DefuserPlantComplete, Username: "a1"},
+			{Type: Death, Username: "d1"},
+		},
+	}
+	r.roundEnd()
+	if got := r.Header.Teams[0].WinCondition; got != DefusedBomb {
+		t.Errorf("want %q, got %q", DefusedBomb, got)
+	}
+}
+
+func TestRoundEnd_CompletedDisable(t *testing.T) {
+	r := &Reader{Header: Header{CodeVersion: Y10S4, GameMode: Bomb,
+		Teams:   [2]Team{{Role: Attack}, {Role: Defense, Score: 1}},
+		Players: roundEndPlayers()},
+		MatchFeedback: []MatchUpdate{
+			{Type: DefuserPlantComplete, Username: "a1"},
+			{Type: DefuserDisableComplete, Username: "d1"},
+		},
+	}
+	r.roundEnd()
+	if got := r.Header.Teams[1].WinCondition; got != DisabledDefuser {
+		t.Errorf("want %q, got %q", DisabledDefuser, got)
+	}
+	if got := len(r.MatchFeedback); got != 2 {
+		t.Errorf("want the original plant and disable events, got %d events", got)
+	}
+}
+
+func TestWinCondition_EliminationAfterPlant(t *testing.T) {
+	quiet(t)
+	f, err := os.Open("test/data/replays/valid/Y11S2/custom_early_plant.rec")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	r, err := NewReader(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Read(); !Ok(err) {
+		t.Fatal(err)
+	}
+	for _, team := range r.Header.Teams {
+		if team.Role == Attack && team.Won {
+			if team.WinCondition != KilledOpponents {
+				t.Errorf("want %q, got %q", KilledOpponents, team.WinCondition)
+			}
+			return
+		}
+	}
+	t.Fatal("fixture had no attacking winner")
 }

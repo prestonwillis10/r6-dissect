@@ -65,6 +65,8 @@ Example output (abbreviated):
   ]
 }
 ```
+`timestamp` is UTC when the replay carries a usable start time (Y11S3 and later). Otherwise, it preserves the recorder's local time and `timestampLocal` is `true`.
+
 `matchFeedback` is always an array: `[]` for a round with no events.
 
 Loadouts (Y8S1+) are the game's asset IDs for the primary/secondary weapon, secondary gadget and operator ability at the end of the preparation phase. IDs are stable across seasons and shared by every operator who can equip the item; names are not resolved.

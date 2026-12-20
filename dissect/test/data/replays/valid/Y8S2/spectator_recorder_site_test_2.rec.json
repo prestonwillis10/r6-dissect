@@ -3,6 +3,7 @@
 		"gameVersion": "Y8S2",
 		"codeVersion": 7601998,
 		"timestamp": "2023-06-08T21:04:24Z",
+		"timestampLocal": true,
 		"matchType": {
 			"name": "Standard",
 			"id": 8

@@ -1,6 +1,7 @@
 package wire
 
 import (
+	"bytes"
 	"encoding/binary"
 	"errors"
 )
@@ -89,7 +90,7 @@ type header struct {
 
 // parseHeader checks the observed 45-byte header grammar at p:
 //
-//	off 0..3    u32 lead: the same for every header of a file, >= every tick
+//	off 0..3    non-zero u32 lead: the round's last frame, shared by every header
 //	off 4       free byte
 //	off 5..11   zero
 //	off 12..19  id8, not all zero
@@ -99,14 +100,13 @@ type header struct {
 //	off 29..32  zero
 //	off 33..36  free u32 (non-zero for some channels)
 //	off 37..44  zero
-//
-// The lead is a small number: a non-zero low half and a zero high half.
 func parseHeader(b []byte, p int) (h header, ok bool) {
 	if p < 0 || p > len(b)-channelHeaderLen {
 		return h, false
 	}
 	x := b[p : p+channelHeaderLen]
-	if (x[0] == 0 && x[1] == 0) || x[2] != 0 || x[3] != 0 || !allZero(x[5:12]) ||
+	lead := binary.LittleEndian.Uint32(x)
+	if lead == 0 || !allZero(x[5:12]) ||
 		x[24] != 0 || !allZero(x[29:33]) || !allZero(x[37:45]) {
 		return h, false
 	}
@@ -114,7 +114,7 @@ func parseHeader(b []byte, p int) (h header, ok bool) {
 	if h.id == ([8]byte{}) {
 		return h, false
 	}
-	h.lead = binary.LittleEndian.Uint32(x)
+	h.lead = lead
 	h.count = binary.LittleEndian.Uint32(x[25:])
 	return h, h.count >= 2
 }
@@ -292,6 +292,12 @@ func leadingRun(b []byte, first int, lead uint32) int {
 // Prelude.End+4, the bytes before it are the prelude, and PreludeBlocks is set. When no valid first
 // header is there, Walk falls back to searching from offset 0 and leaves PreludeBlocks nil.
 func Walk(b []byte) (Layout, error) {
+	// Reader.Data retains the file header for v7 buffers, whose inline
+	// streams use a different layout. Check the magic and little-endian version.
+	if bytes.HasPrefix(b, []byte("dissect\x00\x07\x00\x00\x00")) {
+		return Layout{Size: len(b), Prelude: len(b)}, ErrNoEnvelopes
+	}
+
 	first := -1
 	var blocks []PreludeBlock
 	if pre, ok := ParsePrelude(b); ok && validFirstHeader(b, pre.End+4) {
