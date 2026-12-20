@@ -72,6 +72,8 @@ func readPlayer(r *Reader) error {
 	if r.Header.CodeVersion >= Y10S4 {
 		slotID = r.peekPlayerSlotID()
 	}
+	// The first value of the spawn vote. From Y11S2 build 9838928, spawn.go overwrites an attacker's
+	// spawn with the vote at the start of the action phase.
 	if err := r.Seek(spawnIndicator); err != nil {
 		return err
 	}

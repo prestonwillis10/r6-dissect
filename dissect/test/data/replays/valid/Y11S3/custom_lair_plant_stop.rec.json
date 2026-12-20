@@ -223,7 +223,7 @@
 				"roleImage": 104189664325,
 				"roleName": "ACE",
 				"rolePortrait": 104189664403,
-				"spawn": "Dock",
+				"spawn": "Lift",
 				"loadout": {
 					"primary": 1366019220,
 					"secondary": 1366019472,
@@ -305,7 +305,7 @@
 				"roleImage": 39149215481,
 				"roleName": "YING",
 				"rolePortrait": 39149215505,
-				"spawn": "Gate",
+				"spawn": "Shooting Range",
 				"loadout": {
 					"primary": 53995319846,
 					"secondary": 410903041523,

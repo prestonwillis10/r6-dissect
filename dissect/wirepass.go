@@ -20,8 +20,9 @@ type wirePass struct {
 	hasPrelude bool
 	clock      *msClock            // complete when finish runs
 	reinf      *reinforceTracker   // complete before the Entity pass starts
-	characters map[wire.Handle]int // character entity → index in Header.Players; set by section 03
+	characters map[wire.Handle]int // character entity → index in Header.Players; set when the character tracker is constructed
 	tl         *Timeline           // nil unless the timeline was enabled and built
+	players    *hudPlayers         // HUD objects bound to header players; nil when the tracker is off or panicked
 }
 
 // wireTracker consumes the tokens of a wire pass.
@@ -79,7 +80,8 @@ type wireLayoutCache struct {
 
 // wireLayout walks the buffer once and caches the result until Read releases the buffer. ok is
 // false when the walk failed (legacy layouts) or the buffer was released. The prelude is the zero
-// value when the buffer does not start with a block chain (see wire.ParsePrelude).
+// value when the buffer does not start with a block chain (see wire.ParsePrelude); its Registry is
+// the header's registry when that fits the blocks (wire.Prelude.WithRegistry).
 func (r *Reader) wireLayout() (wire.Layout, wire.Prelude, bool) {
 	if r.wl == nil {
 		if r.b == nil {
@@ -89,7 +91,7 @@ func (r *Reader) wireLayout() (wire.Layout, wire.Prelude, bool) {
 		l, err := wireWalk(r.b)
 		c.layout, c.ok = l, err == nil
 		if pre, ok := wire.ParsePrelude(r.b); ok {
-			c.prelude = pre
+			c.prelude = pre.WithRegistry(r.Header.registry)
 		}
 		r.wl = c
 	}
@@ -122,6 +124,9 @@ func (w *wireRun) recoverTracker(a *activeTracker, call string) {
 		a.off = true
 		a.failed = fmt.Sprintf("panic in tracker %s (%s): %v", a.name, call, rec)
 		w.p.r.wirePassWarning(a.failed)
+		if _, isHP := a.t.(*hudPlayers); isHP {
+			w.p.players = nil // a half-built binding is not handed to later trackers
+		}
 	}
 }
 

@@ -2,9 +2,13 @@ package wire_test
 
 import (
 	"bytes"
+	"encoding/binary"
 	"errors"
+	"hash/crc32"
+	"math"
 	"os"
 	"path/filepath"
+	"reflect"
 	"sort"
 	"strings"
 	"testing"
@@ -262,4 +266,317 @@ func TestWalk_PreludeFallback(t *testing.T) {
 	if err != nil || l2.Prelude != p2.End+4 || len(l2.PreludeBlocks) != 1 {
 		t.Fatalf("b2: err %v prelude %d (want %d) preludeBlocks %d", err, l2.Prelude, p2.End+4, len(l2.PreludeBlocks))
 	}
+}
+
+// registryPrefix builds a version-8 file prefix in the layout ParseRegistry reads.
+type registryPrefix struct {
+	version  uint32
+	times    int      // time entries
+	hist     int      // history rows
+	dirSizes []uint64 // one history dir row per size; the backings follow with these sizes
+	rows     [][]byte // registry rows, 25 bytes each
+	count    uint32   // the registry count written; len(rows) when 0
+}
+
+func (p registryPrefix) bytes() []byte {
+	le64 := func(v uint64) []byte { return binary.LittleEndian.AppendUint64(nil, v) }
+	str := func(s string) []byte { return concat(le64(uint64(len(s))), []byte(s)) }
+	b := concat([]byte("dissect\x00"), le32(p.version), str("label"), le32(0), le32(uint32(p.times-1)),
+		le64(2), str("version"), str("Y11S3"), str("map"), str("1"), le64(0x1122334455667788), le32(uint32(p.times)))
+	for i := 0; i < p.times; i++ {
+		b = concat(b, le32(uint32(i)), le64(math.Float64bits(float64(i)/100)))
+	}
+	b = concat(b, le32(0), le32(uint32(p.hist)), bytes.Repeat([]byte{0x11}, 24*p.hist), le32(uint32(len(p.dirSizes))))
+	for i, n := range p.dirSizes {
+		b = concat(b, le32(uint32(i)), le64(0), le64(n), bytes.Repeat([]byte{0x22}, 16))
+	}
+	for _, n := range p.dirSizes {
+		if n < 1<<20 {
+			b = concat(b, bytes.Repeat([]byte{0x33}, int(n)))
+		}
+	}
+	count := p.count
+	if count == 0 {
+		count = uint32(len(p.rows))
+	}
+	b = concat(b, le32(count))
+	for _, r := range p.rows {
+		b = concat(b, r)
+	}
+	return b
+}
+
+// registryRow builds one 25-byte registry row; name is a channel name, or "" for kind 0xdeadbeef.
+func registryRow(name string, key uint64, first, last uint32) []byte {
+	kind := uint32(0xdeadbeef)
+	if name != "" {
+		kind = crc32.ChecksumIEEE([]byte(name + "Channel"))
+	}
+	return concat(binary.LittleEndian.AppendUint64(nil, key), le32(kind), le32(first), le32(last), []byte{1}, le32(7))
+}
+
+func validRegistryPrefix() registryPrefix {
+	return registryPrefix{
+		version: 8, times: 3, hist: 1, dirSizes: []uint64{5},
+		rows: [][]byte{registryRow("HUD", 11, 0, 900), registryRow("Controller", 12, 0, 901), registryRow("", 13, 434, 902)},
+	}
+}
+
+func TestParseRegistry_Synthetic(t *testing.T) {
+	rows, ok := wire.ParseRegistry(validRegistryPrefix().bytes())
+	want := []wire.RegistryRow{
+		{Kind: "HUD", Key: 11, First: 0, Last: 900},
+		{Kind: "Controller", Key: 12, First: 0, Last: 901},
+		{Kind: "", Key: 13, First: 434, Last: 902},
+	}
+	if !ok || !reflect.DeepEqual(rows, want) {
+		t.Fatalf("rows %+v ok %v, want %+v", rows, ok, want)
+	}
+
+	good := validRegistryPrefix().bytes()
+	v7 := validRegistryPrefix()
+	v7.version = 7
+	tooMany := validRegistryPrefix()
+	tooMany.rows = nil
+	for i := 0; i < 65; i++ {
+		tooMany.rows = append(tooMany.rows, registryRow("HUD", uint64(i), 0, 1))
+	}
+	pastEnd := validRegistryPrefix()
+	pastEnd.dirSizes = []uint64{1 << 40}
+	noRows := validRegistryPrefix()
+	noRows.rows = nil
+	for _, tc := range []struct {
+		name string
+		raw  []byte
+	}{
+		{"version 7", v7.bytes()},
+		{"a truncated registry row", good[:len(good)-1]},
+		{"registry count 65", tooMany.bytes()},
+		{"a history size past the end", pastEnd.bytes()},
+		{"no registry row", noRows.bytes()},
+		{"no magic", good[1:]},
+	} {
+		if rows, ok := wire.ParseRegistry(tc.raw); ok || rows != nil {
+			t.Errorf("%s: parsed %+v", tc.name, rows)
+		}
+	}
+}
+
+func TestParseRegistry_Fixtures(t *testing.T) {
+	for _, path := range fixtureRecs(t, "Y9S1", "Y11S2", "Y11S3") {
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rows, ok := wire.ParseRegistry(raw)
+		pre, preOK := wire.ParsePrelude(decompress(t, path))
+		var kinds []string
+		for _, r := range rows {
+			kinds = append(kinds, r.Kind)
+		}
+		t.Logf("%s: %d rows %v, %d blocks", filepath.Base(path), len(rows), kinds, len(pre.Blocks))
+		if !ok || !preOK || len(rows) != len(pre.Blocks) || pre.WithRegistry(rows).Registry == nil {
+			t.Errorf("%s: registry ok %v, %d rows %v; %d prelude blocks", filepath.Base(path), ok, len(rows), kinds, len(pre.Blocks))
+		}
+		// Control: the same parse one byte off (a byte inserted inside the label length) does not
+		// give a registry that fits.
+		shifted := concat(raw[:12], []byte{0}, raw[12:])
+		if rows, ok := wire.ParseRegistry(shifted); ok && pre.WithRegistry(rows).Registry != nil {
+			t.Errorf("%s: the prefix shifted by one byte still gives a registry that fits", filepath.Base(path))
+		}
+	}
+	for _, path := range fixtureRecs(t, "Y8S1", "Y8S2") {
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if rows, ok := wire.ParseRegistry(raw); ok || rows != nil {
+			t.Errorf("%s: a registry on a container-7 file (%d rows)", filepath.Base(path), len(rows))
+		}
+	}
+}
+
+// registryRound is one Y11 fixture with its registry attached to the prelude.
+type registryRound struct {
+	name   string
+	raw, b []byte
+	lay    wire.Layout
+	pre    wire.Prelude
+	rows   []wire.RegistryRow
+}
+
+func loadRegistryRound(t *testing.T, path string) registryRound {
+	t.Helper()
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := decompress(t, path)
+	lay, err := wire.Walk(b)
+	if err != nil {
+		t.Fatalf("%s: Walk: %v", path, err)
+	}
+	pre, ok := wire.ParsePrelude(b)
+	rows, rowsOK := wire.ParseRegistry(raw)
+	if !ok || !rowsOK {
+		t.Fatalf("%s: prelude ok %v registry ok %v", path, ok, rowsOK)
+	}
+	pre = pre.WithRegistry(rows)
+	if pre.Registry == nil {
+		t.Fatalf("%s: the registry does not fit the prelude", path)
+	}
+	return registryRound{name: filepath.Base(path), raw: raw, b: b, lay: lay, pre: pre, rows: rows}
+}
+
+// sameSlice reports whether a and b are the same bytes of the same buffer.
+func sameSlice(a, b []byte) bool {
+	return len(a) == len(b) && (len(a) == 0 || &a[0] == &b[0])
+}
+
+func TestChannelPayload_Fixtures(t *testing.T) {
+	paths := fixtureRecs(t, "Y11S2", "Y11S3")
+	if len(paths) != 5 {
+		t.Fatalf("%d Y11 fixtures, want 5", len(paths))
+	}
+	firsts := map[string]map[string]uint32{
+		"custom_clubhouse_short.rec": {"Marker": 4590},
+		"custom_early_plant.rec":     {"Decal": 434},
+	}
+	for _, path := range paths {
+		rr := loadRegistryRound(t, path)
+		ids, _ := controllerAccounts(t, path)
+
+		hud, hudFirst, ok := rr.pre.ChannelPayload(rr.b, rr.lay, "HUD")
+		block, _, tlvOK := wire.DecodePreludeTLV(rr.b, rr.pre, nil)
+		if !ok || !tlvOK || !sameSlice(hud, rr.pre.Payload(rr.b, block)) || hudFirst != 0 {
+			t.Errorf("%s: HUD payload ok %v (%d bytes, first %d); DecodePreludeTLV block %d", rr.name, ok, len(hud), hudFirst, block)
+		}
+		ctl, ctlFirst, ok := rr.pre.ChannelPayload(rr.b, rr.lay, "Controller")
+		link := wire.LinkControllers(rr.b, rr.lay, rr.pre, ids)
+		if !ok || link.PreludeBlock < 0 || !sameSlice(ctl, rr.pre.Payload(rr.b, link.PreludeBlock)) || ctlFirst != 0 {
+			t.Errorf("%s: Controller payload ok %v (%d bytes, first %d); LinkControllers block %d", rr.name, ok, len(ctl), ctlFirst, link.PreludeBlock)
+		}
+
+		for _, row := range rr.rows {
+			c, inLayout := rr.lay.Channel(row.Kind)
+			payload, first, ok := rr.pre.ChannelPayload(rr.b, rr.lay, row.Kind)
+			if ok != inLayout {
+				t.Errorf("%s %s: ok %v, channel in layout %v", rr.name, row.Kind, ok, inLayout)
+				continue
+			}
+			if !ok {
+				continue
+			}
+			if first != row.First {
+				t.Errorf("%s %s: first %d, row first %d", rr.name, row.Kind, first, row.First)
+			}
+			if len(c.Envelopes) > 0 && first > c.Envelopes[0].Tick {
+				t.Errorf("%s %s: first %d after the first envelope tick %d", rr.name, row.Kind, first, c.Envelopes[0].Tick)
+			}
+			if want, pinned := firsts[rr.name][row.Kind]; pinned && first != want {
+				t.Errorf("%s %s: first %d, want %d", rr.name, row.Kind, first, want)
+			}
+			env := uint32(0)
+			if len(c.Envelopes) > 0 {
+				env = c.Envelopes[0].Tick
+			}
+			t.Logf("%s %-12s block %5d bytes, first %5d, first envelope %5d", rr.name, row.Kind, len(payload), first, env)
+		}
+
+		switch rr.name {
+		case "custom_lair_plant_stop.rec":
+			if m, _, ok := rr.pre.ChannelPayload(rr.b, rr.lay, "Marker"); !ok || len(m) != 114 || m[0] != 0x02 || m[1] != 0x00 {
+				t.Errorf("%s: Marker payload ok %v, %d bytes % x…; want 114 bytes starting 02 00", rr.name, ok, len(m), m[:min(len(m), 2)])
+			}
+		case "custom_early_plant.rec":
+			if m, _, ok := rr.pre.ChannelPayload(rr.b, rr.lay, "Marker"); !ok || len(m) != 59 {
+				t.Errorf("%s: Marker payload ok %v, %d bytes; want 59", rr.name, ok, len(m))
+			}
+		}
+
+		// No registry, a registry whose row count is not the block count, or a channel absent from
+		// the layout: ok false.
+		if _, _, ok := rr.pre.WithRegistry(nil).ChannelPayload(rr.b, rr.lay, "HUD"); ok {
+			t.Errorf("%s: a payload without a registry", rr.name)
+		}
+		if _, _, ok := rr.pre.WithRegistry(rr.rows[:len(rr.rows)-1]).ChannelPayload(rr.b, rr.lay, "HUD"); ok {
+			t.Errorf("%s: a payload from a registry one row short", rr.name)
+		}
+		var noHUD wire.Layout
+		for _, c := range rr.lay.Channels {
+			if wire.ChannelName(c.ID) != "HUD" {
+				noHUD.Channels = append(noHUD.Channels, c)
+			}
+		}
+		if _, _, ok := rr.pre.ChannelPayload(rr.b, noHUD, "HUD"); ok {
+			t.Errorf("%s: a HUD payload from a layout without a HUD channel", rr.name)
+		}
+		if _, _, ok := rr.pre.ChannelPayload(rr.b, rr.lay, "NoSuch"); ok {
+			t.Errorf("%s: a payload for an unknown channel", rr.name)
+		}
+	}
+}
+
+func TestWithRegistry(t *testing.T) {
+	pre := wire.Prelude{Blocks: []wire.PreludeBlock{{0, 1}, {1, 2}}}
+	hud, ctl := wire.RegistryRow{Kind: "HUD"}, wire.RegistryRow{Kind: "Controller"}
+	if got := pre.WithRegistry([]wire.RegistryRow{hud, ctl}).Registry; len(got) != 2 {
+		t.Errorf("two named rows for two blocks: %+v", got)
+	}
+	for name, rows := range map[string][]wire.RegistryRow{
+		"one row short":    {hud},
+		"one row too many": {hud, ctl, {Kind: "FX"}},
+		"an unnamed kind":  {hud, {}},
+		"a kind twice":     {hud, hud},
+	} {
+		if got := pre.WithRegistry(rows).Registry; got != nil {
+			t.Errorf("%s: Registry %+v", name, got)
+		}
+	}
+}
+
+// TestChannelHeaderFreeWord logs, for each channel of each Y11 fixture, whether bytes 33..36 of its
+// 45-byte header equal the registry First. It decides nothing that ships: First comes from the
+// registry only.
+func TestChannelHeaderFreeWord(t *testing.T) {
+	equal, total := 0, 0
+	for _, path := range fixtureRecs(t, "Y11S2", "Y11S3") {
+		rr := loadRegistryRound(t, path)
+		for _, row := range rr.rows {
+			c, ok := rr.lay.Channel(row.Kind)
+			if !ok {
+				continue
+			}
+			word := binary.LittleEndian.Uint32(rr.b[c.Start+33:])
+			total++
+			if word == row.First {
+				equal++
+			}
+			t.Logf("%s %-12s header u32 at 33 = %d, registry first = %d", rr.name, row.Kind, word, row.First)
+		}
+	}
+	t.Logf("header u32 at 33 equals the registry first on %d of %d channels", equal, total)
+}
+
+func FuzzParseRegistry(f *testing.F) {
+	good := validRegistryPrefix().bytes()
+	f.Add(good)
+	f.Add(good[:len(good)-1])
+	p := validRegistryPrefix()
+	p.dirSizes = []uint64{1 << 40}
+	f.Add(p.bytes())
+	f.Add([]byte("dissect\x00"))
+	f.Fuzz(func(t *testing.T, raw []byte) {
+		rows, ok := wire.ParseRegistry(raw)
+		if !ok {
+			if rows != nil {
+				t.Fatalf("not ok but %d rows", len(rows))
+			}
+			return
+		}
+		// Each row came from 25 bytes of input, and there are 1 to 64 of them.
+		if len(rows) == 0 || len(rows) > 64 || len(rows)*25 > len(raw) {
+			t.Fatalf("%d rows from %d bytes", len(rows), len(raw))
+		}
+	})
 }
