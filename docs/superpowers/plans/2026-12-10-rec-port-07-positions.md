@@ -8,7 +8,7 @@
 
 **Tech Stack:** Go 1.27, standard library only.
 
-**Spec:** `docs/superpowers/specs/2026-12-10-rec-port-design.md` sections 4.8, 5.2 and 6.2. Series: 00 index, 01 wire foundation, 02 bans, 03 characters, 04 reinforcement placer, 05 timeline-channel events, 06 time base, **07 positions**, 08 R6Stats ban ingest.
+**Spec:** `docs/superpowers/specs/2026-12-10-rec-port-design.md` sections 4.8, 5.2 and 6.2. Series: 00 index, 01 wire foundation, 02 bans, 03 characters, 04 reinforcement placer, 05 timeline-channel events, 06 time base, **07 positions**, 08 the downstream stats application ban ingest.
 
 **Issue:** prestonwillis10/r6-dissect#85 (tracking: prestonwillis10/r6-dissect#78)
 
@@ -20,7 +20,7 @@
 - Tasks 3–4 do not start until the gate result is written on the issue by the maintainer. A PR that ends at Task 2 is complete on its own.
 - Do not edit `dissect/timeline.go`, `dissect/round_output.go`, `dissect/wirepass.go` or `cmd/dissect-lab/main.go`.
 - No committed file, PR or issue text names a player by username.
-- Before the PR: the local CI list in `CONTRIBUTING.md`. One PR per part, merge commit.
+- Before the PR: the rec-port local gates in the run log. One PR per part, merge commit.
 
 ## Review Focus
 
@@ -49,7 +49,7 @@
 ## Scope
 
 - In: a `dissect-lab positions` command with the gate checks; an evaluation note; after the gate, `wire.ParseTransform`, the tracker and `positions` in the sidecar.
-- Out: aim pitch; other entities (drones, gadgets, projectiles); map names, floors or callouts; any coordinate transform to map images; the round JSON; R6Stats.
+- Out: aim pitch; other entities (drones, gadgets, projectiles); map names, floors or callouts; any coordinate transform to map images; the round JSON; the downstream stats application.
 - One mechanism: the transform group of a character's update records.
 
 ## Acceptance
@@ -131,5 +131,5 @@ Rules: for each record of a character entity, parse the transform and keep the c
 - [ ] **Step 2: Run** them. Expected: FAIL.
 - [ ] **Step 3: Implement** `positions.go`.
 - [ ] **Step 4: README bullet:** "`positions.samples` gives each player's character position and yaw twice a second, in the game's own world units and axes; no map alignment is applied."
-- [ ] **Step 5: Run** the local CI list in `CONTRIBUTING.md`. Expected: all green, no golden diff.
+- [ ] **Step 5: Run** the rec-port local gates in the run log. Expected: all green, no golden diff.
 - [ ] **Step 6: Commit** `feat(timeline): player positions`.

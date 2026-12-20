@@ -8,7 +8,7 @@
 
 **Tech Stack:** Go 1.27, standard library only.
 
-**Spec:** `docs/superpowers/specs/2026-12-10-rec-port-design.md` sections 4.2, 5.2 and 6.2. Series: 00 index, 01 wire foundation, 02 bans, **03 characters**, 04 reinforcement placer, 05 timeline-channel events, 06 time base, 07 positions, 08 R6Stats ban ingest.
+**Spec:** `docs/superpowers/specs/2026-12-10-rec-port-design.md` sections 4.2, 5.2 and 6.2. Series: 00 index, 01 wire foundation, 02 bans, **03 characters**, 04 reinforcement placer, 05 timeline-channel events, 06 time base, 07 positions, 08 the downstream stats application ban ingest.
 
 **Issue:** prestonwillis10/r6-dissect#81 (tracking: prestonwillis10/r6-dissect#78)
 
@@ -21,7 +21,7 @@
 - Do not edit `dissect/timeline.go`, `dissect/round_output.go`, `dissect/wirepass.go` or `cmd/dissect-lab/main.go`.
 - Output is additive: existing `player` and `pawn` entities keep their ids, owners and order relative to each other; the round JSON does not change.
 - No committed file, PR or issue text names a player by username.
-- Before the PR: the local CI list in `CONTRIBUTING.md`. One PR, merge commit.
+- Before the PR: use the rec-port local gates listed in the run log. GitHub CI runs the race suite on the landing PR. One PR, merge commit.
 
 ## Review Focus
 
@@ -49,7 +49,7 @@ At `6d126a6`, with the fork's own walker:
             [cnt u32] cnt × 9 bytes if 0x2000
   ```
 - `account` equals `Header.Players[i].ID`. One prelude block parses as an entry and carries the defenders' handles; the attackers' handles arrive in the stream when the action phase starts.
-- 465 of 470 players get a handle; 46 of 47 files have 10 distinct handles, and every handle is an entity that has records in the Entity ("movement") channel.
+- Across the five fixtures and 42 local rounds, 470 of 470 player-rounds have at least one character handle with Entity channel records. There are 10 distinct handles in 42 rounds and 11 in five rounds. The additional handle belonged to a Skopos player in each of those rounds.
 - Of 353 kills whose victim has a handle, the victim's entity stops getting records shortly after the kill in 344; of 112 players who survive, 110 have records to the end of the round. 9 kills and 2 survivors do not fit and were not investigated.
 - The sidecar today has `player` entities (inventory objects) and `pawn` entities (the defuser view's HUD objects). Neither is the entity that moves in the world.
 
@@ -57,7 +57,7 @@ At `6d126a6`, with the fork's own walker:
 
 - **Certain:** the 0x0400 field is the entity the account controls; it links a header player to an Entity channel entity.
 - **Likely:** 0x0100 is the entity the account is looking through and 0x0800 the account being spectated (reference names; we did not test them).
-- **Guess:** the 5 players without a handle left or never spawned.
+- **Observed:** The five Skopos players with a second handle had Entity channel records for both handles from the first tick.
 - Not shown: Y11S1 and earlier, Y11S4, and Y11S2 builds before 9838928. The reference describes different bit assignments for Y11S1 and Y11S4.
 
 ## Scope
@@ -71,7 +71,7 @@ At `6d126a6`, with the fork's own walker:
 - `go test ./dissect/wire -run TestParseControllerEntry -count=1` and `go test ./dissect/test -run TestTimeline_Characters -count=1` are red today (undefined) and green when done.
 - `go run . --timeline /tmp/tl dissect/test/data/replays/valid/Y11S3/custom_lair_plant_stop.rec >/dev/null && jq '[.entities[] | select(.kind=="character")] | length' /tmp/tl/custom_lair_plant_stop.timeline.json` prints `10`, and the `player` and `pawn` entities are the same as before.
 - `go test ./... -count=1` is green with no golden diff in `dissect/test/data`.
-- With `R6_DISSECT_REPLAY_DIRS` set to the maintainer's rounds, `TestCharacters_Local` reports every entry parsed and at least 41 of 42 rounds with 10 distinct characters.
+- With `R6_DISSECT_REPLAY_DIRS` set to the maintainer's rounds, `TestCharacters_Local` reports every entry parsed and at least 41 of 42 rounds in which every header player owns a character. It reports the handle-count distribution separately.
 
 ## Tasks
 
@@ -121,7 +121,7 @@ Rules: the tracker does its work in `finish`. Collect the Controller prelude ent
 - [ ] **Step 1: Write the failing tests.**
   - `TestCharacterTracker` (package `dissect`, synthetic payloads): a prelude entry and two stream entries give three characters; a second handle for the same player gives two entities with that owner; the same handle for two players gives none and one warning; an account that is not in the header is ignored; an undetectable layout gives no entities and no warning.
   - `TestTimeline_Characters` (package `dissect/test`): on each Y11S2 and Y11S3 fixture the sidecar has 10 `character` entities with 10 distinct owners, every owner is a header username, every id has at least one record in the Entity channel, and the list of `player` and `pawn` entities equals the list at the section 01 base.
-  - `TestCharacters_Local` (skips unless `R6_DISSECT_REPLAY_DIRS` is set): logs entries parsed, rounds with 10 distinct characters, and the share of kills whose victim's character gets no record more than 2,000 ticks after the kill; requires the first to be 100% and the second at least 41 of 42.
+  - `TestCharacters_Local` (skips unless `R6_DISSECT_REPLAY_DIRS` is set) requires every Controller entry to parse and every header player to own a character in at least 41 of 42 rounds. It also reports distinct-handle counts and the share of kills whose victim's characters have no record more than 2,000 ticks later.
 - [ ] **Step 2: Run** them. Expected: FAIL.
 - [ ] **Step 3: Implement** `characters.go`.
 - [ ] **Step 4: Run** `go test ./... -count=1`. Expected: PASS, no golden diff. If an existing timeline test pins the exact entity list, change that test to compare `player` and `pawn` entities only.
@@ -136,5 +136,5 @@ Rules: the tracker does its work in `finish`. Collect the Controller prelude ent
 - [ ] **Step 1: Write the failing test** `TestRun_Controller`: `dissect-lab controller <lair fixture>` prints one JSON line per element that carries a character handle, with `tick` (0 for the prelude), `player` (P1…P10 by header order, never a username), `flags` and `character`; `--summary` prints one line with `entries`, `parsed`, `layout` and `characters`.
 - [ ] **Step 2: Implement** the command (its own `init()`).
 - [ ] **Step 3: README bullet:** "`entities` of kind `character` are the world entities players control, linked to the player by the Controller channel. They are not the `pawn` entities, which are HUD objects of the defuser view."
-- [ ] **Step 4: Run** the local CI list in `CONTRIBUTING.md`. Expected: all green.
+- [ ] **Step 4: Run** the rec-port local gates listed in the run log. Expected: all green.
 - [ ] **Step 5: Commit** `feat(lab): controller command; docs: character entities`.

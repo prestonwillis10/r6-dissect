@@ -8,7 +8,7 @@
 
 **Tech Stack:** Go 1.27, standard library only.
 
-**Spec:** `docs/superpowers/specs/2026-12-10-rec-port-design.md` sections 4.3, 5.2 and 6.1. Series: 00 index, 01 wire foundation, **02 bans**, 03 characters, 04 reinforcement placer, 05 timeline-channel events, 06 time base, 07 positions, 08 R6Stats ban ingest.
+**Spec:** `docs/superpowers/specs/2026-12-10-rec-port-design.md` sections 4.3, 5.2 and 6.1. Series: 00 index, 01 wire foundation, **02 bans**, 03 characters, 04 reinforcement placer, 05 timeline-channel events, 06 time base, 07 positions, 08 the downstream stats application ban ingest.
 
 **Issue:** prestonwillis10/r6-dissect#80 (tracking: prestonwillis10/r6-dissect#78)
 
@@ -20,7 +20,7 @@
 - Do not edit `dissect/timeline.go`, `dissect/round_output.go`, `dissect/wirepass.go` or `cmd/dissect-lab/main.go`.
 - Output is additive: the only golden change allowed is an added `bans` key in Y11S2 and Y11S3 goldens.
 - No committed file, PR or issue text names a player by username.
-- Before the PR: the local CI list in `CONTRIBUTING.md`; no `-race` on `dissect/test` alongside another heavy job. One PR, merge commit.
+- Before the PR: use the rec-port local gates listed in the run log. GitHub CI runs the race suite on the landing PR. One PR, merge commit.
 
 ## Review Focus
 
@@ -39,10 +39,10 @@ At `6d126a6`, with the fork's own decoders plus the prelude parse of section 01:
 - Nothing in the fork reads operator bans: `grep -rn -i -e 234c1e56 -e Team0Bans -e OperatorBan dissect main.go` returns nothing, and the README's feature list has no entry for them. Downstream, bans are typed in by hand.
 - The HUD carries a ban view model. Two reference arrays, fields `0x234C1E56` and `0x1E2C37E6`, each point at three slot objects. A slot has a u32 field `0xB5D53960` (0 empty, 3 used), a u32 field `0xAADC3D32` (1 = an operator was banned, 2 = used with no operator) and a reference `0x2ED0C5D7` to an operator object. That object has a one-byte field `0x4A6A6FB3` (1 for an attacker) and a u64 field `0x79A41321`.
 - The u64 is in the id space of the header's `rolePortrait`. A 76-entry portrait-to-operator table (r6-rec-reverse `format/portraits.go`, built from replay headers) agrees with all 44 distinct `rolePortrait` values in our committed goldens; the only differences are diacritics in names.
-- A probe over 42 custom-game rounds (5 matches, Y11S2 build 9838928 and Y11S3) read bans in 41. The miss is the round where `wire.Walk` misplaces the prelude (fixed by section 01). In 39 rounds at least one operator is named; in 3 every used slot has result 2.
-- In all 39, list 0 holds operators of the side header team 0 is **not** playing and list 1 likewise for team 1. No banned operator is on a roster of the same round.
+- After the section 01 prelude fix, `TestBans_Local` read the ban view model in 42 of 42 custom-game rounds from five matches (Y11S2 build 9838928 and Y11S3). An operator was named in 40 rounds. The other two rounds had result 2 in every used slot.
+- In the 40 rounds with a named ban, list 0 held operators of the side opposite header team 0 and list 1 held operators of the side opposite header team 1. No banned operator was on the same round's roster.
 - Within a match the lists start with two bans per team, gain a third after three rounds, and are replaced at the side swap.
-- The data is in the HUD prelude block in most rounds and arrives in the stream at ticks 2–55 in the others (`custom_fortress_plant` tick 44, `custom_lair_plant_stop` tick 45).
+- The view model came from the HUD prelude in 27 local rounds and from the stream at ticks 3–55 in 15. The stream ticks in the committed `custom_fortress_plant` and `custom_lair_plant_stop` fixtures are 44 and 45, respectively.
 - Fixtures (team 0 list / team 1 list):
   - `Y11S2/custom_early_plant` and `Y11S2/custom_solid_snake` (team 0 attacks): Kaid, Bandit / Ying, Deimos.
   - `Y11S3/custom_clubhouse_short` (team 0 defends): Solid Snake, Grim, Dokkaebi / Kaid, Bandit, Mira.
@@ -52,7 +52,7 @@ At `6d126a6`, with the fork's own decoders plus the prelude parse of section 01:
 ## Inferred
 
 - **Certain:** the six slots are the bans shown in the in-game ban panel for that round.
-- **Likely:** list N belongs to header team N (39 of 39 rounds are consistent with "a team bans the side it is not playing").
+- **Likely:** list N belongs to header team N (40 of 40 rounds with named bans are consistent with "a team bans the side it is not playing").
 - **Likely:** result 2 with no operator is a ban slot that expired without a pick.
 - **Guess:** the third slot opening after three rounds is the game mode's ban schedule; nothing here depends on it.
 - Not shown: ranked or league replays (all 47 files are custom games), and seasons before Y11S2.
@@ -60,7 +60,7 @@ At `6d126a6`, with the fork's own decoders plus the prelude parse of section 01:
 ## Scope
 
 - In: the tracker; the portrait table; `bans` in the round JSON (CLI, match output and FFI share `RoundOutput`); a `dissect-lab bans` command; README.
-- Out: a match-level ban summary; ban order or timing; who in the team picked; R6Stats (section 08); seasons before Y10S4.
+- Out: a match-level ban summary; ban order or timing; who in the team picked; the downstream stats application (section 08); seasons before Y10S4.
 - One mechanism: the HUD ban view model, latest write wins.
 
 ## Acceptance
@@ -134,5 +134,5 @@ Rules, in token order, latest write wins:
 - [ ] **Step 1: Write the failing tests.** `TestRun_Bans`: `dissect-lab bans <lair fixture>` prints one JSON line per slot with `team`, `slot`, `state`, `result`, `portrait`, `operator`, `side` and `source` (`"prelude"` or the tick). `TestBans_Local` (skips unless `R6_DISSECT_REPLAY_DIRS` is set): for every round with `CodeVersion >= Y11S2`, bans were read; no banned operator is on the round's roster; no ban is on its own team's side; within one match folder, a team's list changes only at a side swap or by growing. It logs the totals.
 - [ ] **Step 2: Implement** the command (register it in its own `init()`).
 - [ ] **Step 3: Write the README section**: the JSON shape of spec section 6.1, the meaning of an absent key against `[]`, and the sentence "A team's list is what the in-game ban panel shows for that round; the first round a ban appears in is the round it took effect."
-- [ ] **Step 4: Run** the local CI list in `CONTRIBUTING.md`. Expected: all green.
+- [ ] **Step 4: Run** the rec-port local gates listed in the run log. Expected: all green.
 - [ ] **Step 5: Commit** `feat(lab): bans command; docs: bans in the round JSON`.

@@ -11,7 +11,7 @@ Download the latest version here: https://github.com/redraskal/r6-dissect/releas
 ## Features
 - **Match Info** — Game version, map, gamemode, match type, teams, players, operators
 - **Match Feedback** — Kills, teamkills, headshots, DBNOs (downs) and revives (Y10S4+), objective locates, defuser plants/disables, BattlEye bans, DCs
-- **Operator Bans** — The operators each team banned, per round (Y10S4+ replays that have a ban phase)
+- **Operator Bans** — The operators each team banned, per round (Y10S4+ replays that have a ban phase, checked on Y11S2 and Y11S3)
 - **Round Timeline** — Every event has a round phase and a monotonic time since the action phase started
 - **Scoreboard** — Per-player kills, assists, deaths, and scores with kill/death reconciliation
 - **Output Formats** — JSON or Excel (.xlsx)
@@ -160,7 +160,7 @@ The sidecar is named after the `.rec` file without its extension plus `.timeline
   "version": 1,
   "clock": { "tickFirst": 7, "tickLast": 47357,
              "phases": [{ "phase": "Prep", "tick": 44, "roundClockMs": 44832 }] },
-  "entities": [{ "id": "<16 hex>", "kind": "player" | "pawn", "owner": "<username>", "class": "<8 hex or empty>", "status": "observed" }],
+  "entities": [{ "id": "<16 hex>", "kind": "player" | "pawn" | "character", "owner": "<username>", "class": "<8 hex or empty>", "status": "observed" }],
   "events": [{ "seq": 0, "tick": 25743, "elapsedMs": 73379, "roundClockMs": 106538, "phase": "Action",
                "type": { "name": "Kill", "id": 0 }, "actor": "...", "target": "...",
                "data": { "headshot": true }, "status": "observed" }],

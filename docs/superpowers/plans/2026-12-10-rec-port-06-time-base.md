@@ -8,7 +8,7 @@
 
 **Tech Stack:** Go 1.27, standard library only.
 
-**Spec:** `docs/superpowers/specs/2026-12-10-rec-port-design.md` sections 4.6, 4.7, 5.2 and 6.2. Series: 00 index, 01 wire foundation, 02 bans, 03 characters, 04 reinforcement placer, 05 timeline-channel events, **06 time base**, 07 positions, 08 R6Stats ban ingest.
+**Spec:** `docs/superpowers/specs/2026-12-10-rec-port-design.md` sections 4.6, 4.7, 5.2 and 6.2. Series: 00 index, 01 wire foundation, 02 bans, 03 characters, 04 reinforcement placer, 05 timeline-channel events, **06 time base**, 07 positions, 08 the downstream stats application ban ingest.
 
 **Issue:** prestonwillis10/r6-dissect#84 (tracking: prestonwillis10/r6-dissect#78)
 
@@ -21,7 +21,7 @@
 - Do not edit `dissect/timeline.go`, `dissect/round_output.go`, `dissect/wirepass.go` or `cmd/dissect-lab/main.go`. In `dissect/reader.go` this section touches `readChunkedData` only.
 - The existing `elapsedMs` and `roundClockMs` values do not change. The round JSON does not change.
 - No committed file, PR or issue text names a player by username.
-- Before the PR: the local CI list in `CONTRIBUTING.md`. One PR, merge commit.
+- Before the PR: use the rec-port local gates listed in the run log. GitHub CI runs the race suite on the landing PR. One PR, merge commit.
 
 ## Review Focus
 
@@ -52,7 +52,7 @@ At `6d126a6`, on 47 files (5 Y11S2/Y11S3 fixtures and 42 custom-game rounds), re
 - The channel whose id is the CRC-32 of `WorldChannel` has 3 or 4 non-empty entries per round; 164 of 164 parse as `[mask u8]` (1..7), then `[duration u32 ms]` if mask&1, `[round u8]` if mask&2, `[phase u16]` if mask&4.
 - Every file has a prep entry (phase `0x0004`, 45,000 ms), an action entry (`0x0008`, 180,000 ms) and an end entry (`0x0010`, 3,000 ms). The duration and the phase arrive in one entry in most rounds and in two entries a few ticks apart in the rest.
 - The action entry's tick equals the tick of our clock's `Action` phase in 42 of 47 files; in the other 5 the phase arrives 6–24 ticks later in a separate entry.
-- The end entry is 304–791 ticks before the last tick of the file. Our sidecar has no round-end mark today.
+- The implementation probe on 42 local Y11 rounds found the end-phase entry 337–792 ticks before the last decoded envelope tick. Our sidecar has no round-end mark today.
 - `custom_lair_plant_stop` entries: tick 12 (45,000 ms), tick 45 (prep), tick 10321 (180,000 ms, action), tick 37448 (3,000 ms, end). `custom_early_plant`: tick 14 (45,000, prep), tick 5436 (180,000, action), tick 12220 (3,000, end).
 
 ## Inferred
@@ -161,6 +161,6 @@ Rules, all in `finish`, all skipped when `p.tl` is nil:
 
 - [ ] **Step 1: Write the failing test** `TestRun_Timebase`: `dissect-lab timebase <lair fixture>` prints one JSON line with `frames`, `firstFrame`, `lastFrame`, `spanSeconds`, `ticksPerSecond` and a `world` array of `{tick, durationMs, phase}`.
 - [ ] **Step 2: Implement** the command (its own `init()`).
-- [ ] **Step 3: README bullet:** "`timeSeconds` is the recording time of a tick, in seconds since the first frame, read from the replay's frame time table. Ticks are frames of the recording player's game, so ticks per second differ between recordings (120 to 220 on the files we measured); `clock.ticksPerSecond` is the round's average. `clock.end` is the tick the round was decided."
-- [ ] **Step 4: Run** the local CI list in `CONTRIBUTING.md`. Expected: all green.
+- [ ] **Step 3: README bullet:** "`timeSeconds` is the recording time of a tick, in seconds since the first frame, read from the replay's frame time table. Ticks are frames of the recording player's game, so ticks per second differ between recordings (about 120 to 220 on the Y11 files we measured); `clock.ticksPerSecond` is the round's average. `clock.end` is the tick the round was decided."
+- [ ] **Step 4: Run** the rec-port local gates listed in the run log. Expected: all green.
 - [ ] **Step 5: Commit** `feat(lab): timebase command; docs: timeSeconds and the round end`.

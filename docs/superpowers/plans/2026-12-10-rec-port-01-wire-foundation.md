@@ -8,19 +8,19 @@
 
 **Tech Stack:** Go 1.27, standard library only (`hash/crc32`, `encoding/binary`).
 
-**Spec:** `docs/superpowers/specs/2026-12-10-rec-port-design.md` sections 4.1, 5 and 6. Series: 00 index, **01 wire foundation**, 02 bans, 03 characters, 04 reinforcement placer, 05 timeline-channel events, 06 time base, 07 positions, 08 R6Stats ban ingest.
+**Spec:** `docs/superpowers/specs/2026-12-10-rec-port-design.md` sections 4.1, 5 and 6. Series: 00 index, **01 wire foundation**, 02 bans, 03 characters, 04 reinforcement placer, 05 timeline-channel events, 06 time base, 07 positions, 08 the downstream stats application ban ingest.
 
 **Issue:** prestonwillis10/r6-dissect#79 (tracking: prestonwillis10/r6-dissect#78)
 
 ## Global Constraints
 
-- Repo `prestonwillis10/r6-dissect`. Work in a fresh worktree cut from `origin/main`; the clone at `~/projects/R6Stats/r6-dissect` is stale and shared. Pass `-R prestonwillis10/r6-dissect` to every `gh` call. Never open a PR on `redraskal/r6-dissect`.
+- Repo `prestonwillis10/r6-dissect`. Work in a fresh worktree cut from `origin/main`; the primary checkout is shared and may be stale. Pass `-R prestonwillis10/r6-dissect` to every `gh` call. Never open a PR on `redraskal/r6-dissect`.
 - Go is at `~/.local/go/bin` (not on PATH). The module path stays `github.com/redraskal/r6-dissect`.
 - Replay files only: do not read, run or disassemble game binaries or game data. Do not build or run r6-rec-reverse code; read it at `e871d52` as reference text.
 - This section changes no output: every golden in `dissect/test/data` and every existing test stays byte-identical and green.
 - `dissect/wire` never imports `dissect` (its tests, in package `wire_test`, may).
 - No committed file, PR or issue text names a player by username: P1…P10 plus operator.
-- Before the PR: the local CI list in `CONTRIBUTING.md`; do not run `-race` on `dissect/test` alongside another heavy job. One PR, merge commit. The `docs(...)` label is only for commits that touch no code path.
+- Before the PR: use the rec-port local gates listed in the run log. GitHub CI runs the race suite on the landing PR. One PR, merge commit. The `docs(...)` label is only for commits that touch no code path.
 
 ## Review Focus
 
@@ -126,7 +126,7 @@ At `6d126a6`, with the fork's own decoders:
 
 - [ ] **Step 1: Write the failing test** `TestDecodePreludeTLV_Fixtures`: on each Y11S2 and Y11S3 fixture `ok` is true, `len(st.Errors) == 0`, `st.Tokens` is between 3,000 and 4,000, and at least one emitted token has `Field == FieldID{0x67,0xde,0x20,0xf8}`, every such token with `Uint32() == 10`. `TestDecodePreludeTLV_None`: a prelude whose blocks are all empty returns `ok == false`.
 - [ ] **Step 2: Run** it. Expected: FAIL (undefined).
-- [ ] **Step 3: Implement.** Pick the first block whose payload passes the existing `sniffPayload` as `PayloadTLV`; wrap it as an `Envelope{Start: blk.Start-12, End: blk.End, Payload: ...}` so `Blocks` computes offsets as it does for stream envelopes; decode each block with `DecodeBlock`, collecting per-block errors into `st.Errors` as `DecodeTLV` does. Check the `Start-12` offset convention against `Blocks` before relying on it: token offsets must point into the prelude block.
+- [ ] **Step 3: Implement.** Choose the first prelude block with a payload beginning with `0x04` that parses completely with `Blocks`. Wrap it as an `Envelope{Start: blk.Start-12, End: blk.End, Payload: ...}` so token offsets point into the prelude block. Decode the inner blocks with `DecodeBlock` and collect per-block decode errors in `st.Errors`.
 - [ ] **Step 4: Run** `go test ./dissect/wire -count=1`. Expected: PASS.
 - [ ] **Step 5: Commit** `feat(wire): decode the HUD prelude block`.
 
@@ -242,5 +242,5 @@ Our decoder makes a reference's target the current object for the tokens that fo
 - [ ] **Step 1:** `THIRD_PARTY_NOTICES.md` gets one entry: project `github.com/SorrowXXX/r6-rec-reverse`, commit `e871d52`, what was ported (the block-chain layout and channel names in this section; later sections append theirs), and the full text of its MIT licence copied from its `LICENSE` file.
 - [ ] **Step 2:** `prelude.go` and `channels.go` start with the attribution comment of spec section 3.6, naming `TestParsePrelude_Fixtures` and `TestChannelName`.
 - [ ] **Step 3:** In `docs/wire-coverage.md` add the buffer grammar of spec section 4.1 and the channel-name table; in the README's "Research CLI" section add one line saying channels are named and the prelude is parsed.
-- [ ] **Step 4: Run** the local CI list in `CONTRIBUTING.md`. Expected: all green.
+- [ ] **Step 4: Run** the rec-port local gates listed in the run log. Expected: all green.
 - [ ] **Step 5: Commit** `docs: prelude grammar, channel names and third-party notice`.

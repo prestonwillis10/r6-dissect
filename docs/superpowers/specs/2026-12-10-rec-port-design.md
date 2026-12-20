@@ -1,16 +1,16 @@
 # Structural decode port (rec-port): design
 
-Date: 2026-12-10. Target: `prestonwillis10/r6-dissect` (sections 01–07) and `prestonwillis10/R6Stats` (section 08).
+Date: 2026-12-10. Target: `prestonwillis10/r6-dissect` (sections 01–07) and the downstream stats application (section 08).
 Source of the ideas: `github.com/SorrowXXX/r6-rec-reverse` at commit `e871d52` (MIT), reviewed 2026-12-10.
 Plans: `docs/superpowers/plans/2026-12-10-rec-port-0N-*.md`; index in `2026-12-10-rec-port-00-index.md`.
-Verified against r6-dissect `6d126a6` and R6Stats `c350dee`.
+Verified against r6-dissect `6d126a6`.
 
 ## 1. Purpose
 
 Move the parts of r6-rec-reverse that are worth having into our parser, as code we own and test on our own
 replays. After this work the parser reads, from the replay's structure and without score-bonus inference:
 
-- operator bans per round (today typed in by hand in R6Stats);
+- operator bans per round (today typed in by hand in the downstream stats application);
 - which world entity (the "character") each player controls;
 - who placed each reinforcement (issue #22);
 - who downed and who revived a player, by account id;
@@ -27,16 +27,18 @@ Measured 2026-12-10 with our own decoders (`dissect/wire` at `6d126a6`) and thro
 or running their code. Files: the 5 committed Y11S2/Y11S3 fixtures plus 42 custom-game rounds from 5 matches
 the maintainer recorded (Y11S2 build 9838928, Y11S3 build 9950954). "47 files" below means these.
 
+The ban and Controller rows include the implementation rechecks in the run log.
+
 | Claim | Result on our files |
 |---|---|
 | The buffer starts with a chain of length-prefixed blocks, then a trailer | 48 of 48 files parse from offset 0 to a valid trailer (47 plus a Y9S1 fixture) |
 | Today's `wire.Walk` finds the same first-channel boundary | 47 of 48; the miss is a Y11S2 round where it stops 49,876 bytes early |
 | Channel ids are `crc32("<Name>Channel")` | 10 of 10 channels of a Y11S3 round carry a named id |
 | HUD field names | 311 of 332 distinct fields in the 5 fixtures are in their table |
-| Operator bans in the HUD ban view model | 41 of 42 rounds read (the miss is the `Walk` boundary error); no banned operator on a roster |
-| Ban list N belongs to header team N; a team bans the side it is not playing | 39 of 39 rounds with named bans |
+| Operator bans in the HUD ban view model | 42 of 42 rounds read after the prelude boundary fix; no banned operator on a roster |
+| Ban list N belongs to header team N; a team bans the side it is not playing | 40 of 40 rounds with named bans |
 | The ban portrait id is the header `rolePortrait` id | their 76-entry table agrees with all 44 portraits in our goldens |
-| Controller channel links account id to character entity | 38,899 of 38,899 entries exact; 10 distinct characters in 46 of 47 files |
+| Controller channel links account id to character entity | 38,899 of 38,899 entries exact; 470 of 470 player-rounds linked. Distinct handles: 10 in 42 rounds and 11 in five Skopos rounds |
 | A character stops updating after its player is killed | 344 of 353 resolved kills |
 | A reinforcement's own records carry the placer's account id | 340 of 346 placements; 339 are defenders |
 | HUD `IsReinforcing` names the placer | **False.** It sits on the pool object; it is a team-level flag |
@@ -298,7 +300,7 @@ Timeline channel when it names one.
 | 05 | Down and revive attribution from the Timeline channel | 2 | 01 | r6-dissect | measured |
 | 06 | Time base: frame time table and round end | 2 | 01 | r6-dissect | measured |
 | 07 | Positions | 3 | 03, 06 | r6-dissect | research: gate first |
-| 08 | R6Stats: bans from the replay | 3 | 02 landed and vendored | R6Stats | — |
+| 08 | the downstream stats application: bans from the replay | 3 | 02 landed and vendored | the downstream stats application | — |
 
 Wave 2 sections run in parallel. Files each section may touch:
 
@@ -328,7 +330,7 @@ check the diff holds only the keys those sections own.
   maintainer's 42 rounds.
 - No section commits a replay that is not already in the repository.
 - Issues, PRs and committed files name players as P1…P10 with their operator, never by username.
-- Before a PR: the local CI list in `CONTRIBUTING.md`.
+- Before a PR: the rec-port local gates in the run log.
 
 ## 9. Out of scope
 

@@ -8,7 +8,7 @@
 
 **Tech Stack:** Go 1.27, standard library only.
 
-**Spec:** `docs/superpowers/specs/2026-12-10-rec-port-design.md` sections 4.4, 5.2 and 6.2. Series: 00 index, 01 wire foundation, 02 bans, 03 characters, **04 reinforcement placer**, 05 timeline-channel events, 06 time base, 07 positions, 08 R6Stats ban ingest.
+**Spec:** `docs/superpowers/specs/2026-12-10-rec-port-design.md` sections 4.4, 5.2 and 6.2. Series: 00 index, 01 wire foundation, 02 bans, 03 characters, **04 reinforcement placer**, 05 timeline-channel events, 06 time base, 07 positions, 08 the downstream stats application ban ingest.
 
 **Issue:** prestonwillis10/r6-dissect#82 (tracking: prestonwillis10/r6-dissect#78)
 
@@ -21,7 +21,7 @@
 - Task 3 does not start until the viewer result is written on the issue by the maintainer. A PR that ends at Task 2 is complete on its own.
 - A PR body must not use a closing keyword next to `#22`; write "leaves #22 open".
 - No committed file, PR or issue text names a player by username.
-- Before the PR: the local CI list in `CONTRIBUTING.md`. One PR per part, merge commit.
+- Before the PR: the rec-port local gates in the run log. One PR per part, merge commit.
 
 ## Review Focus
 
@@ -131,5 +131,5 @@ Rules for the tracker: on each Entity record, note the entity's first tick and f
 - [ ] **Step 2: Run** it. Expected: FAIL (no `player`).
 - [ ] **Step 3: Implement** `finish`: pair with the pinned class and set the three fields on the matching start events. Register with `registerWireTracker(50, true, newPlacerTracker)`.
 - [ ] **Step 4: README bullet:** "A reinforcement `start` event names its `player` when a reinforcement entity carrying that defender's account id appears right after the pool counter drops; `object` is that entity."
-- [ ] **Step 5: Run** the local CI list in `CONTRIBUTING.md`. Expected: all green, no golden diff.
+- [ ] **Step 5: Run** the rec-port local gates in the run log. Expected: all green, no golden diff.
 - [ ] **Step 6: Commit** `feat(timeline): reinforcement placer on start events`. The PR body says it leaves #22 open.

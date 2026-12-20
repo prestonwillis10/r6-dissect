@@ -45,7 +45,8 @@ type TimelinePhase struct {
 	RoundClockMs uint32     `json:"roundClockMs"`
 }
 
-// TimelineEntity is a player object or a defuser pawn. Kind is "player" or "pawn".
+// TimelineEntity describes a player object, a defuser pawn, or a world character.
+// Kind is "player", "pawn", or "character".
 type TimelineEntity struct {
 	ID     string `json:"id"`
 	Kind   string `json:"kind"`

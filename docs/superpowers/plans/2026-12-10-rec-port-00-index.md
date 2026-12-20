@@ -1,9 +1,12 @@
 # rec-port: series index
 
 Port of the structural decoders worth having from `github.com/SorrowXXX/r6-rec-reverse` (commit `e871d52`) into
-`prestonwillis10/r6-dissect`, plus the R6Stats ingest of the first result. Design contract:
-`docs/superpowers/specs/2026-12-10-rec-port-design.md`. Written 2026-12-10 against r6-dissect `6d126a6` and
-R6Stats `c350dee`.
+`prestonwillis10/r6-dissect`, plus downstream ingest of the first result. Design contract:
+`docs/superpowers/specs/2026-12-10-rec-port-design.md`. Written 2026-12-10 against r6-dissect `6d126a6`.
+
+## Landing scope
+
+The track landing covers sections 01, 02, 03 and 06. Section 04 stays held on its viewer check. Sections 05 and 07 continue in rec-extract. Section 08 is downstream ingest work.
 
 ## Sections
 
@@ -16,7 +19,7 @@ R6Stats `c350dee`.
 | 05 | `2026-12-10-rec-port-05-timeline-channel-events.md` | r6-dissect #83 | 2 | 01 | none |
 | 06 | `2026-12-10-rec-port-06-time-base.md` | r6-dissect #84 | 2 | 01 | none |
 | 07 | `2026-12-10-rec-port-07-positions.md` | r6-dissect #85 | 3 | 01, 03, 06 | Part B waits on four machine checks and the maintainer's look at a plot |
-| 08 | (kept in the R6Stats repository) | R6Stats #42 | 3 | 02 landed and vendored into R6Stats (R6Stats #35) | none |
+| 08 | Downstream ingest plan | Downstream tracking issue | 3 | 02 landed and vendored into the downstream stats application | none |
 
 Tracking issue with the design contract: r6-dissect #78.
 
@@ -27,7 +30,7 @@ wave 1   01 wire foundation
             │
 wave 2   02 bans   03 characters   04 placer (part A)   05 down/revive names   06 time base      ← parallel
             │           │                                                          │
-wave 3   08 R6Stats     └──────────────── 07 positions (part A) ───────────────────┘
+wave 3   08 ingest      └──────────────── 07 positions (part A) ───────────────────┘
 gated    04 part B (viewer check)        07 part B (machine checks + plot)
 ```
 
@@ -42,7 +45,7 @@ gated    04 part B (viewer check)        07 part B (machine checks + plot)
 ## Running it
 
 - One PR per section into a track branch (`track/rec-port`), merge commits; the track branch goes to `main`
-  in one PR at the end of each wave. CI runs locally (`CONTRIBUTING.md`) and on PRs into `main` only.
+  in one PR at the end of each wave. Slot PRs use the local gates in the run log. GitHub CI runs on PRs into `main`.
 - Each section works in its own worktree cut from the track branch.
 - Acceptance on uncommitted rounds needs `R6_DISSECT_REPLAY_DIRS` pointing at the maintainer's match folders
   (42 rounds). Without it those tests skip and the PR must say so.
@@ -54,7 +57,7 @@ gated    04 part B (viewer check)        07 part B (machine checks + plot)
    portrait table and channel names (spec section 3.1). Confirm, tighten or relax.
 2. **Viewer check for section 04**: 20 placements on two named rounds (same rounds as r6-dissect #22).
 3. **Plot check for section 07**: one round the maintainer knows.
-4. **Vendor bump** (R6Stats #35) before section 08 can be verified end to end.
+4. **Vendor bump** before section 08 can be verified end to end.
 
 ## Not in the series
 

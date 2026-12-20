@@ -8,7 +8,7 @@
 
 **Tech Stack:** Go 1.27, standard library only.
 
-**Spec:** `docs/superpowers/specs/2026-12-10-rec-port-design.md` sections 4.5, 5.2 and 6.1. Series: 00 index, 01 wire foundation, 02 bans, 03 characters, 04 reinforcement placer, **05 timeline-channel events**, 06 time base, 07 positions, 08 R6Stats ban ingest.
+**Spec:** `docs/superpowers/specs/2026-12-10-rec-port-design.md` sections 4.5, 5.2 and 6.1. Series: 00 index, 01 wire foundation, 02 bans, 03 characters, 04 reinforcement placer, **05 timeline-channel events**, 06 time base, 07 positions, 08 the downstream stats application ban ingest.
 
 **Issue:** prestonwillis10/r6-dissect#83 (tracking: prestonwillis10/r6-dissect#78)
 
@@ -21,7 +21,7 @@
 - Do not edit `dissect/timeline.go`, `dissect/round_output.go`, `dissect/wirepass.go` or `cmd/dissect-lab/main.go`. In `dissect/reader.go` this section adds exactly one call in `Read`.
 - No JSON key is added or removed. Kill credit, kill events, defuser events and stats do not change.
 - No committed file, PR or issue text names a player by username.
-- Before the PR: the local CI list in `CONTRIBUTING.md`. One PR, merge commit.
+- Before the PR: the rec-port local gates in the run log. One PR, merge commit.
 
 ## Review Focus
 
@@ -166,5 +166,5 @@ Rules:
 - [ ] **Step 2: Write** `TestChanEvents_Local` (skips unless `R6_DISSECT_REPLAY_DIRS` is set): logs entries and parsed per round and in total; counts channel downs and revives, how many paired, how many changed our event, and lists each change as `round, tick, target P-number, old attacker P-number or "-", new attacker P-number`; fails if any entry of a `CodeVersion >= Y11S2` round does not parse or a channel down is unpaired.
 - [ ] **Step 3: Write the failing test** `TestRun_ChanEvents` and implement `dissect-lab chanevents <round>`: one JSON line per channel event with `tick`, `kind`, `actor` and `target` as P-numbers, `action`, `headshot`, and `ours` (the tick of the paired feedback event, when there is one).
 - [ ] **Step 4: README:** in the feedback table, the `DBNO` row says "`username` is the player who downed `target`: read from the replay's Timeline channel when it has one (Y11S2 and later), otherwise the player the kill feed credits with the kill; empty when neither names one". The `Revive` row says "`username` is the reviver, from the Timeline channel when present, otherwise the teammate with a matching +50 score; a self-revive names the player as their own reviver".
-- [ ] **Step 5: Run** the local CI list in `CONTRIBUTING.md`. Expected: all green.
+- [ ] **Step 5: Run** the rec-port local gates in the run log. Expected: all green.
 - [ ] **Step 6: Commit** `feat(lab): chanevents command; docs: where down and revive names come from`.
