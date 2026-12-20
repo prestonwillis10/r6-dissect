@@ -199,6 +199,17 @@ func TestCharacters_LinkPanic(t *testing.T) {
 	c1, c2 := *tl1, *tl2
 	c1.Entities = withoutCharacters(c1.Entities)
 	c1.Positions = nil
+	// Hits name their victim through the character link (section 06): without it there are none.
+	if tl2.Effects == nil || len(tl2.Effects.Hits) != 0 || tl1.Effects == nil || len(tl1.Effects.Hits) == 0 {
+		hits := func(e *TimelineEffects) int {
+			if e == nil {
+				return -1
+			}
+			return len(e.Hits)
+		}
+		t.Fatalf("%d hits with the link, %d without (-1: no effects); want some, then none", hits(tl1.Effects), hits(tl2.Effects))
+	}
+	c1.Effects, c2.Effects = effectsWithoutHits(tl1.Effects), effectsWithoutHits(tl2.Effects)
 	j1, _ := json.Marshal(c1)
 	j2, _ := json.Marshal(c2)
 	if string(j1) != string(j2) {
@@ -259,6 +270,11 @@ func TestCharacterTracker_Additive(t *testing.T) {
 		c1, c2 := *tl1, *tl2
 		c1.Entities, c2.Entities = nil, nil
 		c1.Positions = nil
+		// Hits name their victim through the character link (section 06): without it there are none.
+		if tl2.Effects != nil && len(tl2.Effects.Hits) != 0 {
+			t.Errorf("%s: %d hits without the character link", path, len(tl2.Effects.Hits))
+		}
+		c1.Effects, c2.Effects = effectsWithoutHits(tl1.Effects), effectsWithoutHits(tl2.Effects)
 		j1, _ := json.Marshal(c1)
 		j2, _ := json.Marshal(c2)
 		if string(j1) != string(j2) {
