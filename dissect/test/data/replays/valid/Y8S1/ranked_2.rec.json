@@ -62,6 +62,12 @@
 					"secondary": 139558931725,
 					"gadget": 127363389074,
 					"ability": 133651069216
+				},
+				"loadoutNames": {
+					"primary": "UMP45",
+					"secondary": "Super Shorty",
+					"gadget": "Proximity Alarm",
+					"ability": "Armor Panel"
 				}
 			},
 			{
@@ -84,6 +90,12 @@
 					"secondary": 168013421977,
 					"gadget": 133651070294,
 					"ability": 184227273319
+				},
+				"loadoutNames": {
+					"primary": "Commando 9",
+					"secondary": "SDP 9mm",
+					"gadget": "Nitro Cell",
+					"ability": "Pest Launcher"
 				}
 			},
 			{
@@ -106,6 +118,12 @@
 					"secondary": 68967567430,
 					"gadget": 133651070318,
 					"ability": 201523838488
+				},
+				"loadoutNames": {
+					"primary": "MP5",
+					"secondary": "RG15",
+					"gadget": "Impact Grenade",
+					"ability": "Banshee Sonic Defense"
 				}
 			},
 			{
@@ -128,6 +146,12 @@
 					"secondary": 1366019472,
 					"gadget": 127363389074,
 					"ability": 133651069348
+				},
+				"loadoutNames": {
+					"primary": "P90",
+					"secondary": "P9",
+					"gadget": "Proximity Alarm",
+					"ability": "Armor Pack"
 				}
 			},
 			{
@@ -150,6 +174,12 @@
 					"secondary": 38581443676,
 					"gadget": 243267468233,
 					"ability": 201523838512
+				},
+				"loadoutNames": {
+					"primary": "Mk 14 EBR",
+					"secondary": "PRB92",
+					"gadget": "Bulletproof Camera",
+					"ability": "Surya Laser Gate"
 				}
 			},
 			{
@@ -168,6 +198,12 @@
 					"secondary": 39149214668,
 					"gadget": 133651070288,
 					"ability": 133651069276
+				},
+				"loadoutNames": {
+					"primary": "Type-89",
+					"secondary": "Bearing 9",
+					"gadget": "Stun Grenade",
+					"ability": "X-KAIROS"
 				}
 			},
 			{
@@ -185,6 +221,11 @@
 					"primary": 133651069198,
 					"secondary": 1366019496,
 					"gadget": 133651070312
+				},
+				"loadoutNames": {
+					"primary": "G52-Tactical Shield",
+					"secondary": "P12",
+					"gadget": "Smoke Grenade"
 				}
 			},
 			{
@@ -203,6 +244,12 @@
 					"secondary": 1366019472,
 					"gadget": 133651070306,
 					"ability": 201523838482
+				},
+				"loadoutNames": {
+					"primary": "AK-12",
+					"secondary": "P9",
+					"gadget": "Breach Charge",
+					"ability": "S.E.L.M.A. Aqua Breacher"
 				}
 			},
 			{
@@ -221,6 +268,12 @@
 					"secondary": 139558931725,
 					"gadget": 133651070312,
 					"ability": 288200866756
+				},
+				"loadoutNames": {
+					"primary": "CAMRS",
+					"secondary": "Super Shorty",
+					"gadget": "Smoke Grenade",
+					"ability": "Kludge Drone"
 				}
 			},
 			{
@@ -239,6 +292,12 @@
 					"secondary": 350658628377,
 					"gadget": 133651070240,
 					"ability": 133651069312
+				},
+				"loadoutNames": {
+					"primary": "V308",
+					"secondary": "GONNE-6",
+					"gadget": "Claymore",
+					"ability": "EE-ONE-D"
 				}
 			}
 		],
@@ -308,7 +367,8 @@
 			"phase": "Action",
 			"elapsedSeconds": 108,
 			"weaponID": 1366019640,
-			"weaponSlot": "primary"
+			"weaponSlot": "primary",
+			"weaponName": "UMP45"
 		},
 		{
 			"type": {
@@ -323,7 +383,8 @@
 			"phase": "Action",
 			"elapsedSeconds": 127,
 			"weaponID": 78526932091,
-			"weaponSlot": "primary"
+			"weaponSlot": "primary",
+			"weaponName": "Mk 14 EBR"
 		},
 		{
 			"type": {
@@ -338,7 +399,8 @@
 			"phase": "Action",
 			"elapsedSeconds": 134,
 			"weaponID": 1366019604,
-			"weaponSlot": "primary"
+			"weaponSlot": "primary",
+			"weaponName": "MP5"
 		},
 		{
 			"type": {
@@ -353,7 +415,8 @@
 			"phase": "Action",
 			"elapsedSeconds": 139,
 			"weaponID": 39149214704,
-			"weaponSlot": "primary"
+			"weaponSlot": "primary",
+			"weaponName": "Type-89"
 		},
 		{
 			"type": {
@@ -368,7 +431,8 @@
 			"phase": "Action",
 			"elapsedSeconds": 139,
 			"weaponID": 78526932091,
-			"weaponSlot": "primary"
+			"weaponSlot": "primary",
+			"weaponName": "Mk 14 EBR"
 		},
 		{
 			"type": {
@@ -383,7 +447,8 @@
 			"phase": "Action",
 			"elapsedSeconds": 142,
 			"weaponID": 55586802030,
-			"weaponSlot": "primary"
+			"weaponSlot": "primary",
+			"weaponName": "V308"
 		},
 		{
 			"type": {
@@ -398,7 +463,8 @@
 			"phase": "Action",
 			"elapsedSeconds": 144,
 			"weaponID": 168013421941,
-			"weaponSlot": "primary"
+			"weaponSlot": "primary",
+			"weaponName": "Commando 9"
 		}
 	]
 }

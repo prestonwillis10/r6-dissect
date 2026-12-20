@@ -10,8 +10,8 @@ import (
 //
 // Items are identified by the game's asset IDs, which are stable across
 // seasons (e.g. the P12 is 1366019496 in both Y8S1 and Y11S2). The same
-// weapon has the same ID on every operator who can equip it. Names are
-// not resolved, as there is no reliable lookup table.
+// weapon has the same ID on every operator who can equip it. The round JSON
+// includes loadoutNames for IDs found in dissect/data/items.tsv.
 type Loadout struct {
 	Primary   uint64 `json:"primary,omitempty"`   // primary weapon (or shield)
 	Secondary uint64 `json:"secondary,omitempty"` // secondary weapon
@@ -290,7 +290,9 @@ func (r *Reader) applyLoadouts() {
 			Gadget:    asset(4),
 		}
 		if l != (Loadout{}) {
-			r.Header.Players[i].Loadout = &l
+			p := &r.Header.Players[i]
+			p.Loadout = &l
+			p.LoadoutNames = l.Names()
 		}
 	}
 }
@@ -325,15 +327,17 @@ func (l *Loadout) Slot(asset uint64) WeaponSlot {
 	return ""
 }
 
-// classifyKillWeapons sets each Kill's WeaponSlot from the loadout of the player the kill packet
-// names (the finisher). When reconciliation credited the kill to the downer, that is not the
-// Username. It runs after applyLoadouts.
+// classifyKillWeapons looks up the name of each Kill's weapon and sets WeaponSlot from the
+// finisher's loadout. When reconciliation credits the kill to the downer, the finisher can
+// differ from Username. It runs after applyLoadouts.
 func (r *Reader) classifyKillWeapons() {
 	for i := range r.MatchFeedback {
 		u := &r.MatchFeedback[i]
 		if u.Type != Kill {
 			continue
 		}
+		item, _ := LookupItem(u.WeaponID)
+		u.WeaponName = item.Name
 		killer := u.feedKiller
 		if killer == "" {
 			killer = u.Username

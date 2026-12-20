@@ -62,6 +62,12 @@
 					"secondary": 39149216440,
 					"gadget": 127363389074,
 					"ability": 133651069324
+				},
+				"loadoutNames": {
+					"primary": "Vector .45 ACP",
+					"secondary": "ITA12S",
+					"gadget": "Proximity Alarm",
+					"ability": "Black Mirror"
 				}
 			},
 			{
@@ -84,6 +90,12 @@
 					"secondary": 68967567430,
 					"gadget": 133651070318,
 					"ability": 201523838488
+				},
+				"loadoutNames": {
+					"primary": "MP5",
+					"secondary": "RG15",
+					"gadget": "Impact Grenade",
+					"ability": "Banshee Sonic Defense"
 				}
 			},
 			{
@@ -106,6 +118,12 @@
 					"secondary": 34160268720,
 					"gadget": 133651070318,
 					"ability": 375628878643
+				},
+				"loadoutNames": {
+					"primary": "9x19VSN",
+					"secondary": "D-50",
+					"gadget": "Impact Grenade",
+					"ability": "Kiba Barrier"
 				}
 			},
 			{
@@ -128,6 +146,12 @@
 					"secondary": 38581443676,
 					"gadget": 243267468233,
 					"ability": 201523838512
+				},
+				"loadoutNames": {
+					"primary": "P10 RONI",
+					"secondary": "PRB92",
+					"gadget": "Bulletproof Camera",
+					"ability": "Surya Laser Gate"
 				}
 			},
 			{
@@ -150,6 +174,12 @@
 					"secondary": 68967567430,
 					"gadget": 133651070258,
 					"ability": 133651070252
+				},
+				"loadoutNames": {
+					"primary": "Scorpion EVO 3 A1",
+					"secondary": "RG15",
+					"gadget": "Barbed Wire",
+					"ability": "Grzmot Mine"
 				}
 			},
 			{
@@ -168,6 +198,12 @@
 					"secondary": 1366019472,
 					"gadget": 133651070240,
 					"ability": 201523838482
+				},
+				"loadoutNames": {
+					"primary": "AK-12",
+					"secondary": "P9",
+					"gadget": "Claymore",
+					"ability": "S.E.L.M.A. Aqua Breacher"
 				}
 			},
 			{
@@ -186,6 +222,12 @@
 					"secondary": 1366019448,
 					"gadget": 133651070306,
 					"ability": 133651069180
+				},
+				"loadoutNames": {
+					"primary": "R4-C",
+					"secondary": "M45 MEUSOC",
+					"gadget": "Breach Charge",
+					"ability": "Breaching Round"
 				}
 			},
 			{
@@ -203,6 +245,11 @@
 					"primary": 133651069198,
 					"secondary": 1366019496,
 					"gadget": 133651070306
+				},
+				"loadoutNames": {
+					"primary": "G52-Tactical Shield",
+					"secondary": "P12",
+					"gadget": "Breach Charge"
 				}
 			},
 			{
@@ -221,6 +268,12 @@
 					"secondary": 39149216440,
 					"gadget": 133651070288,
 					"ability": 201523838446
+				},
+				"loadoutNames": {
+					"primary": "G8A1",
+					"secondary": "ITA12S",
+					"gadget": "Stun Grenade",
+					"ability": "Garra Hook"
 				}
 			},
 			{
@@ -239,6 +292,12 @@
 					"secondary": 1366019460,
 					"gadget": 387197346354,
 					"ability": 288200867379
+				},
+				"loadoutNames": {
+					"primary": "556XI",
+					"secondary": "PMM",
+					"gadget": "Impact EMP Grenade",
+					"ability": "Talon-8 Clear Shield"
 				}
 			}
 		],
@@ -308,7 +367,8 @@
 			"phase": "Action",
 			"elapsedSeconds": 31,
 			"weaponID": 44316587819,
-			"weaponSlot": "primary"
+			"weaponSlot": "primary",
+			"weaponName": "Vector .45 ACP"
 		},
 		{
 			"type": {
@@ -323,7 +383,8 @@
 			"phase": "Action",
 			"elapsedSeconds": 38,
 			"weaponID": 1366019604,
-			"weaponSlot": "primary"
+			"weaponSlot": "primary",
+			"weaponName": "MP5"
 		},
 		{
 			"type": {
@@ -338,7 +399,8 @@
 			"phase": "Action",
 			"elapsedSeconds": 39,
 			"weaponID": 44316587819,
-			"weaponSlot": "primary"
+			"weaponSlot": "primary",
+			"weaponName": "Vector .45 ACP"
 		},
 		{
 			"type": {
@@ -353,7 +415,8 @@
 			"phase": "Action",
 			"elapsedSeconds": 55,
 			"weaponID": 1366019316,
-			"weaponSlot": "primary"
+			"weaponSlot": "primary",
+			"weaponName": "R4-C"
 		},
 		{
 			"type": {
@@ -368,7 +431,8 @@
 			"phase": "Action",
 			"elapsedSeconds": 59,
 			"weaponID": 1366019220,
-			"weaponSlot": "primary"
+			"weaponSlot": "primary",
+			"weaponName": "AK-12"
 		},
 		{
 			"type": {
@@ -383,7 +447,8 @@
 			"phase": "Action",
 			"elapsedSeconds": 73,
 			"weaponID": 68967567508,
-			"weaponSlot": "primary"
+			"weaponSlot": "primary",
+			"weaponName": "Scorpion EVO 3 A1"
 		},
 		{
 			"type": {
@@ -398,7 +463,8 @@
 			"phase": "Action",
 			"elapsedSeconds": 79,
 			"weaponID": 44316587819,
-			"weaponSlot": "primary"
+			"weaponSlot": "primary",
+			"weaponName": "Vector .45 ACP"
 		}
 	]
 }
