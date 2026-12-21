@@ -14,13 +14,6 @@ import (
 	"github.com/redraskal/r6-dissect/dissect/wire"
 )
 
-// HUD ids that pass only the CRC check; dissect/hudstats.go holds the same numbers.
-var (
-	hudClassWeapon = wire.ClassID{0x0e, 0xaa, 0x2b, 0xe0} // WeaponViewModel
-	hudClassGadget = wire.ClassID{0x9f, 0x44, 0x69, 0x0a} // GadgetViewModel
-	hudFieldAlt    = wire.FieldID{0x2f, 0x4c, 0x6e, 0x7b} // AltAmmoVM
-)
-
 // hudWidths is the value width of each field the HUD stats tracker reads.
 var hudWidths = map[wire.FieldID]int{
 	wire.FieldHealth: 4, wire.FieldMaxHealth: 4, wire.FieldPlayerLifeState: 4, wire.FieldDamageTakenEvent: 1,
@@ -28,9 +21,11 @@ var hudWidths = map[wire.FieldID]int{
 	wire.FieldTeam0RoundState: 4, wire.FieldTeam1RoundState: 4,
 }
 
-// wireHUD is an independent recount from dissect/wire tokens, walking the HUD tree top-down from
-// each bound PlayerViewModel object and keeping, at every level, the last reference of each field.
-// The tracker resolves bottom-up; the two readings must agree.
+// wireHUD is an independent recount from dissect/wire tokens over every ammunition object of a
+// player, replaced or not: each object whose references, followed up from the one that last targeted
+// it, reach a PlayerViewModel object bound to a header player, with every stream write made while
+// that binding holds. The tracker counts only the writes its player owns at their tick; on the
+// rounds read the two must agree, so no shot is lost to a replaced object.
 type wireHUD struct {
 	shots     [][3]int   // per header index: rounds fired from the primary, secondary and ability slots
 	shotTicks [][]uint32 // per header index: the ticks of its counted falls
@@ -38,7 +33,7 @@ type wireHUD struct {
 	rawFalls  int        // falls of 1 to 5, resets included
 	large     int        // falls over 5 that are not resets
 	resets    int        // falls undone by a rise in their tick, or with a MagazineSize write there
-	shared    int        // objects two slots reach
+	shared    int        // ammunition objects referenced by two objects
 	values    int        // values of a read field on a resolved object
 	badWidth  int        // of those, values of another width
 }
@@ -57,8 +52,15 @@ func recountHUD(b []byte, players []dissect.Player) (wireHUD, error) {
 	pre, _ := wire.ParsePrelude(b)
 	g := wire.NewGraph()
 	var toks []hudTok
+	referrers := map[wire.Handle]map[wire.Handle]bool{} // target → every object that referenced it
 	keep := func(tick uint32, prelude bool, t wire.Token) {
 		g.Add(tick, t)
+		if t.Op.IsRef() && !t.Target.IsNull() {
+			if referrers[t.Target] == nil {
+				referrers[t.Target] = map[wire.Handle]bool{}
+			}
+			referrers[t.Target][t.Object] = true
+		}
 		if t.Op.IsValue() {
 			if _, read := hudWidths[t.Field]; read || t.Field == wire.FieldOnlinePlayerID {
 				toks = append(toks, hudTok{tick, prelude, wire.Token{Object: t.Object, Field: t.Field, Value: append([]byte(nil), t.Value...)}})
@@ -70,70 +72,75 @@ func recountHUD(b []byte, players []dissect.Player) (wireHUD, error) {
 		return wireHUD{}, err
 	}
 
-	// Bind: a PlayerViewModel object carrying a header player's account id.
+	// Bind: a PlayerViewModel object carrying a header player's account id. A second, different
+	// account ends the binding at its tick; the writes from that tick on belong to no one.
 	held := map[uint64]int{}
 	for _, p := range players {
 		held[p.ID]++
 	}
-	playerObj := map[int]wire.Handle{}
+	type binding struct {
+		player int
+		ended  bool
+		end    uint32
+	}
+	bound := map[wire.Handle]*binding{}
+	accounts := map[wire.Handle]uint64{}
 	for _, x := range toks {
 		if x.t.Field != wire.FieldOnlinePlayerID || len(x.t.Value) != 8 {
 			continue
 		}
-		id := binary.LittleEndian.Uint64(x.t.Value)
+		obj, id := x.t.Object, binary.LittleEndian.Uint64(x.t.Value)
+		if id == 0 {
+			continue
+		}
+		if prev, seen := accounts[obj]; seen {
+			if b := bound[obj]; prev != id && b != nil && !b.ended {
+				b.ended, b.end = true, x.tick
+			}
+			continue
+		}
+		accounts[obj] = id
+		if c, _ := g.Class(obj); c != wire.ClassPlayerViewModel || held[id] != 1 {
+			continue
+		}
 		for i, p := range players {
-			c, _ := g.Class(x.t.Object)
-			if _, done := playerObj[i]; !done && id != 0 && p.ID == id && held[id] == 1 && c == wire.ClassPlayerViewModel {
-				playerObj[i] = x.t.Object
+			if p.ID == id {
+				bound[obj] = &binding{player: i}
 			}
 		}
 	}
-	// Walk down: the last reference of each field, with the class that field expects.
-	last := func(owner wire.Handle, f wire.FieldID) (wire.Edge, bool) {
-		var e wire.Edge
-		found := false
-		for _, c := range g.Children(owner) {
-			if c.Field == f {
-				e, found = c, true
-			}
-		}
-		return e, found
-	}
+	// Walk up from every object: the references that last targeted it and each object above, to a
+	// bound PlayerViewModel object within 16 steps. The lowest slot field on the way is its slot.
+	slotOf := map[wire.FieldID]int{wire.FieldPrimaryWeaponVM: 0, wire.FieldSecondaryWeaponVM: 1, wire.FieldOperatorAbilityVM: 2, wire.FieldSecondaryGadgetVM: 3}
 	type owner struct {
-		player, slot int         // slot: 0 primary, 1 secondary, 2 ability, 3 secondary gadget, -1 life
-		via          wire.Handle // the object whose reference reached this one
+		player, slot int // slot: 0 primary, 1 secondary, 2 ability, 3 secondary gadget, -1 none
+		b            *binding
+	}
+	ownerOf := func(obj wire.Handle) (owner, bool) {
+		o := owner{slot: -1}
+		for range 16 {
+			e, ok := g.Parent(obj)
+			if !ok {
+				return owner{}, false
+			}
+			if s, isSlot := slotOf[e.Field]; isSlot && o.slot < 0 {
+				o.slot = s
+			}
+			if obj = e.Owner; bound[obj] != nil {
+				o.player, o.b = bound[obj].player, bound[obj]
+				return o, true
+			}
+		}
+		return owner{}, false
 	}
 	owners := map[wire.Handle]owner{}
 	out := wireHUD{shots: make([][3]int, len(players)), shotTicks: make([][]uint32, len(players))}
-	// claim gives obj to o. An object two slots reach (an ability fired through a weapon's
-	// alternate ammunition) belongs to the one that referenced it last.
-	claim := func(obj wire.Handle, o owner) {
-		if prev, seen := owners[obj]; seen {
-			out.shared++
-			if p, _ := g.Parent(obj); p.Owner != o.via {
-				o = prev
-			}
-		}
-		owners[obj] = o
-	}
-	slots := []wire.FieldID{wire.FieldPrimaryWeaponVM, wire.FieldSecondaryWeaponVM, wire.FieldOperatorAbilityVM, wire.FieldSecondaryGadgetVM}
-	for i, pl := range playerObj {
-		if e, ok := last(pl, wire.FieldPlayerLifeVM); ok && e.Class == wire.ClassPlayerLifeViewModel {
-			claim(e.Target, owner{i, -1, pl})
-		}
-		lo, ok := last(pl, wire.FieldPlayerLoadoutVM)
-		if !ok {
-			continue
-		}
-		for s, f := range slots {
-			w, ok := last(lo.Target, f)
-			if !ok || !(w.Class == hudClassGadget || w.Class == hudClassWeapon && s != 3) {
-				continue
-			}
-			claim(w.Target, owner{i, s, lo.Target})
-			for _, af := range []wire.FieldID{wire.FieldPrimaryAmmoVM, hudFieldAlt} {
-				if a, ok := last(w.Target, af); ok && a.Class == wire.ClassWeaponAmmoViewModel {
-					claim(a.Target, owner{i, s, w.Target})
+	for _, x := range toks {
+		if _, seen := owners[x.t.Object]; !seen {
+			if o, ok := ownerOf(x.t.Object); ok {
+				owners[x.t.Object] = o
+				if c, _ := g.Class(x.t.Object); c == wire.ClassWeaponAmmoViewModel && len(referrers[x.t.Object]) > 1 {
+					out.shared++
 				}
 			}
 		}
@@ -152,7 +159,8 @@ func recountHUD(b []byte, players []dissect.Player) (wireHUD, error) {
 			out.badWidth++
 			continue
 		}
-		if x.prelude || o.slot < 0 {
+		c, _ := g.Class(x.t.Object)
+		if x.prelude || o.slot < 0 || c != wire.ClassWeaponAmmoViewModel || o.b.ended && x.tick >= o.b.end {
 			continue
 		}
 		switch x.t.Field {
@@ -274,13 +282,13 @@ func (s hudScore) String() string {
 	sort.Strings(codes)
 	return fmt.Sprintf("deaths %d of %d within 0.5 s (rotated %d); downs %d of %d (rotated %d); killer fired within 3 s before %d of %d kills (rotated %d); "+
 		"hits %d, gadgets %d, abilities %d, reloads %d, shots %d; shot events %d of %d falls of 1-5 (%d resets, %d larger falls); "+
-		"%d values read, %d of another width; %d objects two slots reach; codes {%s}",
+		"%d values read, %d of another width; %d ammunition objects two objects reference; codes {%s}",
 		s.deathsMatched, s.deaths, s.rotDeaths, s.downsMatched, s.downs, s.rotDowns, s.killerFired, s.kills, s.rotKillerFired,
 		s.hits, s.gadgets, s.abilities, s.reloads, s.shots, s.events, s.rawFalls, s.resets, s.large, s.values, s.bad, s.shared, strings.Join(codes, ", "))
 }
 
 // checkHUDRound checks one Y11 round: a hud row per player whose slots sum to shotsFired and whose
-// shots equal the independent recount; a result code per team that agrees with the header; a dead
+// shots, per slot, equal the recount over every ammunition object of the player (wireHUD); a result code per team that agrees with the header; a dead
 // sample per Kill or Death victim and a downed one per DBNO within 0.5 s; a hit for each player
 // whose health drops in the action phase. It counts the figures of the Acceptance floors.
 func checkHUDRound(h hudRound) (s hudScore) {

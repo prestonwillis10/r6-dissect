@@ -101,6 +101,12 @@ func TestHUDResolve(t *testing.T) {
 	feed(0, refTok(pl, wire.FieldPlayerLifeVM, life2, wire.ClassPlayerLifeViewModel))
 	feed(0, refTok(pl2, wire.FieldPlayerLifeVM, shell, classShellLifeViewModel))
 	feed(0, refTok(unbound, wire.FieldPlayerLifeVM, unboundLife, wire.ClassPlayerLifeViewModel))
+	// The previous round's loadout: each reference below it stays its owner's last, but the loadout
+	// itself is replaced in the prelude, so nothing under it is held at any tick.
+	prevLoadout, prevWeapon, prevAmmo := hnd(50), hnd(51), hnd(52)
+	feed(0, refTok(pl, wire.FieldPlayerLoadoutVM, prevLoadout, testClass))
+	feed(0, refTok(prevLoadout, wire.FieldPrimaryWeaponVM, prevWeapon, classWeaponViewModel))
+	feed(0, refTok(prevWeapon, wire.FieldPrimaryAmmoVM, prevAmmo, wire.ClassWeaponAmmoViewModel))
 	feed(0, refTok(pl, wire.FieldPlayerLoadoutVM, loadout, testClass))
 	feed(0, refTok(loadout, wire.FieldOperatorAbilityVM, ability, classWeaponViewModel))
 	feed(0, refTok(loadout, wire.FieldSecondaryGadgetVM, gadget, classGadgetViewModel))
@@ -120,7 +126,7 @@ func TestHUDResolve(t *testing.T) {
 	for _, o := range []wire.Handle{life1, life2, shell, unboundLife} {
 		feed(9, u32Tok(o, wire.FieldHealth, 100))
 	}
-	for _, o := range []wire.Handle{abilityAmmo, oldAmmo, altAmmo, shared} {
+	for _, o := range []wire.Handle{abilityAmmo, oldAmmo, altAmmo, shared, prevAmmo} {
 		feed(9, u32Tok(o, wire.FieldAmmoInWeapon, 3))
 	}
 	feed(9, valTok(ability, wire.FieldIsReloading, []byte{1}))
@@ -140,7 +146,7 @@ func TestHUDResolve(t *testing.T) {
 			t.Errorf("%s resolves to %+v, %v; want %+v", h, g, ok, w)
 		}
 	}
-	for _, h := range []wire.Handle{life1, shell, unboundLife, oldAmmo} {
+	for _, h := range []wire.Handle{life1, shell, unboundLife, oldAmmo, prevAmmo} {
 		if g, ok := got[h]; ok {
 			t.Errorf("%s resolves to %+v; want nothing", h, g)
 		}
@@ -148,6 +154,77 @@ func TestHUDResolve(t *testing.T) {
 	if len(got) != len(want) {
 		t.Errorf("%d objects resolve, want %d: %+v", len(got), len(want), got)
 	}
+
+	// P1's primary weapon, its ammunition, its secondary gadget and its life are given new objects in
+	// the action phase, as a Skopós player's are. What the first objects carried before that tick
+	// stays P1's; what they carry in it and after belongs to no one.
+	t.Run("objects replaced mid-stream", func(t *testing.T) {
+		const swap = 300
+		s := newHUDRound()
+		pl, loadout := hnd(100), hnd(101)
+		weapon, ammo, gadget, life := hnd(910), hnd(911), hnd(912), hnd(913)
+		for _, l := range s.life {
+			s.u32(0, l, wire.FieldHealth, 100)
+			s.u32(0, l, wire.FieldMaxHealth, 100)
+			s.u32(0, l, wire.FieldPlayerLifeState, 0)
+		}
+		s.run(func() {
+			for k, v := range []uint32{30, 29, 27} { // 3 shots from the first ammunition object
+				s.u32(uint32(200+k), s.ammo[0], wire.FieldAmmoInWeapon, v)
+			}
+			s.feed(210, valTok(s.weapon[0], wire.FieldIsReloading, []byte{1})) // 1 reload
+			s.u32(220, s.gadget[0], wire.FieldAmmo, 2)
+			s.u32(221, s.gadget[0], wire.FieldAmmo, 1) // 1 use
+			s.feed(230, valTok(s.life[0], wire.FieldDamageTakenEvent, []byte{1}))
+			s.u32(230, s.life[0], wire.FieldHealth, 80)
+
+			s.feed(swap, refTok(loadout, wire.FieldPrimaryWeaponVM, weapon, classWeaponViewModel))
+			s.feed(swap, refTok(weapon, wire.FieldPrimaryAmmoVM, ammo, wire.ClassWeaponAmmoViewModel))
+			s.feed(swap, refTok(loadout, wire.FieldSecondaryGadgetVM, gadget, classGadgetViewModel))
+			s.feed(swap, refTok(pl, wire.FieldPlayerLifeVM, life, wire.ClassPlayerLifeViewModel))
+			s.u32(swap, life, wire.FieldHealth, 100)
+			s.u32(swap, life, wire.FieldMaxHealth, 100)
+			s.u32(swap, life, wire.FieldPlayerLifeState, 0)
+
+			// No one's: the first objects in the replacement's tick and after.
+			s.u32(swap, s.ammo[0], wire.FieldAmmoInWeapon, 26)
+			s.u32(swap+5, s.ammo[0], wire.FieldAmmoInWeapon, 25)
+			s.feed(swap+5, valTok(s.weapon[0], wire.FieldIsReloading, []byte{0}))
+			s.feed(swap+6, valTok(s.weapon[0], wire.FieldIsReloading, []byte{1}))
+			s.u32(swap+5, s.gadget[0], wire.FieldAmmo, 0)
+			s.feed(swap+5, valTok(s.life[0], wire.FieldDamageTakenEvent, []byte{1}))
+			s.u32(swap+5, s.life[0], wire.FieldHealth, 0)
+
+			for k, v := range []uint32{20, 19, 17} { // 3 shots from the new ammunition object
+				s.u32(uint32(swap+10+k), ammo, wire.FieldAmmoInWeapon, v)
+			}
+			s.feed(swap+20, valTok(weapon, wire.FieldIsReloading, []byte{1})) // 1 reload
+			s.u32(swap+30, gadget, wire.FieldAmmo, 3)
+			s.u32(swap+31, gadget, wire.FieldAmmo, 2) // 1 use
+			s.feed(swap+40, valTok(life, wire.FieldDamageTakenEvent, []byte{1}))
+			s.u32(swap+40, life, wire.FieldHealth, 60)
+		})
+		want := []*PlayerHUDStats{
+			{ShotsFired: 6, ShotsPrimary: 6, Reloads: 2, GadgetsUsed: 2, HitsTaken: 2},
+			{},
+		}
+		for i, w := range want {
+			if got := s.p.r.Header.Players[i].hud; !reflect.DeepEqual(got, w) {
+				t.Errorf("player %d: hud %+v, want %+v", i, got, w)
+			}
+		}
+		var got []string
+		if s.p.tl.Health != nil {
+			for _, x := range s.p.tl.Health.Samples {
+				if x.Player == "P1" {
+					got = append(got, fmt.Sprintf("%d %d %s", x.Tick, x.Health, x.State))
+				}
+			}
+		}
+		if want := []string{"100 100 alive", "230 80 alive", "300 100 alive", "340 60 alive"}; !slices.Equal(got, want) {
+			t.Errorf("P1 samples\n got %q\nwant %q", got, want)
+		}
+	})
 }
 
 // TestHUDStats_SecondAccount: when P1's PlayerViewModel object is given a second account in the
