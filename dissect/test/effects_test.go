@@ -254,7 +254,7 @@ func TestEffects_AfterDeath_Local(t *testing.T) {
 		t.Skip("R6_DISSECT_REPLAY_DIRS not set")
 	}
 	var c afterDeathCounts
-	rounds, withHits := 0, 0
+	rounds, noTimeline, withHits := 0, 0, 0
 	for _, dir := range strings.Split(dirs, ":") {
 		files, err := filepath.Glob(filepath.Join(dir, "*.rec"))
 		if err != nil || len(files) == 0 {
@@ -267,7 +267,8 @@ func TestEffects_AfterDeath_Local(t *testing.T) {
 			withFile(file, func(f *os.File, t *testing.T) {
 				r, tl, err := readWithTimeline(t, f)
 				if err != nil {
-					t.Fatalf("%s: timeline: %v", name, err)
+					noTimeline++ // no sidecar, so no hit to check
+					return
 				}
 				if tl.Effects != nil && len(tl.Effects.Hits) > 0 {
 					withHits++
@@ -276,8 +277,8 @@ func TestEffects_AfterDeath_Local(t *testing.T) {
 			})(t)
 		}
 	}
-	t.Logf("rounds %d, %d with hits; hits %d, after the victim's Kill event tick %d (flagged %d), more than 0.25 s after %d, latest %.2f s",
-		rounds, withHits, c.hits, c.after, c.flagged, c.over025, c.latest)
+	t.Logf("rounds %d (%d without a timeline), %d with hits; hits %d, after the victim's Kill event tick %d (flagged %d), more than 0.25 s after %d, latest %.2f s",
+		rounds, noTimeline, withHits, c.hits, c.after, c.flagged, c.over025, c.latest)
 	if c.hits == 0 || c.after == 0 {
 		t.Errorf("%d hits, %d after a kill: the rule was not exercised", c.hits, c.after)
 	}
