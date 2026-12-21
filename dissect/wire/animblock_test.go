@@ -75,6 +75,24 @@ func TestFindAnimBlock_Synthetic(t *testing.T) {
 		t.Errorf("two blocks: %+v, %v; want the first", got, ok)
 	}
 
+	good := []struct {
+		name string
+		data []byte
+		want wire.AnimBlock
+	}{
+		{"length prefix begins the payload", goodAnimBlock(animS2),
+			wire.AnimBlock{Offset: 2, Len: 717, Vars: 182, Schema: wire.AnimY11S2}},
+		{"minimum length fills the payload", animBlockBytes(zerosCRC(1), 100, 72, 16),
+			wire.AnimBlock{Offset: 2, Len: 100, Vars: 1, Schema: wire.AnimSchema(zerosCRC(1))}},
+		{"maximum variable count", animBlockBytes(zerosCRC(512), 722, 694, 16),
+			wire.AnimBlock{Offset: 2, Len: 722, Vars: 512, Schema: wire.AnimSchema(zerosCRC(512))}},
+	}
+	for _, tc := range good {
+		if got, ok := wire.FindAnimBlock(tc.data); !ok || got != tc.want {
+			t.Errorf("%s: found %+v, %v; want %+v, true", tc.name, got, ok, tc.want)
+		}
+	}
+
 	long := goodAnimBlockN(723) // a consistent 723-byte block
 	bad := []struct {
 		name string

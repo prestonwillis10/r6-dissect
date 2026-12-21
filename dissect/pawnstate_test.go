@@ -271,9 +271,10 @@ func TestPawnStateTracker_Additive(t *testing.T) {
 	if len(paths) != 5 {
 		t.Fatalf("%d Y11S2/Y11S3 fixtures, want 5", len(paths))
 	}
+	saved := wireTrackers
+	t.Cleanup(func() { wireTrackers = saved })
 	for _, path := range paths {
 		r1 := readFixtureRound(t, path, true)
-		saved := wireTrackers
 		var kept []wireTrackerReg
 		for _, reg := range saved {
 			if reg.order != 72 {
