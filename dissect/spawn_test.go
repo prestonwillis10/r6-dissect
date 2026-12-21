@@ -117,6 +117,16 @@ func TestSpawnTracker(t *testing.T) {
 		{"a round with no Action phase", func(s *spawnSetup) { s.noAction = true }, func(s *spawnSetup) { s.vote(50, "B") }, "classic"},
 		{"clock values in the prelude start no phase", func(s *spawnSetup) { s.preludeClock = true }, func(s *spawnSetup) { s.vote(50, "B") }, "B"},
 		{"no HUD players", func(s *spawnSetup) { s.noPlayers = true }, func(s *spawnSetup) { s.vote(50, "B") }, "classic"},
+		{"a vote change before a second account in the action phase counts", nil, func(s *spawnSetup) {
+			s.vote(50, "B")
+			s.feed(150, accountTok(s.obj, 999))
+		}, "B"},
+		{"a vote from the second account's tick on is no one's", nil, func(s *spawnSetup) {
+			s.vote(50, "B")
+			s.vote(70, "C") // in that tick, written before it
+			s.feed(70, accountTok(s.obj, 999))
+			s.vote(80, "D")
+		}, "B"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

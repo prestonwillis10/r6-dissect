@@ -144,8 +144,9 @@ func (t *hudStatsTracker) hud(tick uint32, prelude bool, tk wire.Token) {
 }
 
 // finish sets each team's result code, then Header.Players[i].hud for every player bound to a
-// PlayerViewModel object and, when the timeline is on, the health samples. It does nothing when the
-// HUD players tracker failed or bound no player; without an Action phase it sets only the codes.
+// PlayerViewModel object and, when the timeline is on, the health samples. A binding a second account
+// ended counts only the writes before its end. It does nothing when the HUD players tracker failed or
+// bound no player; without an Action phase it sets only the codes.
 func (t *hudStatsTracker) finish(p *wirePass) {
 	if p.players == nil {
 		return
@@ -154,7 +155,7 @@ func (t *hudStatsTracker) finish(p *wirePass) {
 	bound := make([]bool, len(players))
 	anyBound := false
 	for i := range players {
-		_, bound[i] = t.h.playerObject(i)
+		_, bound[i] = t.h.playerBinding(i)
 		anyBound = anyBound || bound[i]
 	}
 	if !anyBound {
@@ -168,7 +169,14 @@ func (t *hudStatsTracker) finish(p *wirePass) {
 	g := t.h.graph()
 	stats := make([]PlayerHUDStats, len(players))
 	t.lifeOf = map[int]wire.Handle{}
-	for obj, o := range t.resolve(g) {
+	owners := t.resolve(g)
+	for obj, o := range owners {
+		// An object resolves through an ended binding only when it is its player's binding.
+		if b, _ := t.h.playerBinding(o.Player); b.ended {
+			t.writes[obj] = writesBefore(t.writes[obj], b)
+		}
+	}
+	for obj, o := range owners {
 		w, s := t.writes[obj], &stats[o.Player]
 		switch c, _ := g.Class(obj); c {
 		case wire.ClassWeaponAmmoViewModel:
@@ -321,13 +329,24 @@ func (t *hudStatsTracker) slotOwner(g *wire.Graph, e wire.Edge) (hudOwner, bool)
 	return t.playerAt(loadout.Owner, slot)
 }
 
-// playerAt resolves obj when it is a PlayerViewModel object bound to a header player.
+// playerAt resolves obj when it is a PlayerViewModel object bound to a header player, now or by a
+// binding a second account ended (hudPlayers.bindingOf).
 func (t *hudStatsTracker) playerAt(obj wire.Handle, slot hudSlot) (hudOwner, bool) {
-	if !t.h.isPlayerObject(obj) {
-		return hudOwner{}, false
+	b, ok := t.h.bindingOf(obj)
+	return hudOwner{Player: b.player, Slot: slot}, ok
+}
+
+// writesBefore returns the writes of fields that b covers.
+func writesBefore(fields map[wire.FieldID][]hudWrite, b binding) map[wire.FieldID][]hudWrite {
+	out := make(map[wire.FieldID][]hudWrite, len(fields))
+	for f, ws := range fields {
+		for _, w := range ws {
+			if b.covers(w.Tick) {
+				out[f] = append(out[f], w)
+			}
+		}
 	}
-	i, ok := t.h.playerOf(obj)
-	return hudOwner{Player: i, Slot: slot}, ok
+	return out
 }
 
 // lastLink returns the reference that last targeted h, ok when it is also the last reference its

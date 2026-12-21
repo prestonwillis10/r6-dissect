@@ -141,28 +141,91 @@ func TestHUDPlayers(t *testing.T) {
 			t.Errorf("17 steps: playerOf = %d", i)
 		}
 	})
-	t.Run("a handle given two accounts is bound to no one, with one warning", func(t *testing.T) {
+	t.Run("a second account ends the binding at its tick, with one warning", func(t *testing.T) {
 		p := hudPass(Y11S2, 101, 102)
 		tr := newHUDPlayers(p)
-		obj, other := hnd(40), hnd(41)
+		h := p.players
+		obj, child, other := hnd(40), hnd(41), hnd(42)
 		tr.hud(0, true, refTok(testRoot, testField, obj, wire.ClassPlayerViewModel))
 		tr.hud(0, true, accountTok(obj, 101))
 		tr.hud(0, true, accountTok(obj, 101)) // the same account again is no conflict
+		tr.hud(5, false, refTok(obj, testField, child, testClass))
+		if i, ok := h.playerOf(child); !ok || i != 0 {
+			t.Errorf("before the second account: playerOf(child) = %d, %v; want 0", i, ok)
+		}
 		tr.hud(9, false, accountTok(obj, 102))
 		tr.hud(9, false, accountTok(obj, 101))
 		tr.hud(0, true, refTok(testRoot, testField, other, wire.ClassPlayerViewModel))
 		tr.hud(10, false, accountTok(other, 999))
 		tr.hud(11, false, accountTok(other, 102))
-		for _, x := range []wire.Handle{obj, other} {
-			if i, ok := p.players.playerOf(x); ok {
+		// From the second account's tick on, the object and its subtree belong to no one.
+		for _, x := range []wire.Handle{obj, child, other} {
+			if i, ok := h.playerOf(x); ok {
 				t.Errorf("playerOf(%s) = %d", x, i)
 			}
 		}
-		if _, ok := p.players.playerObject(0); ok {
-			t.Error("playerObject(0) found the dropped object")
+		for i := range 2 {
+			if _, ok := h.playerObject(i); ok {
+				t.Errorf("playerObject(%d) found an object", i)
+			}
+		}
+		// What the object carried before that tick stays with the first account's player.
+		b, ok := h.playerBinding(0)
+		if !ok || b.obj != obj || b.player != 0 || !b.ended || b.end != 9 {
+			t.Fatalf("playerBinding(0) = %+v, %v; want obj, player 0, ended at 9", b, ok)
+		}
+		for tick, want := range map[uint32]bool{0: true, 5: true, 8: true, 9: false, 10: false} {
+			if b.covers(tick) != want {
+				t.Errorf("a write at tick %d belongs to player 0: %v, want %v", tick, !want, want)
+			}
+		}
+		if got, ok := h.bindingOf(obj); !ok || got != b {
+			t.Errorf("bindingOf(obj) = %+v, %v; want %+v", got, ok, b)
+		}
+		for _, x := range []wire.Handle{child, other} {
+			if got, ok := h.bindingOf(x); ok {
+				t.Errorf("bindingOf(%s) = %+v", x, got)
+			}
+		}
+		if b, ok := h.playerBinding(1); ok {
+			t.Errorf("the second account's player has a binding: %+v", b)
 		}
 		if len(p.r.Warnings) != 2 || !strings.Contains(p.r.Warnings[0].Error, "two accounts") {
 			t.Errorf("warnings %+v, want one per handle", p.r.Warnings)
+		}
+	})
+	t.Run("a second account in the prelude leaves no binding", func(t *testing.T) {
+		p := hudPass(Y11S2, 101, 102)
+		tr := newHUDPlayers(p)
+		obj := hnd(43)
+		tr.hud(0, true, refTok(testRoot, testField, obj, wire.ClassPlayerViewModel))
+		tr.hud(0, true, accountTok(obj, 101))
+		tr.hud(0, true, accountTok(obj, 102))
+		tr.(preludeFinisher).preludeDone(p)
+		if b, ok := p.players.playerBinding(0); ok {
+			t.Errorf("playerBinding(0) = %+v", b)
+		}
+		if b, ok := p.players.bindingOf(obj); ok {
+			t.Errorf("bindingOf(obj) = %+v", b)
+		}
+		if p.players.boundFromPrelude != 0 || len(p.r.Warnings) != 1 {
+			t.Errorf("boundFromPrelude %d, warnings %+v; want 0 and one", p.players.boundFromPrelude, p.r.Warnings)
+		}
+	})
+	t.Run("an ended binding stands in only for a player with no object bound now", func(t *testing.T) {
+		p := hudPass(Y11S2, 101)
+		tr := newHUDPlayers(p)
+		ended, kept := hnd(44), hnd(45)
+		for _, o := range []wire.Handle{ended, kept} {
+			tr.hud(0, true, refTok(testRoot, testField, o, wire.ClassPlayerViewModel))
+			tr.hud(0, true, accountTok(o, 101))
+		}
+		tr.hud(9, false, accountTok(ended, 999))
+		if b, ok := p.players.playerBinding(0); !ok || b.obj != kept || b.ended {
+			t.Errorf("playerBinding(0) = %+v, %v; want the object bound now", b, ok)
+		}
+		if b, ok := p.players.bindingOf(ended); ok {
+			t.Errorf("bindingOf(ended) = %+v", b)
 		}
 	})
 	t.Run("an id two header players hold binds no one", func(t *testing.T) {
