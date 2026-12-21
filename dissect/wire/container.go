@@ -162,19 +162,15 @@ func allZero(b []byte) bool {
 }
 
 // sniffPayload classifies one envelope payload. A payload that is 0x04 plus exactly four slots
-// (the grammar Blocks checks) is TLV whichever slots it fills; the 12-zero-byte rule (three empty
-// trailing slots) is kept ahead of the movement rule so no payload it classed changes class.
+// (the grammar Blocks checks) is TLV whichever slots it fills.
 func sniffPayload(p []byte) PayloadKind {
-	if len(p) >= 13 && p[0] == 0x04 && allZero(p[len(p)-12:]) {
+	if _, err := Blocks(Envelope{Payload: p}); err == nil {
 		return PayloadTLV
 	}
 	// u16 count, then record 0: handle8 u32 L tag4; tag = 6x 73 85 fe.
 	if len(p) >= 2+12+4 && binary.LittleEndian.Uint16(p) > 0 &&
 		p[2+8+4+1] == 0x73 && p[2+8+4+2] == 0x85 && p[2+8+4+3] == 0xfe {
 		return PayloadMovement
-	}
-	if _, err := Blocks(Envelope{Payload: p}); err == nil {
-		return PayloadTLV
 	}
 	return PayloadUnknown
 }
