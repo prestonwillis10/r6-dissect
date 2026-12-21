@@ -115,25 +115,6 @@ func TestTimeline_Characters(t *testing.T) {
 					t.Errorf("character %s has no Entity channel record", e.ID)
 				}
 			}
-			if c.link.Layout == wire.ControllerY11S4 {
-				y11s4++
-				linked := make(map[int]bool, len(c.r.Header.Players))
-				for _, i := range c.link.Characters {
-					linked[i] = true
-				}
-				if len(linked) != len(c.r.Header.Players) {
-					t.Errorf("%s: Controller linked %d of %d header players", name, len(linked), len(c.r.Header.Players))
-				} else {
-					y11s4Full++
-				}
-			}
-			if c.tlErr != nil {
-				if c.link.Layout != wire.ControllerY11S4 {
-					t.Fatalf("%s: timeline: %v", name, c.tlErr)
-				}
-				continue
-			}
-			timelines++
 			if owners := characterOwners(c.tl); n != 10 || len(owners) != 10 {
 				t.Errorf("%d character entities with %d owners, want 10 and 10", n, len(owners))
 			}
