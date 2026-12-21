@@ -1,7 +1,8 @@
 package dissect
 
-// TimelineRooms is the rooms players were in, read from the HUD. Changes are filled by rec-extract
-// section 08, Floors and the "lookup" changes by section 09. Nil until then.
+// TimelineRooms is the rooms players were in. The "observed" changes are the room names the HUD
+// showed (rec-extract section 08, Y11S2): it is nil when the round wrote no non-empty name, as on
+// Y11S3. Floors and the "lookup" changes are filled by section 09.
 type TimelineRooms struct {
 	Changes []TimelineRoomChange  `json:"changes"`
 	Floors  []TimelineFloorChange `json:"floors,omitempty"`
@@ -16,7 +17,10 @@ type TimelineFloorChange struct {
 	Status      string   `json:"status"`
 }
 
-// TimelineRoomChange is one change of the room a player is in.
+// TimelineRoomChange is one change of the room a player is in. An "observed" change is a new room
+// name the HUD showed for the player's body (Via "body") or for the drone or camera the player looks
+// through (Via "device"), as the game wrote it; Room "" means the HUD stopped showing a room (at death,
+// mostly). Names written before the action phase are kept, at tick 0 for the prelude.
 type TimelineRoomChange struct {
 	Tick        uint32   `json:"tick"`
 	TimeSeconds *float64 `json:"timeSeconds,omitempty"`

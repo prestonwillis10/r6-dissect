@@ -162,7 +162,24 @@ func TestTimeline_Timebase_NoTable(t *testing.T) {
 			t.Fatalf("no table: event %d has timeSeconds", i)
 		}
 	}
+	// positions (section 04) are sampled by recording time, so a round without the table has none
+	if tlGood.Positions == nil || tl.Positions != nil {
+		t.Fatalf("positions %v with the table, %v without, want present and absent", tlGood.Positions != nil, tl.Positions != nil)
+	}
+	tlGood.Positions = nil
+	if tl.Health == nil || tlGood.Health == nil {
+		t.Fatal("no health samples")
+	}
+	for i, s := range tl.Health.Samples {
+		if s.TimeSeconds != nil {
+			t.Fatalf("no table: health sample %d has timeSeconds", i)
+		}
+	}
 	tlGood.Clock.TicksPerSecond, tlGood.Clock.End.TimeSeconds = 0, nil
+	if tl.Watching != nil {
+		t.Fatal("watching is present without a frame table")
+	}
+	tlGood.Watching = nil // Watching requires the frame table.
 	for i := range tlGood.Events {
 		tlGood.Events[i].TimeSeconds = nil
 	}
@@ -173,6 +190,29 @@ func TestTimeline_Timebase_NoTable(t *testing.T) {
 		for i := range tlGood.Reinforcements.Events {
 			tlGood.Reinforcements.Events[i].TimeSeconds = nil
 		}
+	}
+	for i := range tlGood.Health.Samples {
+		tlGood.Health.Samples[i].TimeSeconds = nil
+	}
+	// Effects and hits (section 06) take their times from the table too.
+	if tl.Effects == nil || tlGood.Effects == nil {
+		t.Fatal("no effects")
+	}
+	for _, e := range tl.Effects.Events {
+		if e.TimeSeconds != nil || e.DurationSeconds != nil {
+			t.Fatalf("no table: effect at %d has timeSeconds or durationSeconds", e.Tick)
+		}
+	}
+	for _, h := range tl.Effects.Hits {
+		if h.TimeSeconds != nil {
+			t.Fatalf("no table: hit at %d has timeSeconds", h.Tick)
+		}
+	}
+	for i := range tlGood.Effects.Events {
+		tlGood.Effects.Events[i].TimeSeconds, tlGood.Effects.Events[i].DurationSeconds = nil, nil
+	}
+	for i := range tlGood.Effects.Hits {
+		tlGood.Effects.Hits[i].TimeSeconds = nil
 	}
 	if tl.Pings != nil {
 		for i, e := range tl.Pings.Events {

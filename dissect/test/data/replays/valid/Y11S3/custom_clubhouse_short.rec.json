@@ -30,14 +30,16 @@
 				"score": 7,
 				"won": true,
 				"winCondition": "KilledOpponents",
-				"role": "Defense"
+				"role": "Defense",
+				"resultCode": 3
 			},
 			{
 				"name": "ENEMY TEAM",
 				"startingScore": 5,
 				"score": 5,
 				"won": false,
-				"role": "Attack"
+				"role": "Attack",
+				"resultCode": 2
 			}
 		],
 		"players": [
@@ -556,6 +558,7 @@
 				"name": "DBNO",
 				"id": 11
 			},
+			"username": "Berry.LH",
 			"target": "NickB2A",
 			"time": "0:46",
 			"timeInSeconds": 46,
