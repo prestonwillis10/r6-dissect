@@ -94,10 +94,19 @@ func TestRun_Rooms(t *testing.T) {
 	}
 
 	lair := fixture(t, "Y11S3", "custom_lair_plant_stop.rec")
-	if s := summary(lair); *s.Rooms || *s.BodyChanges != 0 || *s.DeviceChanges != 0 {
-		t.Errorf("Y11S3 summary %+v; want rooms false and no changes", s)
+	lookedUp := runRooms(t, lair)
+	if s := summary(lair); !*s.Rooms || *s.BodyChanges != len(lookedUp) || *s.DeviceChanges != 0 || len(lookedUp) == 0 {
+		t.Errorf("Y11S3: rooms %t, %d body changes, %d device changes, %d lines; want body changes only",
+			*s.Rooms, *s.BodyChanges, *s.DeviceChanges, len(lookedUp))
 	}
-	if out := runRooms(t, lair); len(out) != 0 {
-		t.Errorf("Y11S3: %d change lines, want none", len(out))
+	for i, line := range lookedUp {
+		var change roomsTestLine
+		if err := json.Unmarshal([]byte(line), &change); err != nil {
+			t.Fatal(err)
+		}
+		if change.Via == nil || *change.Via != "body" || change.Room == nil || *change.Room == "" ||
+			change.Player == nil || !plabel.MatchString(*change.Player) {
+			t.Errorf("Y11S3 change %d should be a named body room with an anonymized player", i)
+		}
 	}
 }

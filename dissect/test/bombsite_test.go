@@ -230,7 +230,7 @@ func TestTimeline_BombSite(t *testing.T) {
 	for _, fx := range bombFixtures {
 		t.Run(filepath.Base(fx.path), func(t *testing.T) {
 			path := filepath.Join("data/replays/valid", fx.path)
-			_, tl := bombReadTimeline(t, path)
+			r, tl := bombReadTimeline(t, path)
 			bs := tl.BombSite
 			if bs == nil {
 				t.Fatal("no bombSite")
@@ -240,12 +240,12 @@ func TestTimeline_BombSite(t *testing.T) {
 			}
 			for i, b := range bs.Bombs {
 				w := fx.slots[i]
-				if b.Entity != w.entity || b.Slot != i+1 || !bombNear(b.X, w.x) || !bombNear(b.Y, w.y) || !bombNear(b.Z, w.z) || b.Room != "" {
+				if b.Entity != w.entity || b.Slot != i+1 || !bombNear(b.X, w.x) || !bombNear(b.Y, w.y) || !bombNear(b.Z, w.z) {
 					t.Errorf("bomb %d: %+v, want %s slot %d at (%v, %v, %v)", i, b, w.entity, i+1, w.x, w.y, w.z)
 				}
 			}
-			if bs.Site != "" || bs.SiteStatus != "" {
-				t.Errorf("site %q status %q, want both empty", bs.Site, bs.SiteStatus)
+			if bs.Site != r.Header.Site || bs.SiteStatus != "lookup" {
+				t.Errorf("site %q status %q, want header site %q and status lookup", bs.Site, bs.SiteStatus, r.Header.Site)
 			}
 			switch {
 			case fx.planted == 0 && (bs.Planted || bs.PlantedTick != nil || bs.PlantedSeconds != nil):
