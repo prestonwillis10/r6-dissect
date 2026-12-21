@@ -238,6 +238,21 @@ func TestTimeline_Timebase_NoTable(t *testing.T) {
 			tlGood.Impacts.Events[i].TimeSeconds = nil
 		}
 	}
+	// The hit keys of Kill events (section 10) are read by recording time, so a round without the
+	// table has none.
+	hitKeys := [...]string{"hitZone", "hitSide", "damageClass"}
+	for i, e := range tl.Events {
+		for _, key := range hitKeys {
+			if _, ok := e.Data[key]; ok {
+				t.Fatalf("no table: event %d has %s", i, key)
+			}
+		}
+	}
+	for _, e := range tlGood.Events {
+		for _, key := range hitKeys {
+			delete(e.Data, key)
+		}
+	}
 	a, _ := json.Marshal(tlGood)
 	b, _ := json.Marshal(tl)
 	if !bytes.Equal(a, b) {
