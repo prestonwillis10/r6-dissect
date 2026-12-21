@@ -70,9 +70,9 @@ element = [account u64][flags u16]               flags & 0xC000 == 0
   no Entity record. The `0x0040` byte comes with it 7,209 of 7,209. The prelude entry holds 235 non-null.
 - Prep, alive attackers: median 1.000 of the phase on a device, 235 of 235 player-rounds above 0.5, median
   45.0 s (44.0–45.1). Alive defenders: median 0.000, 96.2 % exactly 0, none above 0.5.
-- 5,572 sessions (attackers 3,546, defenders 2,026); 1,797 and 1,507 start after the death (the first Kill
+- The measurement probe opened 5,572 sessions (attackers 3,546, defenders 2,026); 1,797 and 1,507 start after the death (the first Kill
   naming the player as target, or Death naming them). Those closed at the file's last tick, 304–791 ticks
-  after the round end; after-death time under this plan's end rule is not measured.
+  after the round end. The implemented sessions exclude own-character observations and close at the round end. Their totals use that closure rule.
 - Alive, action, device time: attackers 235 player-rounds (median 9.3 s, max 62.5), defenders 53 (7.4, 107).
 - `0x1000` on 25,964 elements: yaw −3.132 … 3.137, pitch −1.605 … 1.5708, none outside ±π; per-file median
   step within a session 0.011 rad, median spacing 7 ticks. `0x0800` on 443, 408 a header account.
@@ -100,7 +100,7 @@ element = [account u64][flags u16]               flags & 0xC000 == 0
   jq '.watching.totals | length' /tmp/tl/custom_lair_plant_stop.timeline.json` prints `10`.
 - `go test ./... -count=1` is green with no golden diff in `dissect/test/data`.
 - With `R6_DISSECT_REPLAY_DIRS` set to the maintainer's rounds, `TestWatching_Local` reports 100 % of
-  entries parsed, `watching` on every round, every alive attacker on a device above 0.5 of prep with a median
+  entries parsed (35,142 distinct-round entries and 38,899 with the fixture copies included), `watching` on every round, every alive attacker on a device above 0.5 of prep with a median
   of 44–45.1 s, no alive defender above 0.5, no target without an Entity record, every angle within ±π.
 
 ## Tasks

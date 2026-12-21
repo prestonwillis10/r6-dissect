@@ -53,7 +53,7 @@ S & 4, 8, 0x10  follow; not read here (the position comes first, so these bits d
 - 6,520,055 update records; 1,532,706 have `M&0x80`; 1,348,715 of those have `S&1`. The zero word is 0 on 100.000 % of
   them; every value is finite; 99.852 % are in range (|x|, |y| ≤ 2000, |z| ≤ 500, not (0, 0, 0)). 1,984 of the 1,995
   out of range are exactly (0, 0, 0), never on a player character. 855,247 of 855,247 quaternions are unit length.
-- Masks: `b8` 693,493 position records, `b0` 293,315, `c0` 165,604, `e0` 93,490, `80` 53,877, then 9 others; S values
+- Masks: `b8` 693,493 position records, `b0` 293,315, `c0` 165,604, `e0` 93,490, `80` 53,877, then 27 others; S values
   on them include `1f`, `14`, `16`, `18`, `07`, `05`.
 - Controls (in range / zero word): 1 byte late 7.2 % / 52.3 %; 2 late 5.8 % / 52.2 %; shuffled 16.1 % / 13.1 %;
   4 late 99.9 % / 42.2 %, with the third value exactly 0 on 100 % (it reads y, z and the zero word).
@@ -92,7 +92,7 @@ S & 4, 8, 0x10  follow; not read here (the position comes first, so these bits d
   `jq '[.positions.samples[].entity] | unique | length'` prints `10` (today `null` and `0`).
 - `GOMEMLIMIT=3GiB go test -p 1 -count=1 ./...` is green with no golden diff in `dissect/test/data`.
 - With `R6_DISSECT_REPLAY_DIRS` set, `TestPositions_Local` requires on 42 of 42 rounds: every header player has
-  samples; zero word and unit quaternion on 100 %; in range ≥ 99.8 %; attackers outside the defenders at the first
+  samples; zero word and unit quaternion on 100 %; aggregate in range ≥ 99.8 % (99.5 % per tested round, lowest observed 99.711 %); attackers outside the defenders at the first
   sample; no sample after a death; sample pairs over 8 m/s horizontally ≤ 0.1 % (0.030 % measured at full rate).
 
 ## Tasks

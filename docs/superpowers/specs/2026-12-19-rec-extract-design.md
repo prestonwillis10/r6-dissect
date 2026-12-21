@@ -115,7 +115,7 @@ A tracker with an order above 40 may therefore read `p.characters` in its constr
 `entity`. No tracker calls `wire.LinkControllers` a second time.
 
 Tracker orders (existing: 10 clock and graph, 20 reinforcement counter, 30 bans, 40 characters,
-50 reinforcement placer, 60 time base):
+60 time base; 50 reserved for a reinforcement placer):
 
 | Order | Tracker | Section | Timeline-only | Reads |
 |---|---|---|---|---|

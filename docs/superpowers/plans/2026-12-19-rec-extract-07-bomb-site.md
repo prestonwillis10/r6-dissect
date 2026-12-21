@@ -202,6 +202,6 @@ pair only, `PlantedSeconds` from `frameSecondsAt`. Otherwise no key and no warni
   `dissect.Timeline`; `wire.DecodeMovement` for `--updates`; no unexported `dissect` function).
 - [ ] **Step 3: README bullet:** "`bombSite` lists the round's two active bomb entities (id, slot 1 or 2,
   position) and whether the replay marked the defuser planted. The slot is not A or B and carries no name.
-  A plant that completes after the last defender died is not marked planted, though the events show it."
+  A plant can appear in the Timeline events without a planted tick in the bomb state. The corpus has a case whose event follows the final round update."
 - [ ] **Step 4: Run** the Global Constraints list. Expected: all green.
 - [ ] **Step 5: Commit** `feat(lab): bombsite command; docs: bombSite key`.

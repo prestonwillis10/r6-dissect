@@ -85,6 +85,7 @@ zone    = [action u8] 1 → 28 more bytes | 0 → 12 more bytes | else fail
 
 - `go test ./dissect/wire -run 'TestParse(Marker|Decal)Entry' -count=1` and `go test ./dissect/test -run 'TestTimeline_(Pings|Impacts)' -count=1` are red today (undefined) and green when done.
 - `go run . --timeline /tmp/tl dissect/test/data/replays/valid/Y11S3/custom_clubhouse_short.rec >/dev/null && jq '.pings.events[0].tick, ([.pings.events[] | select(.kind=="spot" and has("player"))] | length)' /tmp/tl/custom_clubhouse_short.timeline.json` prints `4590` then `0`.
+- The integration fixture test pins the observed spot counts and verifies that omitting character links from the Marker tracker fails the positive fixture cases.
 - On the same file, `jq '[.impacts.events[] | select(.victim) | .asset] | unique'` prints a subset of `["fc5e7f4d02000000","fd5e7f4d02000000","fe5e7f4d02000000"]`.
 - `GOMEMLIMIT=3GiB go test -p 1 -count=1 ./...` is green with no golden diff in `dissect/test/data`.
 - With `R6_DISSECT_REPLAY_DIRS` set to the maintainer's rounds, `TestPingsImpacts_Local` reads those 42 rounds plus the 5 Y11 fixtures, the same 47 files as "Observed", in which 5 rounds are byte copies and count twice; it reproduces these exact floors, stream entries only: Marker 1,432 / 1,432 parsed, 1,417 records, 1,342 unique, 667 pings with a header pinger, 750 spots on a character; Decal 18,236 / 18,236, 32,840 decals, 1,137 on a character, 0 blood decals on a character. It also requires the baseline of both channels to parse on 47 of 47.
@@ -167,7 +168,7 @@ Rules: register order 85, timeline-only; `hud` is a no-op. In `finish`: return w
 
 **Interfaces:** Consumes as Task 3, plus Task 2. Produces `p.tl.Impacts`; `func impactsFrom(entries []decalAt, players []Player, characters map[wire.Handle]int, seconds func(uint32) (float64, bool)) []TimelineImpact`.
 
-Rules: register order 86 (85 is pings; orders are unique), timeline-only, same baseline-then-stream and all-or-nothing rules. One event per decal, no de-duplication (none measured): `asset` and `entity` as wire-order hex, `victim` only when the target is in `characters`, whatever the asset. Zone records are not output.
+Rules: register order 86 (85 is pings; orders are unique), timeline-only, same baseline-then-stream and all-or-nothing rules. One event per decal, retaining repetitions and stream order: `asset` and `entity` as wire-order hex, `victim` only when the target is in `characters`, whatever the asset. Zone records are not output.
 
 - [ ] **Step 1: Write the failing tests.**
   - `TestImpactTracker` (synthetic): a baseline decal precedes the stream; a decal on a character names its owner as victim; a blood-family decal on a map handle has no victim; a zone-only entry adds nothing.
