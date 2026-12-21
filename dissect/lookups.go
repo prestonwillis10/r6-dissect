@@ -202,7 +202,7 @@ func RoomAt(m Map, x, y, z float32) (string, bool) {
 }
 
 // floorLevel is one floor of a map: the height players walk at, the lowest z that is on it (the
-// midpoint to the level below; -Inf for the lowest) and its label ("B", "1F", "2F", "EXT").
+// midpoint to the level below, or -Inf for the lowest) and its label. The shipped table uses B, 1F and 2F.
 type floorLevel struct {
 	ZLo, WalkZ float32
 	Label      string

@@ -7,6 +7,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -167,11 +168,28 @@ func TestTimeline_Timebase_NoTable(t *testing.T) {
 		t.Fatalf("positions %v with the table, %v without, want present and absent", tlGood.Positions != nil, tl.Positions != nil)
 	}
 	tlGood.Positions = nil
-	// This Y11S3 fixture gets its room and floor changes from the timed positions.
-	if tlGood.Rooms == nil || len(tlGood.Rooms.Floors) == 0 || tl.Rooms != nil {
-		t.Fatal("lookup floors should exist with the frame table, and room lookups should be absent without it")
+	// Position-based room and floor lookups need the frame table. Observed rooms still
+	// participate in the sidecar comparison.
+	if tlGood.Rooms == nil || len(tlGood.Rooms.Floors) == 0 {
+		t.Fatal("no lookup floors with the frame table")
 	}
-	tlGood.Rooms = nil
+	if tl.Rooms != nil {
+		if len(tl.Rooms.Floors) != 0 {
+			t.Fatal("lookup floors without the frame table")
+		}
+		for i, change := range tl.Rooms.Changes {
+			if change.Status == "lookup" {
+				t.Fatalf("room change %d is a lookup without the frame table", i)
+			}
+		}
+	}
+	tlGood.Rooms.Changes = slices.DeleteFunc(tlGood.Rooms.Changes, func(change dissect.TimelineRoomChange) bool {
+		return change.Status == "lookup"
+	})
+	tlGood.Rooms.Floors = nil
+	if len(tlGood.Rooms.Changes) == 0 {
+		tlGood.Rooms = nil
+	}
 	if tl.Health == nil || tlGood.Health == nil {
 		t.Fatal("no health samples")
 	}
