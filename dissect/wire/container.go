@@ -11,7 +11,7 @@ type PayloadKind int
 
 const (
 	PayloadUnknown  PayloadKind = iota
-	PayloadTLV                  // payload[0] == 0x04 and payload ends with 12 zero bytes
+	PayloadTLV                  // payload = 0x04 + four length-prefixed slots (see Blocks)
 	PayloadMovement             // payload = u16 count + count records whose tag ends 73 85 fe
 )
 
@@ -161,9 +161,10 @@ func allZero(b []byte) bool {
 	return true
 }
 
-// sniffPayload classifies one envelope payload.
+// sniffPayload classifies one envelope payload. A payload that is 0x04 plus exactly four slots
+// (the grammar Blocks checks) is TLV whichever slots it fills.
 func sniffPayload(p []byte) PayloadKind {
-	if len(p) >= 13 && p[0] == 0x04 && allZero(p[len(p)-12:]) {
+	if _, err := Blocks(Envelope{Payload: p}); err == nil {
 		return PayloadTLV
 	}
 	// u16 count, then record 0: handle8 u32 L tag4; tag = 6x 73 85 fe.

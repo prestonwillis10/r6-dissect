@@ -253,8 +253,8 @@ type TLVStats struct {
 
 // DecodePreludeTLV decodes the HUD prelude block: the first block of p whose payload parses with the
 // strict grammar of a TLV envelope payload (Blocks: 0x04 and exactly four slots ending at the payload
-// end). Unlike a stream envelope it does not end with empty slots, so sniffPayload does not classify
-// it. Token offsets point into the block. Decode errors are collected per inner block, as DecodeTLV
+// end). It is a prelude block, not a channel envelope, so Walk never classes it. Token offsets point
+// into the block. Decode errors are collected per inner block, as DecodeTLV
 // does, in st.Errors; st.Envelopes is 1. ok is false (and block -1) when no prelude block has that
 // grammar. A nil emit only counts; emit returning a non-nil error stops the decode (the caller keeps
 // that error).

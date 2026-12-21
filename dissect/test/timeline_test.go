@@ -4,9 +4,12 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"sort"
+	"strings"
 	"testing"
 
 	"github.com/redraskal/r6-dissect/dissect"
+	wire "github.com/redraskal/r6-dissect/dissect/wire"
 )
 
 func timelineFixtures(t *testing.T, seasons ...string) []string {
@@ -130,6 +133,84 @@ func TestTimeline_LegacyLayout(t *testing.T) {
 			t.Fatal(tl, err)
 		}
 	})(t)
+}
+
+// TestTimeline_HUDChannel_Local reads the uncommitted rounds (R6_DISSECT_REPLAY_DIRS, match folders
+// separated by ':'). On every round of build Y11S2 or later the HUD channel is walked as TLV, the
+// timeline does not fail for want of TLV channels, HUD stats were read (some header player has a
+// hud row; one player's row can be absent when its HUD object is rebound, #132) and both teams have
+// a result code. Other timeline errors are logged, not failed: they have gates of their own.
+// Rounds are numbered; file names are not printed.
+func TestTimeline_HUDChannel_Local(t *testing.T) {
+	dirs := os.Getenv("R6_DISSECT_REPLAY_DIRS")
+	if dirs == "" {
+		t.Skip("R6_DISSECT_REPLAY_DIRS not set")
+	}
+	var files []string
+	for _, dir := range strings.Split(dirs, ":") {
+		m, err := filepath.Glob(filepath.Join(dir, "*.rec"))
+		if err != nil || len(m) == 0 {
+			t.Fatal("no .rec files in a folder of R6_DISSECT_REPLAY_DIRS")
+		}
+		sort.Strings(m)
+		files = append(files, m...)
+	}
+	var rounds, gated, timelines int
+	for _, file := range files {
+		rounds++
+		f, err := os.Open(file)
+		if err != nil {
+			t.Fatalf("round %d: %v", rounds, err)
+		}
+		r, err := dissect.NewReader(f)
+		if err != nil {
+			f.Close()
+			t.Fatalf("round %d: %v", rounds, err)
+		}
+		r.EnableTimeline()
+		b := r.Data() // only available before Read
+		err = r.Read()
+		f.Close()
+		if !dissect.Ok(err) {
+			t.Fatalf("round %d: %v", rounds, err)
+		}
+		if r.Header.CodeVersion < dissect.Y11S2 {
+			continue
+		}
+		gated++
+		if l, err := wire.Walk(b); err != nil {
+			t.Errorf("round %d: walk: %v", rounds, err)
+		} else if c, ok := l.Channel("HUD"); !ok || c.Kind != wire.PayloadTLV {
+			t.Errorf("round %d: HUD channel found=%v kind=%v, want tlv", rounds, ok, c.Kind)
+		}
+		var te *dissect.TimelineError
+		switch _, err := r.Timeline(); {
+		case err == nil:
+			timelines++
+		case errors.As(err, &te) && strings.HasPrefix(te.Reason, "no TLV channels"):
+			t.Errorf("round %d: timeline: %s", rounds, te.Reason)
+		default:
+			t.Logf("round %d: timeline: %v", rounds, err)
+		}
+		rows := 0
+		for _, st := range r.PlayerStats() {
+			if st.HUD != nil {
+				rows++
+			}
+		}
+		if rows == 0 {
+			t.Errorf("round %d: no player has a hud row", rounds)
+		}
+		for k, team := range r.Header.Teams {
+			if team.ResultCode == nil {
+				t.Errorf("round %d: team %d has no resultCode", rounds, k)
+			}
+		}
+	}
+	t.Logf("rounds %d, %d of build Y11S2 or later, %d with a timeline", rounds, gated, timelines)
+	if gated == 0 {
+		t.Error("no round of build Y11S2 or later")
+	}
 }
 
 func TestTimeline_PlantPhase(t *testing.T) {
