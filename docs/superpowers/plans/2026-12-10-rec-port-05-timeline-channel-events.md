@@ -48,14 +48,14 @@ Measured on our 42 distinct real rounds (19 Y11S2 and 23 Y11S3). The five commit
     kind 9 phase:              [raw u32]
     kind 10 defuser:           [actor seat][action u8]
   five-list form (Y11S2 build 9838928):
-    [n u32] n × ( [tick u32][kind u32][actor seat][target seat][weapon u64][source u64][headshot u8] )   kills; kind 3 = team kill
+    [n u32] n × ( [tick u32][kind u32][actor seat][target seat][weapon u64][source u64][headshot u8] )   kills; kind 3 = team kill, kind 2 = self-kill when actor == target
     [n u32] n × ( [tick u32][actor seat][target seat][source u64] )                                      downs
     [n u32] n × ( same )                                                                                 revives
     [n u32] n × ( [tick u32][raw u32] )                                                                  phases
     [n u32] n × ( [tick u32][action u32][source u64][actor seat] )                                       defuser
   ```
 - Every account id in every event is a header player id.
-- **Kills:** 316 in the channel. 308 name the same killer and victim as our kill event. Six name the same victim and a different killer, five because our reader credits the downer. Two are kind-1 records whose actor equals their target and correspond to our Death events. No tagged kind-3 record occurs in the 283 entries. The channel precedes our output by a median of 0.025 s and up to 0.432 s on 314 paired events.
+- **Kills:** 316 in the channel. 308 name the same killer and victim as our kill event. Six name the same victim and a different killer, five because our reader credits the downer. Two are five-list raw kind-2 records whose actor equals their target and correspond to our Death events. No tagged kind-3 record occurs in the 283 entries. The channel precedes our output by a median of 0.025 s and up to 0.432 s on 314 paired events.
 - **Source handle:** on matched firearm kills it identifies the killer's character (294 of 294). On matched gadget or explosive kills it identifies the victim's character (13 of 13). The parser consumes the field and leaves it out of ChanEvent.
 - **Downs:** 67 in the channel, each matched by a DBNO event of ours for the same target. 61 name the same attacker. Four have no attacker in our output and two name the other of two attackers. Six of our DBNO events have no channel down.
 - **Revives:** three in the channel. Two name our reviver. One has actor equal to target, where ours is empty.
@@ -80,7 +80,7 @@ Measured on our 42 distinct real rounds (19 Y11S2 and 23 Y11S3). The five commit
 - `go test ./dissect/wire -run TestParseTimelineEntry -count=1` and `go test ./dissect -run TestApplyChanEvents -count=1` are red today (undefined) and green when done.
 - After regenerating goldens, `git diff dissect/test/data` shows exactly one changed line: a `username` added to one `DBNO` event in `Y11S3/custom_clubhouse_short.rec.json`.
 - `go test ./... -count=1` is green.
-- With `R6_DISSECT_REPLAY_DIRS` set to the maintainer's rounds, `TestChanEvents_Local` reports 283 of 283 entries parsed and at least 316 kill and team-kill records in the 42-round corpus, including the two kind-1 self-kills, with every channel down matched to a `DBNO` event, and after the step 0 `DBNO` or `Revive` events that disagree with a matched channel record.
+- With `R6_DISSECT_REPLAY_DIRS` set to the maintainer's rounds, `TestChanEvents_Local` reports 283 of 283 entries parsed and at least 316 kill and team-kill records in the 42-round corpus, including the two five-list kind-2 self-kills, with every channel down matched to a `DBNO` event, and after the step 0 `DBNO` or `Revive` events that disagree with a matched channel record.
 
 ## Tasks
 
@@ -113,7 +113,7 @@ Measured on our 42 distinct real rounds (19 Y11S2 and 23 Y11S3). The five commit
   // entries counts non-empty envelopes, parsed those that parsed.
   func TimelineEvents(l Layout) (events []ChanEvent, entries, parsed int)
   ```
-  The union key is (kind, tick, actor, target, action). Preserve the kind on the wire. Treat ChanKill records with Actor == Target as self-kills when interpreting the events. ChanSuicide remains available for tagged kind 3 and is covered by a synthetic payload. ChanEvent has no Source field.
+  The union key is (kind, tick, actor, target, action). Preserve the kind on the wire. Treat ChanKill records with Actor == Target as self-kills when interpreting the events. Reject a five-list raw kind-2 record when Actor and Target differ. ChanSuicide remains available for tagged kind 3 and is covered by a synthetic payload. ChanEvent has no Source field.
 
 - [ ] **Step 1: Write the failing tests.**
   - `TestParseTimelineEntry_Tagged` and `_FiveList`: one hand-built payload per form covering every supported kind; assert every field. Include an actor-equals-target ChanKill record and a synthetic tagged ChanSuicide. Each of these fails to parse: one trailing byte; a count one too high; kind 4 (tagged); side 17; headshot 2 (tagged); a count above 4,096.
@@ -165,6 +165,6 @@ Rules:
 - [ ] **Step 1: Regenerate goldens** with `go test ./dissect/test -run TestReader_Read -update` and read the diff. Expected: one added `username` on one `DBNO` event in `custom_clubhouse_short.rec.json`. Any other change is a defect: stop and find it.
 - [ ] **Step 2: Write** `TestChanEvents_Local` (skips unless `R6_DISSECT_REPLAY_DIRS` is set): logs entries and parsed per round and in total; counts channel kills, self-kills, downs and revives, how many paired, how many changed our event, and lists each change as `round, tick, target P-number, old attacker P-number or "-", new attacker P-number`; fails if any entry of a `CodeVersion >= Y11S2` round does not parse or a channel down is unpaired.
 - [ ] **Step 3: Write the failing test** `TestRun_ChanEvents` and implement `dissect-lab chanevents <round>`: one JSON line per channel event with `tick`, `kind`, `actor` and `target` as P-numbers, `action`, `headshot`, and `ours` (the tick of the paired feedback event, when there is one).
-- [ ] **Step 4: README:** in the feedback table, the `DBNO` row says "`username` is the player who downed `target`: read from the replay's Timeline channel when it has one (Y11S2 and later), otherwise the player the kill feed credits with the kill; empty when neither names one". The `Revive` row says "`username` is the reviver, from the Timeline channel when present, otherwise the teammate with a matching +50 score; a self-revive names the player as their own reviver".
+- [ ] **Step 4: README:** in the feedback table, the `DBNO` row says "`username` is the player who downed `target`: read from the replay's Timeline channel when it has one (checked on Y11S2 and Y11S3), otherwise the player the kill feed credits with the kill; empty when neither names one". The `Revive` row says "`username` is the reviver, from the Timeline channel when present, otherwise the teammate with a matching +50 score; a self-revive names the player as their own reviver".
 - [ ] **Step 5: Run** the rec-port local gates in the run log. Expected: all green.
 - [ ] **Step 6: Commit** `feat(lab): chanevents command; docs: where down and revive names come from`.

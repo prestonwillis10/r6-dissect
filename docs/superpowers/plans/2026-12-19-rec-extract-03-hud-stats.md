@@ -102,11 +102,11 @@ RoundsHistoryItemViewModel D3F2C068: Team0RoundState 31B1ADA0, Team1RoundState F
   ./dissect/test -run TestHUD -count=1`: red today, green when done.
 - `go run . dissect/test/data/replays/valid/Y11S3/custom_fortress_plant.rec | jq -c '[.teams[].resultCode]'`
   prints `[4,2]`; with `jq '.stats[0].hud | length'` it prints `8`.
-- `TestReader_Read` is green after `-update`; the golden diff holds only `hud` and `resultCode`.
+- `TestReader_Read` is green after `-update`; the round golden diff holds only `header.teams[].resultCode`. HUD statistics are verified through `PlayerStats()`.
 - `TestHUDStats_Local` (skips unless `R6_DISSECT_REPLAY_DIRS` is set), floors on the 42 rounds: deaths 316 of 316
   and downs 73 of 73 within 0.5 s; result codes as Observed; hits taken ≥ 1,007; gadget uses ≥ 262; ability uses ≥
   458; reloads ≥ 2,117; shot events (falls of 1–5) ≥ 16,368 of 17,229; killer fired within 3 s before the kill ≥
-  264 of 314.
+  264 of 314. The all-object census measured 17,229 small and 980 large falls. The output uses the selected slot objects and measured 17,194 and 978. The floor stays 16,368.
 
 ## Tasks
 
@@ -208,10 +208,10 @@ writes are ignored.
     internals are exported for it. Test file: `cmd/dissect-lab/cmd_hudstats_test.go`.
 - [ ] **Step 2: Run** them. Expected: FAIL.
 - [ ] **Step 3: Implement** the samples, result code and lab command (own `init()`); regenerate goldens with
-      `-update` (diff: only `hud`, `resultCode`). README: "`stats[].hud`: shots per slot, reloads, secondary
+      `-update` (round diff: only `header.teams[].resultCode`). README: "`stats[].hud`: shots per slot, reloads, secondary
       gadgets and ability charges used, and hits taken (Y11S2+); a hit is a damage pulse with no amount or
       source." "`teams[].resultCode`: the game's own code, raw; seen 2 lost, 3 won by elimination, 4 won with the
       defuser planted, 5 won on time; other values may exist." "Timeline `health.samples`: health, max health and
-      `alive`/`downed`/`dead` per change."
+      `alive`/`downed`/`dead` per change. The last stream result code is available whenever the HUD binds a player. The HUD statistics and health samples additionally need an Action phase."
 - [ ] **Step 4: Run** the list in Global Constraints. Expected: all green.
 - [ ] **Step 5: Commit** `feat(dissect): HUD health samples and team result code; lab hudstats; docs`.

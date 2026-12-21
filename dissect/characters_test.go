@@ -164,7 +164,7 @@ func TestCharacters_AtConstruction(t *testing.T) {
 }
 
 // TestCharacters_LinkPanic: a panic inside the Controller link loses only the link. Read succeeds,
-// the sidecar has no character entity and otherwise equals a normal read, the round JSON equals a
+// the sidecar has no character entity and no positions and otherwise equals a normal read, the round JSON equals a
 // normal read apart from one warning, and no player is tied to a character.
 func TestCharacters_LinkPanic(t *testing.T) {
 	path := wirePassFixture("Y11S3", "custom_lair_plant_stop.rec")
@@ -192,8 +192,25 @@ func TestCharacters_LinkPanic(t *testing.T) {
 	if len(withoutCharacters(tl2.Entities)) != len(tl2.Entities) {
 		t.Error("the sidecar has a character entity")
 	}
+	// positions (section 04) are of character entities, so they go with the link
+	if tl1.Positions == nil || tl2.Positions != nil {
+		t.Errorf("positions %v with the link, %v without, want present and absent", tl1.Positions != nil, tl2.Positions != nil)
+	}
 	c1, c2 := *tl1, *tl2
+	stripLinkedMarkers(t, &c1, &c2)
 	c1.Entities = withoutCharacters(c1.Entities)
+	c1.Positions = nil
+	// Hits name their victim through the character link (section 06): without it there are none.
+	if tl2.Effects == nil || len(tl2.Effects.Hits) != 0 || tl1.Effects == nil || len(tl1.Effects.Hits) == 0 {
+		hits := func(e *TimelineEffects) int {
+			if e == nil {
+				return -1
+			}
+			return len(e.Hits)
+		}
+		t.Fatalf("%d hits with the link, %d without (-1: no effects); want some, then none", hits(tl1.Effects), hits(tl2.Effects))
+	}
+	c1.Effects, c2.Effects = effectsWithoutHits(tl1.Effects), effectsWithoutHits(tl2.Effects)
 	j1, _ := json.Marshal(c1)
 	j2, _ := json.Marshal(c2)
 	if string(j1) != string(j2) {
@@ -212,7 +229,7 @@ func TestCharacters_LinkPanic(t *testing.T) {
 }
 
 // TestCharacterTracker_Additive reads each Y11 fixture with and without the tracker registered: the
-// round JSON and the sidecar are the same except for the character entities, and p.characters is
+// round JSON and the sidecar are the same except for the character entities and their positions, and p.characters is
 // set only with the tracker.
 func TestCharacterTracker_Additive(t *testing.T) {
 	paths, _ := filepath.Glob(wirePassFixture("Y11S[23]", "*.rec"))
@@ -247,8 +264,19 @@ func TestCharacterTracker_Additive(t *testing.T) {
 		if !reflect.DeepEqual(withoutCharacters(tl1.Entities), tl2.Entities) {
 			t.Errorf("%s: player and pawn entities differ", path)
 		}
+		// positions (section 04) are of character entities, so they go with the tracker
+		if tl1.Positions == nil || tl2.Positions != nil {
+			t.Errorf("%s: positions %v with the tracker, %v without, want present and absent", path, tl1.Positions != nil, tl2.Positions != nil)
+		}
 		c1, c2 := *tl1, *tl2
+		stripLinkedMarkers(t, &c1, &c2)
 		c1.Entities, c2.Entities = nil, nil
+		c1.Positions = nil
+		// Hits name their victim through the character link (section 06): without it there are none.
+		if tl2.Effects != nil && len(tl2.Effects.Hits) != 0 {
+			t.Errorf("%s: %d hits without the character link", path, len(tl2.Effects.Hits))
+		}
+		c1.Effects, c2.Effects = effectsWithoutHits(tl1.Effects), effectsWithoutHits(tl2.Effects)
 		j1, _ := json.Marshal(c1)
 		j2, _ := json.Marshal(c2)
 		if string(j1) != string(j2) {
@@ -259,5 +287,37 @@ func TestCharacterTracker_Additive(t *testing.T) {
 		if string(o1) != string(o2) {
 			t.Errorf("%s: the round JSON differs", path)
 		}
+	}
+}
+
+// stripLinkedMarkers checks the fields that depend on character links, then
+// excludes their expected differences from the caller's comparison of the sidecars.
+func stripLinkedMarkers(t *testing.T, withLink, withoutLink *Timeline) {
+	t.Helper()
+	if pings := withoutLink.Pings; pings != nil {
+		for i, ping := range pings.Events {
+			if ping.Kind == "spot" {
+				t.Errorf("without the character link: ping %d is a spot", i)
+			}
+		}
+	}
+	if impacts := withoutLink.Impacts; impacts != nil {
+		for i, impact := range impacts.Events {
+			if impact.Victim != "" {
+				t.Errorf("without the character link: impact %d has a victim", i)
+			}
+		}
+	}
+	if pings := withLink.Pings; pings != nil {
+		withLink.Pings = &TimelinePings{Events: slices.DeleteFunc(slices.Clone(pings.Events), func(ping TimelinePing) bool {
+			return ping.Kind == "spot"
+		})}
+	}
+	if impacts := withLink.Impacts; impacts != nil {
+		events := slices.Clone(impacts.Events)
+		for i := range events {
+			events[i].Victim = ""
+		}
+		withLink.Impacts = &TimelineImpacts{Events: events}
 	}
 }

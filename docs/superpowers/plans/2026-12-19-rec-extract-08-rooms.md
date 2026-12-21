@@ -136,7 +136,7 @@ creation bytes (what dissect/site.go reads for startingRoom today):
   func roomName(tok wire.Token) (string, bool)
   ```
 
-Rules: in `hud`, for a token `roomName` accepts, take `Parent(tok.Object)`; its field must be `9DEBE8A7`. Owner
+Rules: resolve accepted prelude tokens after the tick-zero block has established the player graph. Resolve stream tokens in `hud` as encountered. For a token `roomName` accepts, take `Parent(tok.Object)`; its field must be `9DEBE8A7`. Owner
 `playerObject(i)`: player i, `body`. Else `Parent(owner)` with field `FB2CE469` and owner `playerObject(i)`:
 `device`. Anything else is ignored; never use `playerOf`. Per (player, via) drop empty values before the first
 non-empty one and any value equal to the last kept one. Prelude values get tick 0; `timeSeconds` comes from

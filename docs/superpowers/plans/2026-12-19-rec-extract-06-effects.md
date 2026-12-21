@@ -65,10 +65,10 @@ The entry must end on its last byte.
 
 - 111,690 of 111,690 non-empty entries (40,298,582 B) parse; shuffled (`math/rand`, seed 1), 0 of 98,611
   payloads over 16 B do. 107,094 starts, 105,680 ends: 105,001 close a live instance, 679 an unknown one; none
-  twice, no parameter after an end (47). Ids rise by exactly 1 on only 105,770 of 107,052 steps.
+  twice, no parameter after an end. Applying the prelude first leaves no unknown ends on the 42 rounds. Ids rise by exactly 1 on only 105,770 of 107,052 steps.
 - Prelude block: 21 starts (Clubhouse) or 24 per round, ids `dc11e43467000000`, `bd754ef465000000`,
   `bc754ef465000000`, two each of bomb effects `fb26b0cc05000000`, `58842f4e03000000`. A position comes
-  in its start's entry (84,716) or never (33,122); z = −100 exactly occurs, not counted (47).
+  in its start's entry (84,716) or never (33,122); z = −100 exactly occurs and is omitted.
 - Table rows; lifetime is end minus start through the frame table, p10 / p50 / p90 seconds:
 
 | Asset (wire order) | Kind (ours) | Starts | Rounds | Ended | Lifetime | Told apart by |
@@ -83,7 +83,7 @@ The entry must end on its last byte.
 - **Walls.** Each `start` event, in tick order, takes the earliest unused `e9e0554d00000000` start 0–200 ticks
   later: 339/345 paired, 1 over (47: 377/385; delay 0.48–0.64 s p10–p90); owner first seen 8–134 ticks before.
 - **Hits.** `d56d415800000000` (blood): 702 starts in the 23 Y11S3 rounds, 0 in the 19 Y11S2; target a
-  character 813/813, owner null; its player downed or killed within 1 s: 53.1 % vs 0.7 % at random (47).
+  linked character on every emitted hit; the 47-file census counted 813/813 blood starts on a character, owner null. Its player was downed or killed within 1 s in 53.1 % of cases versus 0.7 % at random (47).
 - Left out: `ac500e6c0c000000` (67 starts, 4 rounds), `7f6e2cb922000000` (1.50 s life), `1ad37f073a000000` (fits
   the counter in 32 of 47), spread or rare ids, bomb effects (07), shell ejects, impacts (11 reads Decal).
 
@@ -113,7 +113,7 @@ The entry must end on its last byte.
   `Y11S2/custom_early_plant.rec`, `jq '.effects|has("hits")'` prints `false`. No golden diff.
 - `TestEffects_Local` (needs `R6_DISSECT_REPLAY_DIRS`), 42 rounds: all entries parse; shuffle under 1/1,000; row
   starts ≥ 340, 31, 66, 22, 20, 117; smoke and 6.5 s medians within 0.05 s; 702 hits, all with a victim, only
-  in Y11S3; ≥ 339 of 345 starts paired; unknown ends after the prelude logged, ≤ 679.
+  in Y11S3; ≥ 339 of 345 starts paired; the stream-only census records 679 unmatched ends, and none remain after the prelude is applied.
 
 ## Tasks
 
