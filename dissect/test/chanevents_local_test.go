@@ -112,6 +112,82 @@ func fallbackDowner(fb []dissect.MatchUpdate, i int) string {
 	return ""
 }
 
+// TestSelfDownTeamKill_Local checks uncommitted rounds for a DBNO whose downer is the downed player:
+// it is not a team kill, so the round feedback has TeamKill false and the timeline event has no
+// teamKill key. Set R6_DISSECT_REPLAY_DIRS to a list of match folders separated by ':'. Failures name
+// a round by its folder and file position, not by its file name.
+func TestSelfDownTeamKill_Local(t *testing.T) {
+	dirs := os.Getenv("R6_DISSECT_REPLAY_DIRS")
+	if dirs == "" {
+		t.Skip("R6_DISSECT_REPLAY_DIRS not set")
+	}
+	var rounds, timelines, downs, selfDowns, teamDowns, timelineDowns, timelineSelfDowns, timelineTeamDowns int
+	for m, dir := range strings.Split(dirs, ":") {
+		files, err := filepath.Glob(filepath.Join(dir, "*.rec"))
+		if err != nil || len(files) == 0 {
+			t.Fatalf("no .rec files in folder %d", m+1)
+		}
+		sort.Strings(files)
+		for n, file := range files {
+			where := fmt.Sprintf("folder %d, round file %d", m+1, n+1)
+			f, err := os.Open(file)
+			if err != nil {
+				t.Fatal(err)
+			}
+			r, err := dissect.NewReader(f)
+			if err != nil {
+				f.Close()
+				t.Fatalf("%s: %v", where, err)
+			}
+			r.EnableTimeline()
+			err = r.Read()
+			f.Close()
+			if !dissect.Ok(err) {
+				t.Fatalf("%s: %v", where, err)
+			}
+			rounds++
+			for i, u := range r.MatchFeedback {
+				if u.Type != dissect.DBNO {
+					continue
+				}
+				downs++
+				switch {
+				case u.Username != "" && u.Username == u.Target:
+					selfDowns++
+					if u.TeamKill {
+						t.Errorf("%s: feedback event %d, a self-down, is marked teamKill", where, i)
+					}
+				case u.TeamKill:
+					teamDowns++
+				}
+			}
+			tl, err := r.Timeline()
+			if err != nil {
+				continue
+			}
+			timelines++
+			for _, e := range tl.Events {
+				if e.Type != dissect.DBNO {
+					continue
+				}
+				timelineDowns++
+				_, tk := e.Data["teamKill"]
+				switch {
+				case e.Actor != "" && e.Actor == e.Target:
+					timelineSelfDowns++
+					if tk {
+						t.Errorf("%s: timeline event %d, a self-down, carries teamKill", where, e.Seq)
+					}
+				case tk:
+					timelineTeamDowns++
+				}
+			}
+		}
+	}
+	t.Logf("rounds %d: DBNO %d, self-downs %d, teamKill on another player's down %d", rounds, downs, selfDowns, teamDowns)
+	t.Logf("timelines %d: DBNO %d, self-downs %d, teamKill on another player's down %d", timelines, timelineDowns, timelineSelfDowns, timelineTeamDowns)
+}
+
 // TestChanEvents_Local reads the Timeline channel of uncommitted rounds. Set
 // R6_DISSECT_REPLAY_DIRS to a list of match folders separated by ':'. It fails when an entry of a
 // round of build Y11S2 or later does not parse, when a channel down or revive has no event of ours,

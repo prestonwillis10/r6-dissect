@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
@@ -141,28 +142,111 @@ func TestHUDPlayers(t *testing.T) {
 			t.Errorf("17 steps: playerOf = %d", i)
 		}
 	})
-	t.Run("a handle given two accounts is bound to no one, with one warning", func(t *testing.T) {
+	t.Run("a second account ends the binding at its tick, with one warning", func(t *testing.T) {
 		p := hudPass(Y11S2, 101, 102)
 		tr := newHUDPlayers(p)
-		obj, other := hnd(40), hnd(41)
+		h := p.players
+		obj, child, other := hnd(40), hnd(41), hnd(42)
 		tr.hud(0, true, refTok(testRoot, testField, obj, wire.ClassPlayerViewModel))
 		tr.hud(0, true, accountTok(obj, 101))
 		tr.hud(0, true, accountTok(obj, 101)) // the same account again is no conflict
+		tr.hud(5, false, refTok(obj, testField, child, testClass))
+		if i, ok := h.playerOf(child); !ok || i != 0 {
+			t.Errorf("before the second account: playerOf(child) = %d, %v; want 0", i, ok)
+		}
 		tr.hud(9, false, accountTok(obj, 102))
 		tr.hud(9, false, accountTok(obj, 101))
 		tr.hud(0, true, refTok(testRoot, testField, other, wire.ClassPlayerViewModel))
 		tr.hud(10, false, accountTok(other, 999))
 		tr.hud(11, false, accountTok(other, 102))
-		for _, x := range []wire.Handle{obj, other} {
-			if i, ok := p.players.playerOf(x); ok {
+		// From the second account's tick on, the object and its subtree belong to no one.
+		for _, x := range []wire.Handle{obj, child, other} {
+			if i, ok := h.playerOf(x); ok {
 				t.Errorf("playerOf(%s) = %d", x, i)
 			}
 		}
-		if _, ok := p.players.playerObject(0); ok {
-			t.Error("playerObject(0) found the dropped object")
+		for i := range 2 {
+			if _, ok := h.playerObject(i); ok {
+				t.Errorf("playerObject(%d) found an object", i)
+			}
+		}
+		// What the object carried before that tick stays with the first account's player.
+		bs := h.bindings(0)
+		if len(bs) != 1 || bs[0].obj != obj || bs[0].player != 0 || !bs[0].ended || bs[0].end != 9 {
+			t.Fatalf("bindings(0) = %+v; want obj alone, player 0, ended at 9", bs)
+		}
+		b := bs[0]
+		for tick, want := range map[uint32]bool{0: true, 5: true, 8: true, 9: false, 10: false} {
+			if b.covers(tick) != want {
+				t.Errorf("a write at tick %d belongs to player 0: %v, want %v", tick, !want, want)
+			}
+		}
+		if got, ok := h.bindingOf(obj); !ok || got != b {
+			t.Errorf("bindingOf(obj) = %+v, %v; want %+v", got, ok, b)
+		}
+		for _, x := range []wire.Handle{child, other} {
+			if got, ok := h.bindingOf(x); ok {
+				t.Errorf("bindingOf(%s) = %+v", x, got)
+			}
+		}
+		if bs := h.bindings(1); len(bs) != 0 {
+			t.Errorf("the second account's player has bindings: %+v", bs)
 		}
 		if len(p.r.Warnings) != 2 || !strings.Contains(p.r.Warnings[0].Error, "two accounts") {
 			t.Errorf("warnings %+v, want one per handle", p.r.Warnings)
+		}
+	})
+	t.Run("a second account in the prelude leaves no binding", func(t *testing.T) {
+		p := hudPass(Y11S2, 101, 102)
+		tr := newHUDPlayers(p)
+		obj := hnd(43)
+		tr.hud(0, true, refTok(testRoot, testField, obj, wire.ClassPlayerViewModel))
+		tr.hud(0, true, accountTok(obj, 101))
+		tr.hud(0, true, accountTok(obj, 102))
+		tr.(preludeFinisher).preludeDone(p)
+		if bs := p.players.bindings(0); len(bs) != 0 {
+			t.Errorf("bindings(0) = %+v", bs)
+		}
+		if b, ok := p.players.bindingOf(obj); ok {
+			t.Errorf("bindingOf(obj) = %+v", b)
+		}
+		if p.players.boundFromPrelude != 0 || len(p.r.Warnings) != 1 {
+			t.Errorf("boundFromPrelude %d, warnings %+v; want 0 and one", p.players.boundFromPrelude, p.r.Warnings)
+		}
+	})
+	t.Run("an ended binding keeps its ticks beside the player's objects bound now", func(t *testing.T) {
+		p := hudPass(Y11S2, 101)
+		tr := newHUDPlayers(p)
+		ended, first, later := hnd(44), hnd(45), hnd(46)
+		for _, o := range []wire.Handle{ended, first} {
+			tr.hud(0, true, refTok(testRoot, testField, o, wire.ClassPlayerViewModel))
+			tr.hud(0, true, accountTok(o, 101))
+		}
+		tr.hud(9, false, accountTok(ended, 999))
+		tr.hud(12, false, refTok(testRoot, testField, later, wire.ClassPlayerViewModel))
+		tr.hud(12, false, accountTok(later, 101))
+		// The ended binding first, then playerObject's choice (the first object bound now), as without
+		// a conflict.
+		want := []binding{{obj: ended, player: 0, ended: true, end: 9}, {obj: first, player: 0}}
+		if got := p.players.bindings(0); !slices.Equal(got, want) {
+			t.Errorf("bindings(0) = %+v, want %+v", got, want)
+		}
+		for obj, w := range map[wire.Handle]binding{ended: want[0], first: want[1], later: {obj: later, player: 0}} {
+			if got, ok := p.players.bindingOf(obj); !ok || got != w {
+				t.Errorf("bindingOf(%s) = %+v, %v; want %+v", obj, got, ok, w)
+			}
+		}
+	})
+	t.Run("without a conflict the bindings are playerObject's choice alone", func(t *testing.T) {
+		p := hudPass(Y11S2, 101)
+		tr := newHUDPlayers(p)
+		first, second := hnd(47), hnd(48)
+		for _, o := range []wire.Handle{first, second} {
+			tr.hud(0, true, refTok(testRoot, testField, o, wire.ClassPlayerViewModel))
+			tr.hud(0, true, accountTok(o, 101))
+		}
+		if got, want := p.players.bindings(0), []binding{{obj: first, player: 0}}; !slices.Equal(got, want) {
+			t.Errorf("bindings(0) = %+v, want %+v", got, want)
 		}
 	})
 	t.Run("an id two header players hold binds no one", func(t *testing.T) {
@@ -319,6 +403,195 @@ func localRounds(t *testing.T) []string {
 		out = append(out, files...)
 	}
 	return out
+}
+
+// bindingCheck counts what checkHUDBinding checked on one round.
+type bindingCheck struct {
+	holders   int // header players whose account is written on a PlayerViewModel object
+	conflicts int // such objects later given a second account in the stream
+	sampled   int // conflicts whose player has a health sample between the action start and the write
+	placed    int // conflicts of an attacker whose spawn was compared with the nearest attacker's
+}
+
+// checkHUDBinding checks one round read with recordHUD and the timeline against #132, from the
+// recorded tokens rather than the binding: every header player whose account is written on a
+// PlayerViewModel object has a hud row when the round has any; each object later given a second
+// account in the stream carries the two-accounts warning; the first account's player keeps a health
+// sample from the action start to that write when the action starts first; and such a player who
+// attacks has the spawn of the nearest other attacker within 10 m, 1 s into the action phase.
+func checkHUDBinding(r *Reader, tl *Timeline, toks []hudToken, p *wirePass) (problems []string, c bindingCheck) {
+	if p.players == nil {
+		return []string{"p.players is nil"}, c
+	}
+	g := p.players.graph()
+	players := r.Header.Players
+	held := map[uint64]int{}
+	for _, pl := range players {
+		held[pl.ID]++
+	}
+	index := map[uint64]int{}
+	for i, pl := range players {
+		if pl.ID != 0 && held[pl.ID] == 1 {
+			index[pl.ID] = i
+		}
+	}
+	type conflict struct {
+		player int
+		tick   uint32
+	}
+	first := map[wire.Handle]uint64{}
+	holder := map[int]bool{}
+	twice := map[wire.Handle]bool{}
+	var conflicts []conflict
+	for _, x := range toks {
+		if !x.t.Op.IsValue() || x.t.Field != wire.FieldOnlinePlayerID || len(x.t.Value) != 8 {
+			continue
+		}
+		id, obj := binary.LittleEndian.Uint64(x.t.Value), x.t.Object
+		if cl, _ := g.Class(obj); id == 0 || cl != wire.ClassPlayerViewModel {
+			continue
+		}
+		prev, seen := first[obj]
+		switch {
+		case !seen:
+			first[obj] = id
+			if i, ok := index[id]; ok {
+				holder[i] = true
+			}
+		case prev != id && !twice[obj]:
+			twice[obj] = true
+			if i, ok := index[prev]; ok && !x.prelude {
+				conflicts = append(conflicts, conflict{i, x.tick})
+			}
+		}
+	}
+	c.holders, c.conflicts = len(holder), len(conflicts)
+
+	rows := false
+	for _, pl := range players {
+		rows = rows || pl.hud != nil
+	}
+	for i := range players {
+		if rows && holder[i] && players[i].hud == nil {
+			problems = append(problems, fmt.Sprintf("P%d's account is on a player object but P%d has no hud row", i+1, i+1))
+		}
+	}
+	warned := 0
+	for _, w := range r.Warnings {
+		if strings.Contains(w.Error, "carries two accounts") {
+			warned++
+		}
+	}
+	if warned < len(twice) {
+		problems = append(problems, fmt.Sprintf("%d objects carry two accounts, %d warnings", len(twice), warned))
+	}
+	if len(conflicts) == 0 {
+		return problems, c
+	}
+	if tl == nil {
+		return append(problems, "no timeline"), c
+	}
+	action, ok := uint32(0), false
+	for _, ph := range tl.Clock.Phases {
+		if ph.Phase == ActionPhase {
+			action, ok = ph.Tick, true
+			break
+		}
+	}
+	if !ok {
+		return problems, c
+	}
+	// The position of each player 1 s into the action phase: their first sample from then on.
+	byName := map[string]int{}
+	for i, pl := range players {
+		byName[pl.Username] = i
+	}
+	owner := map[string]string{}
+	for _, e := range tl.Entities {
+		owner[e.ID] = e.Owner
+	}
+	type point struct{ x, y, z float64 }
+	at := map[int]point{}
+	if tl.Positions != nil && tl.Clock.TicksPerSecond > 0 {
+		from := action + uint32(tl.Clock.TicksPerSecond)
+		for _, s := range tl.Positions.Samples {
+			i, ok := byName[owner[s.Entity]]
+			if _, done := at[i]; ok && !done && s.Tick >= from {
+				at[i] = point{float64(s.X), float64(s.Y), float64(s.Z)}
+			}
+		}
+	}
+	attacks := func(i int) bool {
+		k := players[i].TeamIndex
+		return k >= 0 && k < len(r.Header.Teams) && r.Header.Teams[k].Role == Attack
+	}
+	for _, cf := range conflicts {
+		pl := players[cf.player]
+		if action < cf.tick {
+			found := false
+			if tl.Health != nil {
+				for _, s := range tl.Health.Samples {
+					found = found || s.Player == pl.Username && s.Tick >= action && s.Tick < cf.tick
+				}
+			}
+			if !found {
+				problems = append(problems, fmt.Sprintf("P%d has no health sample before the second account", cf.player+1))
+			} else {
+				c.sampled++
+			}
+		}
+		me, ok := at[cf.player]
+		if !attacks(cf.player) || !ok {
+			continue
+		}
+		nearest, best := -1, 10.0
+		for k, q := range at {
+			if d := math.Sqrt((q.x-me.x)*(q.x-me.x) + (q.y-me.y)*(q.y-me.y) + (q.z-me.z)*(q.z-me.z)); k != cf.player && attacks(k) && d <= best {
+				nearest, best = k, d
+			}
+		}
+		if nearest < 0 {
+			continue
+		}
+		c.placed++
+		if players[nearest].Spawn != pl.Spawn {
+			problems = append(problems, fmt.Sprintf("P%d stands %.1f m from P%d 1 s into the action phase, with another spawn", cf.player+1, best, nearest+1))
+		}
+	}
+	return problems, c
+}
+
+// TestHUDBinding_Local checks checkHUDBinding's rule on every round at Y11S2 or later of the
+// uncommitted rounds. It holds on any set; on our 42 older rounds no object carries two accounts.
+func TestHUDBinding_Local(t *testing.T) {
+	files := localRounds(t)
+	toks, passes := recordHUD(t)
+	rounds := 0
+	var total bindingCheck
+	for _, file := range files {
+		before := len(*passes)
+		r := readFixtureRound(t, file, true)
+		if r.Header.CodeVersion < Y11S2 || len(*passes) != before+1 {
+			continue
+		}
+		rounds++
+		last := len(*toks) - 1
+		tl, _ := r.Timeline()
+		problems, c := checkHUDBinding(r, tl, (*toks)[last], (*passes)[before])
+		(*toks)[last], (*passes)[before] = nil, nil // release the round
+		total.holders += c.holders
+		total.conflicts += c.conflicts
+		total.sampled += c.sampled
+		total.placed += c.placed
+		for _, s := range problems {
+			t.Errorf("round %d: %s", rounds, s) // rounds are numbered; file names are not printed
+		}
+	}
+	t.Logf("%d rounds at Y11S2 or later; %d players hold an account on a player object; %d objects later given a second account: %d keep a health sample before it, %d attackers compared with the nearest attacker",
+		rounds, total.holders, total.conflicts, total.sampled, total.placed)
+	if rounds == 0 {
+		t.Error("no round at Y11S2 or later")
+	}
 }
 
 // TestHUDPlayers_Local requires, on the uncommitted rounds, that every Y11S2 and later round binds

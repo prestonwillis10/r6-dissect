@@ -50,7 +50,8 @@ func (r *Reader) applyChanEvents() {
 		if k >= 0 {
 			actor, target := players[events[i].Actor], players[events[i].Target]
 			r.MatchFeedback[k].Username = r.Header.Players[actor].Username
-			r.MatchFeedback[k].TeamKill = r.Header.Players[actor].TeamIndex == r.Header.Players[target].TeamIndex
+			// A self-inflicted down is not a team kill, as a self-inflicted kill is a Death.
+			r.MatchFeedback[k].TeamKill = actor != target && r.Header.Players[actor].TeamIndex == r.Header.Players[target].TeamIndex
 		}
 	}
 	for i, k := range pairChanEvents(events, wire.ChanRevive, Revive, r.MatchFeedback, ticks, username) {

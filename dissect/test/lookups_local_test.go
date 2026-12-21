@@ -335,27 +335,50 @@ func TestFloors_Local(t *testing.T) {
 	}
 }
 
-// TestSites_Local requires, on the rounds of R6_DISSECT_REPLAY_DIRS, the timeline's bomb site to equal
-// the header's site string in every round, and at least 23 of the 24 distinct active bombs of our 42
-// real rounds to lie in a room their site names (one Lair bomb falls between cells). Control (rule
-// 5): looked up 8 m off in x and y, far fewer bombs do. It logs how many do without the 0.3 m lift.
+// TestSites_Local checks the bomb site and the bomb rooms on the rounds of R6_DISSECT_REPLAY_DIRS.
 // Rounds are numbered.
+//
+// "site": the timeline's bomb site equals the header's site string in every round, over at least 42
+// rounds and 24 distinct active bombs (our 42 older rounds). Control (rule 5): looked up 8 m off in x
+// and y, at most half as many bombs lie in a room of their site.
+//
+// "every bomb in a room of its site", on any rounds: every distinct active bomb of a round with a
+// timeline, a header site and a room table for its map lies in a room the header's site names (24 of
+// 24 on our 42 older rounds). Rounds whose timeline does not build are left out of this rule only, and
+// counted. It logs how many bombs the 0.3 m lift alone, the lookup before own height came first, puts
+// in a room of their site.
 func TestSites_Local(t *testing.T) {
 	quietLogs(t)
 	type bomb struct {
 		m       dissect.Map
 		x, y, z float32
 		room    string
-		site    string
+		site    string // the header's
 	}
-	bombs := map[string]bomb{}
+	bombs := map[string]bomb{} // of the rounds whose bomb site is the header's
+	ruled := map[string]bomb{} // of the rounds with a timeline, a header site and a room table
 	rounds, keyed := 0, 0
+	var noTimeline, notKeyed []int // round numbers
 	for k, file := range lookupLocalRounds(t) {
-		r, tl := lookupRead(t, file)
 		rounds++
+		f, err := os.Open(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r, tl, err := readWithTimeline(t, f)
+		f.Close()
+		if err != nil {
+			noTimeline = append(noTimeline, k+1)
+			continue
+		}
 		bs := tl.BombSite
+		if rooms, _, _ := dissect.LookupCoverage(r.Header.Map); bs != nil && r.Header.Site != "" && rooms > 0 {
+			for _, b := range bs.Bombs {
+				ruled[b.Entity] = bomb{r.Header.Map, b.X, b.Y, b.Z, b.Room, r.Header.Site}
+			}
+		}
 		if bs == nil || bs.Site == "" || bs.Site != r.Header.Site || bs.SiteStatus != "lookup" {
-			t.Errorf("round %d: the bomb site is not the header's site", k+1)
+			notKeyed = append(notKeyed, k+1)
 			continue
 		}
 		keyed++
@@ -363,25 +386,45 @@ func TestSites_Local(t *testing.T) {
 			bombs[b.Entity] = bomb{r.Header.Map, b.X, b.Y, b.Z, b.Room, bs.Site}
 		}
 	}
-	inSite, unlifted, shifted := 0, 0, 0
-	for _, b := range bombs {
-		names := siteRooms(b.site)
-		if names[b.room] {
-			inSite++
+	inSite := func(set map[string]bomb) (in, liftOnly, shifted int) {
+		for _, b := range set {
+			names := siteRooms(b.site)
+			if names[b.room] {
+				in++
+			}
+			if room, ok := dissect.RoomAt(b.m, b.x, b.y, b.z+0.3); ok && names[room] {
+				liftOnly++
+			}
+			if room, ok := dissect.RoomAt(b.m, b.x+8, b.y+8, b.z+0.3); ok && names[room] {
+				shifted++
+			}
 		}
-		if room, ok := dissect.RoomAt(b.m, b.x, b.y, b.z); ok && names[room] {
-			unlifted++
+		return in, liftOnly, shifted
+	}
+	in, _, shifted := inSite(bombs)
+	ruledIn, liftOnly, _ := inSite(ruled)
+	t.Logf("%d rounds, %d with the header's site, %d with no timeline; %d distinct active bombs, %d in a room of their site; shifted control (8 m off) %d",
+		rounds, keyed, len(noTimeline), len(bombs), in, shifted)
+	t.Logf("every bomb in a room of its site: %d of %d bombs of rounds with a timeline, a site and a room table; 0.3 m lift alone %d",
+		ruledIn, len(ruled), liftOnly)
+
+	t.Run("site", func(t *testing.T) {
+		for _, k := range noTimeline {
+			t.Errorf("round %d: no timeline", k)
 		}
-		if room, ok := dissect.RoomAt(b.m, b.x+8, b.y+8, b.z+0.3); ok && names[room] {
-			shifted++
+		for _, k := range notKeyed {
+			t.Errorf("round %d: the bomb site is not the header's site", k)
 		}
-	}
-	t.Logf("%d rounds, %d with the header's site; %d distinct active bombs, %d in a room of their site; unlifted comparison %d; shifted control (8 m off) %d",
-		rounds, keyed, len(bombs), inSite, unlifted, shifted)
-	if rounds < 42 || keyed != rounds || len(bombs) < 24 || inSite < 23 {
-		t.Errorf("want the site in every one of at least 42 rounds and at least 23 of 24 bombs in a room of their site")
-	}
-	if shifted > inSite/2 {
-		t.Errorf("control %d, want at most half of %d", shifted, inSite)
-	}
+		if rounds < 42 || keyed != rounds || len(bombs) < 24 {
+			t.Errorf("want the site in every one of at least 42 rounds and at least 24 bombs")
+		}
+		if shifted > in/2 {
+			t.Errorf("control %d, want at most half of %d", shifted, in)
+		}
+	})
+	t.Run("every bomb in a room of its site", func(t *testing.T) {
+		if len(ruled) == 0 || ruledIn != len(ruled) {
+			t.Errorf("%d of %d bombs in a room of their site, want all and at least one", ruledIn, len(ruled))
+		}
+	})
 }

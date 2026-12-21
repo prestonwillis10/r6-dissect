@@ -129,7 +129,7 @@ func checkRound(t *testing.T, name string, r *dissect.Reader) {
 				t.Errorf("%s: %s downed twice without a revive (event %d)", name, u.Target, i)
 			}
 			downed[u.Target] = true
-			if u.Username != "" && team[u.Username] == team[u.Target] && !u.TeamKill {
+			if u.Username != "" && u.Username != u.Target && team[u.Username] == team[u.Target] && !u.TeamKill {
 				t.Errorf("%s: %s downed by teammate %s without teamKill", name, u.Target, u.Username)
 			}
 		case dissect.Revive:

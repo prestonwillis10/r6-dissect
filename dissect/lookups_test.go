@@ -479,4 +479,29 @@ func TestLookupsTracker(t *testing.T) {
 			t.Fatalf("an unknown pair got site %q %q", other.Site, other.SiteStatus)
 		}
 	})
+
+	t.Run("a bomb just under a layer's top keeps the room at its own height", func(t *testing.T) {
+		// Layer 21 (z 31.5 to 33) of lookupsGrid holds no room: lifted by 0.3 m, the first bomb finds none.
+		bs := &TimelineBombSite{Bombs: []TimelineBomb{
+			{Entity: "aa6e3a4c61000000", Slot: 1, X: 4.5, Y: 0.5, Z: 31.3}, // layer 20: room C
+			{Entity: "3e763a4c61000000", Slot: 2, X: 0.5, Y: 0.5, Z: 31.49},
+		}}
+		newLookupsTrackerWith(LairY10, grid, floors, nil).bombSite(bs)
+		if bs.Bombs[0].Room != "1F C" || bs.Bombs[1].Room != "1F A" {
+			t.Fatalf("bomb rooms %q and %q, want 1F C and 1F A", bs.Bombs[0].Room, bs.Bombs[1].Room)
+		}
+		// With a room in both layers, the bomb's own layer wins over the one 0.3 m above.
+		two, err := parseRoomCells([]byte("map LairY10\nroom 1F A\nroom 2F D\nc 20 0 0:0*2\nc 21 0 0:1*2\n"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		bs = &TimelineBombSite{Bombs: []TimelineBomb{
+			{Entity: "aa6e3a4c61000000", Slot: 1, X: 0.5, Y: 0.5, Z: 31.4}, // layer 20: 1F A; lifted, 2F D
+			{Entity: "3e763a4c61000000", Slot: 2, X: 1.5, Y: 0.5, Z: 31.6}, // layer 21: 2F D
+		}}
+		newLookupsTrackerWith(LairY10, two[LairY10], nil, nil).bombSite(bs)
+		if bs.Bombs[0].Room != "1F A" || bs.Bombs[1].Room != "2F D" {
+			t.Fatalf("bomb rooms %q and %q, want 1F A and 2F D", bs.Bombs[0].Room, bs.Bombs[1].Room)
+		}
+	})
 }

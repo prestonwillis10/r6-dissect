@@ -65,8 +65,10 @@ func isVoteText(v []byte) bool {
 }
 
 // finish sets the spawn of every attacker whose PlayerViewModel object references a vote object to
-// the last vote text on those objects at or before the first Action phase tick. Without an Action
-// phase, without a vote object or without a text, the legacy value stays.
+// the last vote text on those objects at or before the first Action phase tick. The objects are those
+// of every binding hudPlayers.bindings returns, and a binding a second account ended reads only the
+// texts before its end. Without an Action phase, without a vote object or without a text, the legacy
+// value stays.
 func (s *spawnTracker) finish(p *wirePass) {
 	h := p.players
 	if h == nil {
@@ -88,20 +90,24 @@ func (s *spawnTracker) finish(p *wirePass) {
 		if pl.TeamIndex < 0 || pl.TeamIndex >= len(teams) || teams[pl.TeamIndex].Role != Attack {
 			continue
 		}
-		obj, bound := h.playerObject(i)
-		if !bound {
-			continue
-		}
-		boxes := map[wire.Handle]bool{}
-		for _, e := range h.graph().Children(obj) {
-			if e.Field == fieldSpawnVote && e.Class == classSpawnVote {
-				boxes[e.Target] = true
+		boxes := map[wire.Handle][]binding{} // vote object → the bindings that reference it
+		for _, b := range h.bindings(i) {
+			for _, e := range h.graph().Children(b.obj) {
+				if e.Field == fieldSpawnVote && e.Class == classSpawnVote {
+					boxes[e.Target] = append(boxes[e.Target], b)
+				}
 			}
 		}
 		spawn := ""
 		for _, v := range s.votes {
-			if boxes[v.obj] && v.tick <= action {
-				spawn = v.text
+			if v.tick > action {
+				continue
+			}
+			for _, b := range boxes[v.obj] {
+				if b.covers(v.tick) {
+					spawn = v.text
+					break
+				}
 			}
 		}
 		if spawn != "" {

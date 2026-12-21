@@ -47,6 +47,11 @@ func TestKillHit(t *testing.T) {
 		ok                bool
 	}{
 		{"dead at t + 0.02 wins over live at t − 0.5", with(liveZone8, deadZone17), 17, 1, 3, true},
+		// The death onset has no hit words: later dead samples are hits on the body, not the killing hit.
+		{"onset without hit words: the last live hit, not a later dead one",
+			with(liveZone8, pawnSample{1002, pawnState(true, 0, 0, 0)}, pawnSample{1022, pawnState(true, 1, 1, 3)}), 8, 2, 1, true},
+		{"onset without hit words and no live hit: none",
+			with(pawnSample{1002, pawnState(true, 0, 0, 0)}, pawnSample{1022, pawnState(true, 1, 1, 3)}), 0, 0, 0, false},
 		{"live at t − 0.5 without a dead one", with(liveZone8), 8, 2, 1, true},
 		{"the first dead hit", with(deadZone17, pawnSample{1012, pawnState(true, 4, 3, 5)}), 17, 1, 3, true},
 		{"the last live hit", with(liveZone8, pawnSample{1005, pawnState(false, 6, 4, 2)}), 6, 4, 2, true},
@@ -64,6 +69,20 @@ func TestKillHit(t *testing.T) {
 		if zone != tc.zone || side != tc.side || class != tc.class || ok != tc.ok {
 			t.Errorf("%s: zone %d side %d class %d ok %v, want %d %d %d %v", tc.name, zone, side, class, ok, tc.zone, tc.side, tc.class, tc.ok)
 		}
+	}
+	// Dead since t − 1.2: the first dead sample in the window is the body, not the onset.
+	var early []pawnSample
+	for tick := uint32(850); tick <= 1100; tick += 10 {
+		early = append(early, pawnSample{tick, pawnState(tick >= 880, 0, 0, 0)})
+	}
+	early[5].s.HitZone, early[5].s.HitSide = 9, 1 // tick 900, t − 1
+	if zone, _, _, ok := killHit(early, centiSeconds, anchor); ok {
+		t.Errorf("dead since before the window: zone %d, want none", zone)
+	}
+	// A live sample after an onset without hit words is not read.
+	after := with(liveZone8, pawnSample{1002, pawnState(true, 0, 0, 0)}, pawnSample{1008, pawnState(false, 6, 4, 2)})
+	if zone, _, _, ok := killHit(after, centiSeconds, anchor); !ok || zone != 8 {
+		t.Errorf("live sample after the onset: zone %d ok %v, want the live zone 8 before it", zone, ok)
 	}
 	// A sample the frame table does not cover is not read.
 	noTable := func(tick uint32) (float64, bool) { return float64(tick) / 100, tick != 1002 }

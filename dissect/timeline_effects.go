@@ -30,10 +30,13 @@ type TimelineEffect struct {
 }
 
 // TimelineHit is one blood effect on a player's character. Victim is the header player the
-// Controller channel ties that character to.
+// Controller channel ties that character to. AfterDeath is true when the effect starts at a tick
+// later than the victim's Kill event: blood on the body, not a hit on a living player. A hit at the
+// Kill event's tick, and a hit on a victim with no Kill event, are not after death.
 type TimelineHit struct {
 	Tick        uint32   `json:"tick"`
 	TimeSeconds *float64 `json:"timeSeconds,omitempty"`
 	Victim      string   `json:"victim"`
 	Entity      string   `json:"entity"`
+	AfterDeath  bool     `json:"afterDeath,omitempty"`
 }

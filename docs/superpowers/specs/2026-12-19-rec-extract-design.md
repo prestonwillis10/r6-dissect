@@ -240,7 +240,10 @@ type TimelineEffect struct {
 	X, Y, Z float32; Entity string // owner entity, when the record names one
 }
 // Section 06 also fills reinforcements.events[].object (declared by rec-port 01) where it is empty.
-type TimelineHit struct{ Tick uint32; TimeSeconds *float64; Victim, Entity string }
+type TimelineHit struct {
+	Tick uint32; TimeSeconds *float64; Victim, Entity string
+	AfterDeath bool // omitempty; true when the hit starts at a tick later than the victim's Kill event (#134)
+}
 
 type TimelineBombSite struct {
 	Bombs []TimelineBomb `json:"bombs"` // the two active bombs
@@ -265,7 +268,8 @@ type TimelinePawnState struct{ Stance []TimelineStanceTotal `json:"stance"` } //
 type TimelineStanceTotal struct {
 	Player string; StandSeconds, CrouchSeconds, ProneSeconds, LeanSeconds, AimSeconds float64
 }
-// Section 10 part A writes hitZone, hitSide and damageClass into events[].data of the matched Kill events.
+// Section 10 part A writes hitZone, hitSide and damageClass into events[].data of the matched Kill events:
+// those of the death-onset sample, else of the last live hit; later dead samples are not read (#134).
 // Part B totals count only pairs of consecutive samples at most 0.5 s apart whose first sample is neither
 // dead nor downed; each pair's time goes to the first sample's state.
 

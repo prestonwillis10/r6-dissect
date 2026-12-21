@@ -12,15 +12,16 @@ import (
 	wire "github.com/redraskal/r6-dissect/dissect/wire"
 )
 
+// tlvPayload is 0x04, one three-byte slot, then three empty slots.
 func tlvPayload() []byte {
-	return concat([]byte{0x04}, le32(1), []byte{0x22, 0x22, 0x22}, make([]byte, 12))
+	return concat([]byte{0x04}, le32(3), []byte{0x22, 0x22, 0x22}, make([]byte, 12))
 }
 
 func movePayload() []byte {
 	return concat(le16(1), make([]byte, 8), le32(6), []byte{0x60, 0x73, 0x85, 0xfe}, []byte{0, 0})
 }
 
-// unknownPayload starts with 0x04 but has a non-zero tail: it must not sniff as TLV.
+// unknownPayload starts with 0x04 but its first slot overruns it: it must not sniff as TLV.
 func unknownPayload() []byte {
 	return []byte{0x04, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13}
 }
@@ -152,6 +153,96 @@ func TestWalk_Synthetic(t *testing.T) {
 			t.Errorf("unplaced = %d, want the 12-byte terminator", got)
 		}
 	})
+}
+
+// slotsPayload is 0x04 then one u32-length-prefixed slot per argument.
+func slotsPayload(slots ...[]byte) []byte {
+	out := []byte{0x04}
+	for _, s := range slots {
+		out = concat(out, le32(uint32(len(s))), s)
+	}
+	return out
+}
+
+// A channel is TLV when its first envelope is 0x04 plus exactly four slots, whichever slots it
+// fills, and only then: the first envelope of a HUD channel can fill its second slot, so it does
+// not end with 12 zero bytes, and a payload that ends with 12 zero bytes but breaks the slot
+// grammar is not TLV. Both callers of the sniff in Walk are covered: the leading headerless channel
+// and headered ones. The grammar is tested before the movement rule, as the trailing-zero rule was.
+func TestWalk_FourSlotFirstEnvelopeIsTLV(t *testing.T) {
+	second := slotsPayload([]byte{0x22, 0x22}, []byte{0x22, 0xb1, 0xd5, 0x29, 0x97, 0x01, 0x01}, nil, nil)
+	full := slotsPayload([]byte{1}, []byte{2, 2}, []byte{3}, []byte{0x97, 0x01, 0x01})
+	// A movement record (count 4, handle bytes 0..6 zero, handle byte 7 = 8, L = 0, tag 60 73 85 fe)
+	// that also reads as 0x04 plus four slots: slot 3 covers L and the tag.
+	moveAndSlots := concat(le16(4), make([]byte, 7), []byte{8}, le32(0), []byte{0x60, 0x73, 0x85, 0xfe}, make([]byte, 3), le32(0))
+	for name, p := range map[string][]byte{"second": second, "full": full, "moveAndSlots": moveAndSlots} {
+		if bytes.Equal(p[len(p)-12:], make([]byte, 12)) {
+			t.Fatalf("%s payload ends with 12 zero bytes; the test needs one that does not", name)
+		}
+	}
+	// 0x04, a slot of length 1 followed by three bytes, then 12 zero bytes: slot 2's length reads
+	// 0x2222, past the payload end.
+	zeroTail := concat([]byte{0x04}, le32(1), []byte{0x22, 0x22, 0x22}, make([]byte, 12))
+	fiveSlots := slotsPayload([]byte{1}, []byte{2}, nil, nil, []byte{5})
+	overrun := concat(slotsPayload([]byte{1}, nil, nil), le32(9), []byte{4})
+	short := concat(slotsPayload([]byte{1}, nil, nil), []byte{0, 0})
+
+	b := concat([]byte{0xff, 0xff, 0xff, 0xff, 0xff},
+		envBytes(1, second),
+		channelHeaderN([8]byte{1}, lead, 2, 0), envBytes(2, second), envBytes(3, slotsPayload([]byte{0x22}, nil, nil, nil)),
+		channelHeaderN([8]byte{2}, lead, 1, 0), envBytes(4, full),
+		channelHeaderN([8]byte{3}, lead, 1, 0), envBytes(5, moveAndSlots),
+		channelHeaderN([8]byte{4}, lead, 1, 0), envBytes(6, movePayload()),
+		channelHeaderN([8]byte{5}, lead, 1, 0), envBytes(7, fiveSlots),
+		channelHeaderN([8]byte{6}, lead, 1, 0), envBytes(8, overrun),
+		channelHeaderN([8]byte{7}, lead, 1, 0), envBytes(9, short),
+		channelHeaderN([8]byte{8}, lead, 1, 0), envBytes(10, unknownPayload()),
+		channelHeaderN([8]byte{9}, lead, 1, 0), envBytes(11, zeroTail),
+		terminator(lead),
+	)
+	l, err := wire.Walk(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []struct {
+		header bool
+		kind   wire.PayloadKind
+	}{
+		{false, wire.PayloadTLV},     // headerless, second slot filled
+		{true, wire.PayloadTLV},      // second slot filled, then three empty slots
+		{true, wire.PayloadTLV},      // every slot filled
+		{true, wire.PayloadTLV},      // moveAndSlots: the grammar is tested first
+		{true, wire.PayloadMovement}, // movePayload
+		{true, wire.PayloadUnknown},  // five slots
+		{true, wire.PayloadUnknown},  // slot overruns the payload
+		{true, wire.PayloadUnknown},  // fourth length cut short
+		{true, wire.PayloadUnknown},  // unknownPayload
+		{true, wire.PayloadUnknown},  // zeroTail
+	}
+	if len(l.Channels) != len(want) {
+		t.Fatalf("channels = %d, want %d", len(l.Channels), len(want))
+	}
+	for i, w := range want {
+		if c := l.Channels[i]; c.HasHeader != w.header || c.Kind != w.kind {
+			t.Errorf("channel %d: header=%v kind=%v, want header=%v kind=%v", i, c.HasHeader, c.Kind, w.header, w.kind)
+		}
+	}
+	if l.Prelude != 5 || l.UnplacedBytes() != 5+12 {
+		t.Errorf("prelude=%d unplaced=%d, want 5 and 17", l.Prelude, l.UnplacedBytes())
+	}
+	// Every envelope of the TLV channels splits into its slots.
+	n := 0
+	for _, c := range l.ChannelsOf(wire.PayloadTLV) {
+		for _, e := range c.Envelopes {
+			n++
+			if _, err := wire.Blocks(e); err != nil {
+				t.Errorf("envelope at %d: %v", e.Start, err)
+			}
+		}
+	}
+	if n != 5 {
+		t.Errorf("TLV envelopes = %d, want 5", n)
+	}
 }
 
 // F1: bytes 33..36 are a free u32 (1345 in the fixtures), not part of a zero
