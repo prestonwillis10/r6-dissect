@@ -2,10 +2,7 @@
 
 package wire
 
-import (
-	"encoding/binary"
-	"math"
-)
+import "encoding/binary"
 
 // MarkerRecord is one 55-byte ping record of a Marker channel entry. Bytes +12..+15 and +53..+54 are
 // not read.
@@ -84,6 +81,3 @@ func ParseMarkerEntry(p []byte) (MarkerEntry, bool) {
 	}
 	return e, true
 }
-
-// f32At reads a little-endian f32 at b[o:]; the caller guarantees bounds.
-func f32At(b []byte, o int) float32 { return math.Float32frombits(binary.LittleEndian.Uint32(b[o:])) }
