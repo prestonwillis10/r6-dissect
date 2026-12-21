@@ -93,7 +93,11 @@ lookup(x, y, z of the feet): fine cell, else coarse cell, else the nearest coars
   prints the `site` of `/tmp/r.json`, `lookup`, `true` (when Task 1's gate passed; otherwise `false`).
 - `GOMEMLIMIT=3GiB go test -p 1 -count=1 ./...` green, no golden diff in `dissect/test/data`.
 - With `R6_DISSECT_REPLAY_DIRS` set: `TestRoomCells_Local` and `TestFloors_Local` at the floors Tasks 1 and 2 record;
-  `TestSites_Local` 42 of 42 rounds keyed and at least 23 of 24 bombs in a room of their site.
+  `TestSites_Local` 42 of 42 rounds keyed and at least 23 of 24 bombs in a room of their site. The room-cell probe
+  measured 97.71 % on 33,674 samples, so the acceptance floor is 97 % after passing the 90 % task gate.
+  The shipped floor table has 11 replay-derived levels on four maps. It covers 81.21 % of alive
+  action-phase samples within 0.3 m. Its lowest round measured 63.56 %, so the table's floor is 63 %.
+  The five-mode statistics in Observed are the earlier per-round probe.
 
 ## Tasks
 

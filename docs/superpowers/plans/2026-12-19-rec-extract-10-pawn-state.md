@@ -83,7 +83,10 @@ Y11S3:               locomotion +64, lean f32 +136, gait +144, aim u32 +348, aim
   `jq '[.events[]|select(.type=="Kill" and (.data.hitZone|type)=="number")]|length'` prints `8`, `jq 'has("pawnState")'` `false`.
 - `TestPawnState_Local` (skips unless `R6_DISSECT_REPLAY_DIRS` is set), 42 rounds: blocks on ≥ 99.9 % of
   character updates; 0 unknown-schema blocks on characters; ≤ 30 on non-characters; 314 of 314 `Kill` events
-  keyed; head agreement ≥ 311; death onset 316 of 316 channel deaths; downed onset ≥ 66 of 67 channel downs.
+  keyed; head agreement ≥ 311; death onset 316 of 316 channel deaths; downed onset ≥ 66 of 67 channel downs. The part A
+  corpus run keyed 314 of 314 kills, with 311 head-zone matches, 316 death onsets and 66 downed onsets.
+  The shared comparison tests check that all hit keys are omitted if the victim's character link or
+  the frame table is unavailable, and still compare the rest of the sidecar.
 
 ## Tasks
 
