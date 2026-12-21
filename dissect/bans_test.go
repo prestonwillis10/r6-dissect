@@ -199,8 +199,8 @@ func TestBanTracker_UnknownPortrait(t *testing.T) {
 
 // TestBanTracker_RecorderTeam: list 0 is the recording player's header team and list 1 the other;
 // when no player is the recorder (a spectator recording, or a header without profile ids), list N is
-// header team N. The output is in header team order whichever list a team's bans came from. In
-// every case the team of list 0 attacks, so its defender bans match the roles and nothing is warned.
+// header team N. The output follows the replay's list order. In every case the team of list 0
+// attacks, so its defender bans match the roles and nothing is warned.
 func TestBanTracker_RecorderTeam(t *testing.T) {
 	var toks []wire.Token
 	toks = append(toks, banSlotToks(0, 0, 3, 1, false, portraitKaid)...)
@@ -212,7 +212,7 @@ func TestBanTracker_RecorderTeam(t *testing.T) {
 		op         Operator
 	}
 	list0OnTeam0 := []ban{{0, 0, Kaid}, {0, 1, Bandit}, {1, 0, SolidSnake}}
-	list0OnTeam1 := []ban{{0, 0, SolidSnake}, {1, 0, Kaid}, {1, 1, Bandit}}
+	list0OnTeam1 := []ban{{1, 0, Kaid}, {1, 1, Bandit}, {0, 0, SolidSnake}}
 	for _, c := range []struct {
 		name, recorder string
 		players        []Player

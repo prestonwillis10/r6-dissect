@@ -2,7 +2,6 @@ package dissect
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 
 	wire "github.com/redraskal/r6-dissect/dissect/wire"
@@ -23,9 +22,9 @@ func newBanTracker(*wirePass) wireTracker { return &banTracker{view: wire.NewBan
 
 func (b *banTracker) hud(tick uint32, prelude bool, t wire.Token) { b.view.Observe(tick, prelude, t) }
 
-// finish sets r.bansRead when the view model was seen, and r.bans to its banned slots, header team
-// 0 then team 1 and slot 0..2. A ban whose portrait the operator table does not know is kept without
-// an Operator; a ban on the side its own team plays is kept as it is. Each case adds one warning.
+// finish sets r.bansRead when the view model was seen and r.bans to its banned slots in replay
+// order, list 0 then list 1 and slot 0..2. An unknown portrait keeps the ban without an Operator.
+// A ban on the side its own team plays is kept. Each case adds one warning.
 func (b *banTracker) finish(p *wirePass) {
 	seen, slots := b.view.Slots()
 	if !seen {
@@ -58,7 +57,6 @@ func (b *banTracker) finish(p *wirePass) {
 		}
 		bans = append(bans, ban)
 	}
-	slices.SortStableFunc(bans, func(a, b OperatorBan) int { return a.TeamIndex - b.TeamIndex })
 	r.bans, r.bansRead = bans, true
 	if len(unknown) > 0 {
 		r.Warnings = append(r.Warnings, ReadWarning{Listener: "bans", Count: 1,
