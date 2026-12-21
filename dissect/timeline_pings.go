@@ -1,12 +1,15 @@
 package dissect
 
-// TimelinePings is the pings and spots of the Marker channel. Filled by rec-extract section 11; nil
-// until then.
+// TimelinePings is the pings and spots of the Marker channel (pings.go): the channel's prelude block
+// first, at the channel's opening frame, then the stream in buffer order, with re-sent and cleared
+// records left out. Nil when the round has no Marker channel or any of its entries does not parse
+// exactly; an empty list means the channel was read and held nothing.
 type TimelinePings struct {
 	Events []TimelinePing `json:"events"`
 }
 
-// TimelinePing is one ping or spot.
+// TimelinePing is one ping or spot. A "ping" names its pinger; a "spot" names whose character was
+// marked, and no record names who spotted it.
 type TimelinePing struct {
 	Tick        uint32   `json:"tick"`
 	TimeSeconds *float64 `json:"timeSeconds,omitempty"`
