@@ -250,7 +250,7 @@ type hudScore struct {
 	events, rawFalls, large, resets, values, bad, shared int
 	overHealFalls                                        int            // health falls that start above maxHealth
 	codes                                                map[string]int // "won 4", "lost 2", …
-	census                                               map[string]int // resultCensus keys
+	census                                               map[string]int // the census of resultCodes
 }
 
 func (s *hudScore) add(o hudScore) {
@@ -301,7 +301,7 @@ func (s hudScore) String() string {
 // The census is a count, not a meaning: 4 and 5 are seen beside more than one role and winCondition.
 func resultCodes(teams []dissect.Team, feed []dissect.MatchUpdate) (codes, census map[string]int, problems []string) {
 	codes, census = map[string]int{}, map[string]int{}
-	or := func(s string) string {
+	orNone := func(s string) string {
 		if s == "" {
 			return "none"
 		}
@@ -321,13 +321,13 @@ func resultCodes(teams []dissect.Team, feed []dissect.MatchUpdate) (codes, censu
 		c := *team.ResultCode
 		if team.Won {
 			codes[fmt.Sprintf("won %d", c)]++
-			census[fmt.Sprintf("won %d %s %s %s", c, or(string(team.Role)), or(string(team.WinCondition)), plant)]++
+			census[fmt.Sprintf("won %d %s %s %s", c, orNone(string(team.Role)), orNone(string(team.WinCondition)), plant)]++
 			if c < 3 || c > 5 {
 				problems = append(problems, fmt.Sprintf("team %d won with code %d", k, c))
 			}
 		} else {
 			codes[fmt.Sprintf("lost %d", c)]++
-			census[fmt.Sprintf("lost %d %s", c, or(string(team.Role)))]++
+			census[fmt.Sprintf("lost %d %s", c, orNone(string(team.Role)))]++
 			if c != 2 {
 				problems = append(problems, fmt.Sprintf("team %d lost with code %d", k, c))
 			}
