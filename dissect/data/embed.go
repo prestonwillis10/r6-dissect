@@ -6,3 +6,8 @@ import _ "embed"
 //
 //go:embed items.tsv
 var Items []byte
+
+// RoomCells is the room at each place of the maps in it (dissect.RoomAt).
+//
+//go:embed room_cells.txt
+var RoomCells []byte
