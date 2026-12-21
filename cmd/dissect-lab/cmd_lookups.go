@@ -21,15 +21,18 @@ func init() {
 // lookups derives and summarises the lookup tables of dissect/data:
 //
 //	lookups floors [--tsv] <rounds or match folders…>   the floor levels of each map (floors.tsv)
+//	lookups sites [--tsv] <rounds or match folders…>    the site string of each active bomb pair (sites.tsv)
 func (l *lab) lookups(args []string) error {
 	if len(args) == 0 {
-		return usageError("want lookups floors")
+		return usageError("want lookups floors or sites")
 	}
 	switch args[0] {
 	case "floors":
 		return l.lookupsFloors(args[1:])
+	case "sites":
+		return l.lookupsSites(args[1:])
 	}
-	return usageError(fmt.Sprintf("unknown lookups command %q (want floors)", args[0]))
+	return usageError(fmt.Sprintf("unknown lookups command %q (want floors or sites)", args[0]))
 }
 
 // parseRounds handles one lookups command's flags and returns its round files: each argument is a
@@ -281,6 +284,77 @@ func (l *lab) lookupsFloors(args []string) error {
 			if err := l.emit(row); err != nil {
 				return err
 			}
+		}
+	}
+	return nil
+}
+
+// siteRow is one bomb site: a map's two active bombs (in order) and the round header's site string.
+type siteRow struct {
+	Map     int64  `json:"map"`
+	MapName string `json:"mapName"`
+	Lo      string `json:"lo"`
+	Hi      string `json:"hi"`
+	Site    string `json:"site"`
+	Rounds  int    `json:"rounds"` // rounds with this pair
+}
+
+// lookupsSites prints, for each pair of active bombs of the rounds' bombSite, the header's site string,
+// one JSON line per pair sorted by map and bombs; --tsv prints the rows of sites.tsv instead (map id,
+// bombs, site). A round with no bombSite or no site string is skipped; a pair with two site strings
+// is an error.
+func (l *lab) lookupsSites(args []string) error {
+	var tsv bool
+	files, err := parseRounds("lookups sites", args, func(fs *flag.FlagSet) {
+		fs.BoolVar(&tsv, "tsv", false, "print the rows of dissect/data/sites.tsv")
+	})
+	if err != nil {
+		return err
+	}
+	rows := map[[3]string]*siteRow{}
+	for _, f := range files {
+		r, _, tl, err := readRound(f)
+		if err != nil {
+			return err
+		}
+		if tl.BombSite == nil || len(tl.BombSite.Bombs) != 2 || r.Header.Site == "" {
+			continue
+		}
+		lo, hi := tl.BombSite.Bombs[0].Entity, tl.BombSite.Bombs[1].Entity
+		if hi < lo {
+			lo, hi = hi, lo
+		}
+		k := [3]string{strconv.FormatInt(int64(r.Header.Map), 10), lo, hi}
+		row := rows[k]
+		if row == nil {
+			row = &siteRow{Map: int64(r.Header.Map), MapName: r.Header.Map.String(), Lo: lo, Hi: hi, Site: r.Header.Site}
+			rows[k] = row
+		}
+		if row.Site != r.Header.Site {
+			return fmt.Errorf("%s: the bombs %s %s have two site strings", f, lo, hi)
+		}
+		row.Rounds++
+	}
+	out := make([]*siteRow, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, row)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Map != out[j].Map {
+			return out[i].Map < out[j].Map
+		}
+		if out[i].Lo != out[j].Lo {
+			return out[i].Lo < out[j].Lo
+		}
+		return out[i].Hi < out[j].Hi
+	})
+	for _, row := range out {
+		if tsv {
+			fmt.Fprintf(&l.out, "%d\t%s\t%s\t%s\n", row.Map, row.Lo, row.Hi, row.Site)
+			continue
+		}
+		if err := l.emit(row); err != nil {
+			return err
 		}
 	}
 	return nil

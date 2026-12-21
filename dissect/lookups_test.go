@@ -267,3 +267,77 @@ func FuzzParseFloors(f *testing.F) {
 		}
 	})
 }
+
+func TestSites_Synthetic(t *testing.T) {
+	const a, b, c = "aa6e3a4c61000000", "3e763a4c61000000", "0102030405060708"
+	if newSiteKey(LairY10, b, a) != newSiteKey(LairY10, a, b) {
+		t.Error("the key depends on the order of the bombs")
+	}
+	if k := newSiteKey(LairY10, a, b); k.Lo != b || k.Hi != a {
+		t.Errorf("key %+v, want Lo %s and Hi %s", k, b, a)
+	}
+	table := "# comment\n417890697769\t" + a + "\t" + b + "\t2F Master Office, 2F R6 Room\n" +
+		"417890697769\t" + c + "\t" + b + "\t1F Lab, 1F Lab Support\n"
+	sites, err := parseSites([]byte(table))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(sites) != 2 || sites[newSiteKey(LairY10, b, a)] != "2F Master Office, 2F R6 Room" || sites[newSiteKey(LairY10, c, b)] != "1F Lab, 1F Lab Support" {
+		t.Errorf("sites %v", sites)
+	}
+	if _, ok := sites[newSiteKey(FortressY10, a, b)]; ok {
+		t.Error("the pair is found under another map")
+	}
+	for _, bad := range []string{
+		"417890697769\t" + a + "\t2F A, 2F B\n",                                                            // one entity
+		"417890697769\t" + a + "\t" + a + "\t2F A, 2F B\n",                                                 // equal entities
+		"417890697769\t" + a + "\t" + b + "\t2F A, 2F B\n417890697769\t" + b + "\t" + a + "\t1F C\n",       // two strings for one key
+		"417890697769\t" + a + "\t" + b + "\t2F A, 2F B\n417890697769\t" + a + "\t" + b + "\t2F A, 2F B\n", // a repeated key
+		"417890697769\t" + a + "\t" + b + "\t\n",                                                           // no site
+		"417890697769\tAA6E3A4C61000000\t" + b + "\t2F A\n",                                                // upper case
+		"417890697769\taa6e3a4c610000\t" + b + "\t2F A\n",                                                  // 14 digits
+		"417890697769\t" + a + "\tzz763a4c61000000\t2F A\n",                                                // not hex
+		"x\t" + a + "\t" + b + "\t2F A\n",                                                                  // a non-numeric map
+		"0\t" + a + "\t" + b + "\t2F A\n",                                                                  // map 0
+	} {
+		if _, err := parseSites([]byte(bad)); err == nil {
+			t.Errorf("parseSites accepted %q", bad)
+		}
+	}
+}
+
+// TestSites_Embedded requires the site table to parse with the 12 site strings of our 42 real rounds,
+// each key on a map of the floor table.
+func TestSites_Embedded(t *testing.T) {
+	sites, err := parseSites(data.Sites)
+	if err != nil {
+		t.Fatal(err)
+	}
+	strs := map[string]bool{}
+	for k, s := range sites {
+		strs[s] = true
+		if _, ok := floorTable()[k.Map]; !ok {
+			t.Errorf("key %+v is on a map without a floor table", k)
+		}
+	}
+	if len(sites) != 12 || len(strs) != 12 {
+		t.Errorf("%d keys with %d site strings, want 12 and 12", len(sites), len(strs))
+	}
+}
+
+func FuzzParseSites(f *testing.F) {
+	f.Add([]byte("417890697769\taa6e3a4c61000000\t3e763a4c61000000\t2F A, 2F B\n"))
+	f.Add([]byte("# c\n1\t0000000000000001\t0000000000000002\tx\n"))
+	f.Add([]byte("417890697769\taa6e3a4c61000000\taa6e3a4c61000000\t2F A\n"))
+	f.Fuzz(func(t *testing.T, b []byte) {
+		sites, err := parseSites(b)
+		if err != nil {
+			return
+		}
+		for k, s := range sites {
+			if k.Map <= 0 || len(k.Lo) != 16 || len(k.Hi) != 16 || k.Lo >= k.Hi || s == "" {
+				t.Fatalf("bad entry %+v %q", k, s)
+			}
+		}
+	})
+}

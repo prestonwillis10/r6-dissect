@@ -1,0 +1,17 @@
+# Source: derived from our own replays (42 rounds: 19 Y11S2 build 9838928, 23 Y11S3 build 9950954) by dissect-lab lookups sites
+# Licence: MIT, as this repository
+# Generated: 2026-12-20, dissect-lab lookups sites --tsv <the five match folders>; TestRun_LookupsTables_Local re-derives these rows
+# Checked by: TestSites_Embedded
+# Columns (tab-separated): map id, the two active bomb entities of the timeline's bombSite (in order), the round header's site string
+398899676157	531d46e05c000000	550a46e05c000000	2F Dormitory, 2F Games Room
+398899676157	562646e05c000000	614346e05c000000	2F Bathroom, 2F Commander's Office
+398899676157	bb2846e05c000000	de1546e05c000000	1F Waiting Room, 1F Cafeteria
+407193663917	667da2ce5e000000	ed63a2ce5e000000	2F Gym, 2F Bedroom
+407193663917	8e5ea2ce5e000000	a94da2ce5e000000	2F CCTV Room, 2F Cash Room
+407193663917	a63ea2ce5e000000	be56a2ce5e000000	B Church, B Arsenal Room
+417890697769	3e763a4c61000000	aa6e3a4c61000000	2F Master Office, 2F R6 Room
+417890697769	bf083a4c61000000	cb113a4c61000000	B Lab Support, B Lab
+417890697769	cd4e3a4c61000000	d8553a4c61000000	1F Bunks, 1F Briefing
+418119057546	21c4d65961000000	acbdd65961000000	1F Kitchen, 1F Cafeteria
+418119057546	9083d65961000000	b98dd65961000000	B Assembly, B Tank
+418119057546	a3d9d65961000000	b1d5d65961000000	2F Command Center, 2F Servers

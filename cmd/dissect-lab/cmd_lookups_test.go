@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -93,9 +94,42 @@ func dataRows(b []byte) []string {
 	return out
 }
 
-// TestRun_LookupsTables_Local derives the floor table from the match folders of R6_DISSECT_REPLAY_DIRS
-// (separated by ':') and requires it to equal dissect/data/floors.tsv on our 42 real rounds; on more
-// rounds it logs the differences only. It logs the derived rows (map ids, heights and labels).
+// TestRun_LookupsSites requires each site row the lab prints for the five fixtures to be a row of
+// dissect/data/sites.tsv, and the JSON lines to match the TSV rows.
+func TestRun_LookupsSites(t *testing.T) {
+	rounds := lookupFixtures(t)
+	tsv := runLookups(t, rounds, append([]string{"sites", "--tsv"}, rounds...)...)
+	want := map[string]bool{}
+	for _, row := range dataRows(data.Sites) {
+		want[row] = true
+	}
+	if len(tsv) != 5 {
+		t.Errorf("%d site rows for the 5 fixtures, want 5", len(tsv))
+	}
+	for _, row := range tsv {
+		if !want[row] {
+			t.Errorf("row %q is not in dissect/data/sites.tsv", row)
+		}
+	}
+	lines := runLookups(t, rounds, append([]string{"sites"}, rounds...)...)
+	if len(lines) != len(tsv) {
+		t.Fatalf("%d JSON lines, %d rows", len(lines), len(tsv))
+	}
+	for i, ln := range lines {
+		var row siteRow
+		if err := json.Unmarshal([]byte(ln), &row); err != nil {
+			t.Fatal(err)
+		}
+		if f := strings.Join([]string{strconv.FormatInt(row.Map, 10), row.Lo, row.Hi, row.Site}, "\t"); f != tsv[i] || row.Rounds != 1 || row.Lo >= row.Hi {
+			t.Errorf("line %d %s does not match row %q", i, ln, tsv[i])
+		}
+	}
+}
+
+// TestRun_LookupsTables_Local derives the floor and site tables from the match folders of
+// R6_DISSECT_REPLAY_DIRS (separated by ':') and requires them to equal dissect/data/floors.tsv and
+// sites.tsv on our 42 real rounds; on more rounds it logs the differences only. It logs the derived
+// rows (map ids, heights and labels; bomb entities and site strings).
 func TestRun_LookupsTables_Local(t *testing.T) {
 	dirs := os.Getenv("R6_DISSECT_REPLAY_DIRS")
 	if dirs == "" {
@@ -110,7 +144,7 @@ func TestRun_LookupsTables_Local(t *testing.T) {
 	for _, table := range []struct {
 		name string
 		data []byte
-	}{{"floors", data.Floors}} {
+	}{{"floors", data.Floors}, {"sites", data.Sites}} {
 		got := runLookups(t, rounds, append([]string{table.name, "--tsv"}, folders...)...)
 		for _, row := range got {
 			t.Logf("%s: %s", table.name, row)

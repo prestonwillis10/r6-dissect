@@ -277,3 +277,73 @@ func FloorAt(m Map, z float32) (label string, walkZ float32, ok bool) {
 	l, ok := floorAt(floorTable()[m], z)
 	return l.Label, l.WalkZ, ok
 }
+
+// siteKey is a bomb site: the map and its two active bomb entities (16 hex digits), in order.
+type siteKey struct {
+	Map    Map
+	Lo, Hi string
+}
+
+// newSiteKey returns the key of the bombs a and b on map m, in either order.
+func newSiteKey(m Map, a, b string) siteKey {
+	if b < a {
+		a, b = b, a
+	}
+	return siteKey{m, a, b}
+}
+
+// isEntityID reports whether s is an entity id as the timeline writes it: 16 lower-case hex digits.
+func isEntityID(s string) bool {
+	if len(s) != 16 {
+		return false
+	}
+	for _, c := range s {
+		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
+			return false
+		}
+	}
+	return true
+}
+
+// parseSites reads the site table (dissect/data/sites.tsv): rows of map id, bomb entity, bomb entity
+// and the site string as the round header writes it, tab-separated. A line starting with "#" is a
+// comment. Every error fails the whole table, a key given twice included.
+func parseSites(b []byte) (map[siteKey]string, error) {
+	out := map[siteKey]string{}
+	sc := bufio.NewScanner(bytes.NewReader(b))
+	for n := 1; sc.Scan(); n++ {
+		line := strings.TrimSuffix(sc.Text(), "\r")
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		f := strings.Split(line, "\t")
+		if len(f) != 4 {
+			return nil, fmt.Errorf("site table line %d: %d columns, want 4", n, len(f))
+		}
+		id, err := strconv.ParseInt(f[0], 10, 64)
+		if err != nil || id <= 0 {
+			return nil, fmt.Errorf("site table line %d: bad map id %q", n, f[0])
+		}
+		if !isEntityID(f[1]) || !isEntityID(f[2]) || f[1] == f[2] || strings.TrimSpace(f[3]) == "" {
+			return nil, fmt.Errorf("site table line %d: bad bombs %q %q or site %q", n, f[1], f[2], f[3])
+		}
+		k := newSiteKey(Map(id), f[1], f[2])
+		if _, dup := out[k]; dup {
+			return nil, fmt.Errorf("site table line %d: the bombs %s %s are given twice", n, f[1], f[2])
+		}
+		out[k] = f[3]
+	}
+	if err := sc.Err(); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// siteTable is the embedded site table, parsed once; nil when it does not parse.
+var siteTable = sync.OnceValue(func() map[siteKey]string {
+	s, err := parseSites(data.Sites)
+	if err != nil {
+		return nil
+	}
+	return s
+})

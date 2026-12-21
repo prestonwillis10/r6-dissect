@@ -16,3 +16,8 @@ var RoomCells []byte
 //
 //go:embed floors.tsv
 var Floors []byte
+
+// Sites is the bomb site of each pair of active bombs in it.
+//
+//go:embed sites.tsv
+var Sites []byte
