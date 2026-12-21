@@ -64,10 +64,12 @@ func (t *characterTracker) finish(p *wirePass) {
 	if !t.linked {
 		return
 	}
-	players := p.r.Header.Players
 	link := t.link
 	if !link.Detected && link.Entries > 0 {
 		p.r.wirePassWarning("characters: unrecognised Controller layout, no player is tied to a character")
+	}
+	if p.tl == nil && !p.r.timelineEnabled {
+		return
 	}
 	if n := len(link.Collisions); n > 0 {
 		p.r.wirePassWarning(fmt.Sprintf("characters: %d handle(s) the Controller channel gives two players were left out", n))
@@ -75,6 +77,7 @@ func (t *characterTracker) finish(p *wirePass) {
 	if p.tl == nil || len(link.Characters) == 0 {
 		return
 	}
+	players := p.r.Header.Players
 	have := make(map[string]bool, len(p.tl.Entities))
 	for _, e := range p.tl.Entities {
 		have[e.ID] = true

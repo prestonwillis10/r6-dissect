@@ -73,6 +73,7 @@ func TestCharacters_UnrecognisedControllerLayout(t *testing.T) {
 		{"older build", Y11S1, [][]byte{bad}, false},
 		{"empty entries", Y11S2, [][]byte{nil, {}}, false},
 		{"recognised layout", Y11S2, [][]byte{ctlEntry(101, trA)}, false},
+		{"recognised layout with a collision", Y11S2, [][]byte{ctlEntry(101, trA, 102, trA)}, false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			p := controllerPass(nil, c.entries...)
