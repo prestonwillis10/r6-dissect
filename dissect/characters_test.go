@@ -58,6 +58,39 @@ func baseEntities() []TimelineEntity {
 	}
 }
 
+func TestCharacters_UnrecognisedControllerLayout(t *testing.T) {
+	bad := []byte{1} // one element declared, none supplied
+	for _, c := range []struct {
+		name    string
+		build   int
+		entries [][]byte
+		warn    bool
+	}{
+		{"first supported build", Y11S2, [][]byte{bad, bad}, true},
+		{"later build", 10050079, [][]byte{bad}, true},
+		{"older build", Y11S1, [][]byte{bad}, false},
+		{"empty entries", Y11S2, [][]byte{nil, {}}, false},
+		{"recognised layout", Y11S2, [][]byte{ctlEntry(101, trA)}, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			p := controllerPass(nil, c.entries...)
+			p.r.Header.CodeVersion = c.build
+			p.r.wl = &wireLayoutCache{layout: p.layout, ok: true}
+			p.r.runWirePass()
+			var want []ReadWarning
+			if c.warn {
+				want = []ReadWarning{{
+					Listener: "wirePass", Count: 1,
+					Error: "characters: unrecognised Controller layout, no player is tied to a character",
+				}}
+			}
+			if !reflect.DeepEqual(p.r.Warnings, want) {
+				t.Errorf("warnings = %+v, want %+v", p.r.Warnings, want)
+			}
+		})
+	}
+}
+
 func TestCharacterTracker(t *testing.T) {
 	t.Run("characters are added in id order, existing entities keep theirs, players without one get none", func(t *testing.T) {
 		tl := &Timeline{Entities: baseEntities()}

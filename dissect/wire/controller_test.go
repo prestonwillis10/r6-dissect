@@ -81,6 +81,117 @@ func TestParseControllerEntry_Synthetic(t *testing.T) {
 	}
 }
 
+func controllerY11S4AllFields() []byte {
+	return concat([]byte{1}, le64(7), le16(0x0F78), []byte{3, 1, 2},
+		hb("1112131415161718"), le32(math.Float32bits(0.5)), le32(math.Float32bits(-0.25)),
+		hb("2122232425262728"), le64(42), le32(1), le64(43), []byte{2})
+}
+
+func TestParseControllerEntry_Y11S4(t *testing.T) {
+	observed := hb("1112131415161718")
+	character := hb("2122232425262728")
+	angles := concat(le32(math.Float32bits(0.5)), le32(math.Float32bits(-0.25)))
+	cases := []struct {
+		name string
+		flag uint16
+		body []byte
+		want wire.ControllerElement
+	}{
+		{name: "first byte", flag: 0x0008, body: []byte{3}},
+		{name: "second byte", flag: 0x0010, body: []byte{1}},
+		{name: "third byte", flag: 0x0020, body: []byte{2}},
+		{name: "observed", flag: 0x0040, body: observed, want: wire.ControllerElement{
+			Observed: h("1112131415161718"), HasObserved: true,
+		}},
+		{name: "angles", flag: 0x0400, body: angles, want: wire.ControllerElement{
+			Yaw: 0.5, Pitch: -0.25, HasAngles: true,
+		}},
+		{name: "character", flag: 0x0100, body: character, want: wire.ControllerElement{
+			Character: h("2122232425262728"), HasCharacter: true,
+		}},
+		{name: "spectated", flag: 0x0200, body: le64(42), want: wire.ControllerElement{
+			Spectated: 42, HasSpectated: true,
+		}},
+		{name: "list", flag: 0x0800, body: concat(le32(1), le64(43), []byte{2})},
+	}
+	check := func(t *testing.T, p []byte, want wire.ControllerElement) {
+		t.Helper()
+		got, ok := wire.ParseControllerEntry(p, wire.ControllerY11S4)
+		if !ok || len(got) != 1 || got[0] != want {
+			t.Fatalf("got %+v, ok=%v, want %+v", got, ok, want)
+		}
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			p := concat([]byte{1}, le64(7), le16(c.flag), c.body)
+			c.want.Account, c.want.Flags = 7, c.flag
+			check(t, p, c.want)
+		})
+	}
+	all := controllerY11S4AllFields()
+	t.Run("all fields in wire order", func(t *testing.T) {
+		check(t, all, wire.ControllerElement{
+			Account: 7, Flags: 0x0F78,
+			Observed: h("1112131415161718"), HasObserved: true,
+			Yaw: 0.5, Pitch: -0.25, HasAngles: true,
+			Character: h("2122232425262728"), HasCharacter: true,
+			Spectated: 42, HasSpectated: true,
+		})
+	})
+	bad := map[string][]byte{
+		"reserved low bit":  concat([]byte{1}, le64(7), le16(0x0080)),
+		"reserved high bit": concat([]byte{1}, le64(7), le16(0x1000)),
+		"trailing byte":     concat(all, []byte{0}),
+		"short list":        all[:len(all)-1],
+		"huge list":         concat([]byte{1}, le64(7), le16(0x0800), le32(0xFFFFFFFF)),
+		"shifted":           all[1:],
+	}
+	for name, p := range bad {
+		t.Run(name, func(t *testing.T) {
+			if got, ok := wire.ParseControllerEntry(p, wire.ControllerY11S4); ok || got != nil {
+				t.Errorf("rejected entry: got %+v, ok=%v", got, ok)
+			}
+		})
+	}
+}
+
+func TestDetectControllerLayout_Y11S4(t *testing.T) {
+	older, newer := controllerSynthetic(), controllerY11S4AllFields()
+	// 0x0100 carries an eight-byte handle in both layouts, for different fields.
+	shared := concat([]byte{1}, le64(7), le16(0x0100), hb("2122232425262728"))
+	for _, c := range []struct {
+		name        string
+		payload     []byte
+		want, other wire.ControllerLayout
+	}{
+		{"Y11S2", older, wire.ControllerY11S2, wire.ControllerY11S4},
+		{"Y11S4", newer, wire.ControllerY11S4, wire.ControllerY11S2},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			if _, ok := wire.ParseControllerEntry(c.payload, c.other); ok {
+				t.Errorf("entry for %v also parsed as %v", c.want, c.other)
+			}
+			if got, ok := wire.DetectControllerLayout([][]byte{shared, nil, c.payload}); !ok || got != c.want {
+				t.Errorf("detected %v, ok=%v, want %v", got, ok, c.want)
+			}
+			if got := c.want.String(); got != c.name {
+				t.Errorf("layout string = %q, want %q", got, c.name)
+			}
+		})
+	}
+	for _, l := range []wire.ControllerLayout{wire.ControllerY11S2, wire.ControllerY11S4} {
+		if _, ok := wire.ParseControllerEntry(shared, l); !ok {
+			t.Errorf("shared entry did not parse as %v", l)
+		}
+	}
+	if l, ok := wire.DetectControllerLayout([][]byte{shared}); ok {
+		t.Errorf("ambiguous entries detected as %v", l)
+	}
+	if l, ok := wire.DetectControllerLayout([][]byte{older, newer}); ok {
+		t.Errorf("mixed layouts detected as %v", l)
+	}
+}
+
 func TestDetectControllerLayout(t *testing.T) {
 	p := controllerSynthetic()
 	if l, ok := wire.DetectControllerLayout([][]byte{p, nil, p}); !ok || l != wire.ControllerY11S2 {

@@ -24,6 +24,8 @@ type ControllerLayout int
 //	          [cnt u32] cnt × 9 bytes if 0x2000
 const ControllerY11S2 ControllerLayout = 1 // Y11S2 build 9838928 and Y11S3
 
+const ControllerY11S4 ControllerLayout = 2
+
 // controllerLayouts lists every layout DetectControllerLayout tries.
 var controllerLayouts = []ControllerLayout{ControllerY11S2}
 
