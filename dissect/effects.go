@@ -151,10 +151,10 @@ func readFX(prelude []byte, first uint32, envs []wire.Envelope) ([]fxLife, fxSta
 // start whose asset has a row in fxAssets, by tick and then buffer order. Hits are the blood lives the
 // prelude did not start whose target victim names; a hit is AfterDeath when killed gives its victim's
 // Kill event tick and the hit starts at a later tick (blood on a body is kept, and marked). The
-// in-memory Hits is nil when there is no such
-// blood life at all, and an empty slice when there is blood but on no linked player's character; the
-// JSON omits the key for both (omitempty), so it is absent whenever no blood effect hits a linked
-// player's character. seconds gives the frame time of a tick; a duration needs both ends' times.
+// in-memory Hits is nil when there is no such blood life at all, and an empty slice when there is
+// blood but on no linked player's character; the JSON omits the key for both (omitempty), so it is
+// absent whenever no blood effect hits a linked player's character. seconds gives the frame time of a
+// tick; a duration needs both ends' times.
 func buildEffects(lives []fxLife, seconds func(uint32) (float64, bool), victim func(wire.Handle) (string, bool), killed map[string]uint32) *TimelineEffects {
 	at := func(tick uint32) *float64 {
 		if s, ok := seconds(tick); ok {
