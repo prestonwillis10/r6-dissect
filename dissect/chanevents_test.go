@@ -1,6 +1,8 @@
 package dissect
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
 	"reflect"
 	"strings"
@@ -216,5 +218,81 @@ func TestApplyChanEvents_SameTeamDown(t *testing.T) {
 	}
 	if changed != 1 {
 		t.Errorf("%d events changed, want 1 (the DBNO of P4 gains teammate P%d and TeamKill)", changed, mate+1)
+	}
+}
+
+// The channel names P4 as the downer of P4: the DBNO takes P4's own name and is not a team kill. In
+// the round feedback and in the timeline, the teamKill key is left out.
+func TestApplyChanEvents_SelfDown(t *testing.T) {
+	base := readWithoutChanEvents(t, clubhouseShortFixture)
+	p4, p6 := base.Header.Players[3], base.Header.Players[5]
+	if p4.ID == 0 || p4.Username == "" || p6.ID == 0 {
+		t.Fatal("fixture: P4 or P6 has no account")
+	}
+	seen := false
+	stubTimelineEvents(t, func(l wire.Layout) ([]wire.ChanEvent, int, int) {
+		events, entries, parsed := wire.TimelineEvents(l)
+		for i := range events {
+			if events[i].Kind == wire.ChanDown && events[i].Actor == p6.ID && events[i].Target == p4.ID {
+				events[i].Actor = p4.ID
+				seen = true
+			}
+		}
+		return events, entries, parsed
+	})
+	r := readFixtureRound(t, clubhouseShortFixture, true)
+	if !seen {
+		t.Fatal("fixture: the channel has no down of P4 by P6")
+	}
+	tl, err := r.Timeline()
+	if err != nil {
+		t.Fatalf("timeline: %v", err)
+	}
+	if len(r.MatchFeedback) != len(base.MatchFeedback) {
+		t.Fatalf("%d events, %d without the step", len(r.MatchFeedback), len(base.MatchFeedback))
+	}
+	changed := 0
+	for i, u := range r.MatchFeedback {
+		b := base.MatchFeedback[i]
+		if reflect.DeepEqual(u, b) {
+			continue
+		}
+		changed++
+		want := b
+		want.Username = p4.Username
+		if !reflect.DeepEqual(u, want) {
+			t.Errorf("event %d changed unexpectedly: type %v, teamKill %v, names P4: %v",
+				i, u.Type, u.TeamKill, u.Username == p4.Username)
+		}
+		if b.Type != DBNO || b.Target != p4.Username {
+			continue
+		}
+		raw, err := json.Marshal(u)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if bytes.Contains(raw, []byte(`"teamKill"`)) {
+			t.Errorf("event %d: the self-down's round JSON carries teamKill", i)
+		}
+		found := false
+		for _, e := range tl.Events {
+			if e.Seq != i {
+				continue
+			}
+			found = true
+			if e.Type != DBNO || e.Actor != p4.Username || e.Target != p4.Username {
+				t.Errorf("timeline event %d: type %v, actor is P4: %v, target is P4: %v",
+					i, e.Type, e.Actor == p4.Username, e.Target == p4.Username)
+			}
+			if v, ok := e.Data["teamKill"]; ok {
+				t.Errorf("timeline event %d: the self-down carries teamKill %v", i, v)
+			}
+		}
+		if !found {
+			t.Errorf("no timeline event %d", i)
+		}
+	}
+	if changed != 1 {
+		t.Errorf("%d events changed, want 1 (the DBNO of P4 names P4)", changed)
 	}
 }
