@@ -480,3 +480,34 @@ SETTLED PASS 7159d68d3dea8ae58b4772921b55e700f1d9fd46 (681s)
 ```
 
 Opus rev-126 returned MERGE-WITH-NITS at 7159d68d3dea8ae58b4772921b55e700f1d9fd46. The follow-up documents the shipped floor labels and makes the no-table test remove only lookup-derived rooms and floors.
+
+### Wave 4 final review
+
+Opus rev-126 returned MERGE at the revised head after confirming both fixes. Final preflight passed and the closing reference remains #102. The maintainer’s approval is requested for the exact pins.
+
+```text
+CI job 156467534324 tested synthetic merge 2c072e6a52cda7388ffb550ffedd0b4b9d3e9621
+CI job 156467534490 tested synthetic merge 2c072e6a52cda7388ffb550ffedd0b4b9d3e9621
+CI run 50706637136 HEAD e9c587234ce27b1e4ee91b6a5f5a09ba5ebc8269 MAIN a20491852056ba7ec10f78ccc1841a716f41ae2d TREE MATCH
+  build-test:pull_request@track/rec-extract/lint	completed	success	2026-12-21T01:19:43Z
+  build-test:pull_request@track/rec-extract/test (1.26)	completed	success	2026-12-21T01:26:31Z
+  build-test:pull_request@track/rec-extract/test (1.27)	completed	success	2026-12-21T01:26:26Z
+  build-test:pull_request@track/rec-extract/vulncheck	completed	success	2026-12-21T01:19:23Z
+SETTLED PASS e9c587234ce27b1e4ee91b6a5f5a09ba5ebc8269 (466s)
+```
+
+### Wave 4 landed
+
+The maintainer approved PR #126 at e9c587234ce27b1e4ee91b6a5f5a09ba5ebc8269 with tested main a20491852056ba7ec10f78ccc1841a716f41ae2d. The guard verified the reviewed head and CI and matched the tested tree after merging.
+
+```text
+RECORD OK home=body
+GUARD PASS pr=126 head=e9c587234ce27b1e4ee91b6a5f5a09ba5ebc8269 main=a20491852056ba7ec10f78ccc1841a716f41ae2d review-record=body
+MERGED pr=126 merge-commit=f290c53bf292591ff09c57d15f82c1cc655651eb tree=6aca2ab114ada00c5b4e44e3424fe922738dc25e composed-tree=6aca2ab114ada00c5b4e44e3424fe922738dc25e
+TREE MATCH: merged tree equals the tested composed tree
+{"head":"e9c587234ce27b1e4ee91b6a5f5a09ba5ebc8269","merge":"f290c53bf292591ff09c57d15f82c1cc655651eb","state":"MERGED"}
+```
+
+Issue #102 closed. Issue #85 remains open for the position plot, and issue #103 remains open for scripted stance. All three landing PRs are merged. The intended Wave 4 fixture goldens matched Wave 3 main byte for byte. The completed slot and review worktrees were removed after their PRs merged. The verification patch was archived before its clean worktree was removed.
+
+CHECKPOINT: safe to /compact — log docs/runs/2026-12-20-rec-extract.md; track track/rec-extract; open PRs none; reviewers owed none.
