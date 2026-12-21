@@ -2,6 +2,10 @@ package dissect
 
 import (
 	"encoding/binary"
+	"fmt"
+	"reflect"
+	"slices"
+	"strings"
 	"testing"
 
 	wire "github.com/redraskal/r6-dissect/dissect/wire"
@@ -124,15 +128,15 @@ func TestHUDResolve(t *testing.T) {
 
 	got := tr.resolve(p.players.graph())
 	want := map[wire.Handle]hudOwner{
-		life2:       {0, slotNone},
-		abilityAmmo: {0, slotAbility},
-		ability:     {0, slotAbility},
-		gadget:      {0, slotSecondaryGadget},
-		altAmmo:     {0, slotPrimary},
-		shared:      {1, slotAbility},
+		life2:       {Player: 0, Slot: slotNone},
+		abilityAmmo: {Player: 0, Slot: slotAbility},
+		ability:     {Player: 0, Slot: slotAbility},
+		gadget:      {Player: 0, Slot: slotSecondaryGadget},
+		altAmmo:     {Player: 0, Slot: slotPrimary},
+		shared:      {Player: 1, Slot: slotAbility},
 	}
 	for h, w := range want {
-		if g, ok := got[h]; !ok || g != w {
+		if g, ok := got[h]; !ok || g.Player != w.Player || g.Slot != w.Slot || g.Via.ended {
 			t.Errorf("%s resolves to %+v, %v; want %+v", h, g, ok, w)
 		}
 	}
@@ -143,6 +147,117 @@ func TestHUDResolve(t *testing.T) {
 	}
 	if len(got) != len(want) {
 		t.Errorf("%d objects resolve, want %d: %+v", len(got), len(want), got)
+	}
+}
+
+// TestHUDStats_SecondAccount: when P1's PlayerViewModel object is given a second account in the
+// action phase, P1 keeps the row and the health samples of the writes before that tick; the writes in
+// that tick and after belong to no one. P2 is untouched.
+func TestHUDStats_SecondAccount(t *testing.T) {
+	const conflict = 300
+	s := newHUDRound()
+	for _, l := range s.life {
+		s.u32(0, l, wire.FieldHealth, 100)
+		s.u32(0, l, wire.FieldMaxHealth, 100)
+		s.u32(0, l, wire.FieldPlayerLifeState, 0)
+	}
+	s.run(func() {
+		for k, v := range []uint32{30, 29, 28} { // 2 shots before the second account
+			s.u32(uint32(200+k), s.ammo[0], wire.FieldAmmoInWeapon, v)
+		}
+		s.u32(250, s.gadget[0], wire.FieldAmmo, 2)
+		s.u32(251, s.gadget[0], wire.FieldAmmo, 1) // 1 use before it
+		s.u32(conflict-1, s.life[0], wire.FieldHealth, 80)
+		// In the second account's tick but written before it: no one's.
+		s.u32(conflict, s.life[0], wire.FieldHealth, 70)
+		s.u32(conflict, s.ammo[0], wire.FieldAmmoInWeapon, 26)
+		s.feed(conflict, accountTok(hnd(100), 999))
+		for k, v := range []uint32{25, 24} {
+			s.u32(uint32(conflict+10+k), s.ammo[0], wire.FieldAmmoInWeapon, v)
+		}
+		s.u32(conflict+20, s.gadget[0], wire.FieldAmmo, 0)
+		s.feed(conflict+30, valTok(s.life[0], wire.FieldDamageTakenEvent, []byte{1}))
+		s.u32(conflict+30, s.life[0], wire.FieldHealth, 0)
+		s.u32(conflict+30, s.life[0], wire.FieldPlayerLifeState, 4)
+		s.u32(conflict+40, s.life[1], wire.FieldHealth, 60)
+	})
+	want := []*PlayerHUDStats{
+		{ShotsFired: 2, ShotsPrimary: 2, GadgetsUsed: 1},
+		{},
+	}
+	for i, w := range want {
+		if got := s.p.r.Header.Players[i].hud; !reflect.DeepEqual(got, w) {
+			t.Errorf("player %d: hud %+v, want %+v", i, got, w)
+		}
+	}
+	var got []string
+	if s.p.tl.Health != nil {
+		for _, x := range s.p.tl.Health.Samples {
+			got = append(got, fmt.Sprintf("%s %d %d %s", x.Player, x.Tick, x.Health, x.State))
+		}
+	}
+	wantSamples := []string{"P1 100 100 alive", "P2 100 100 alive", "P1 299 80 alive", "P2 340 60 alive"}
+	if !slices.Equal(got, wantSamples) {
+		t.Errorf("samples\n got %q\nwant %q", got, wantSamples)
+	}
+	warned := 0
+	for _, w := range s.p.r.Warnings {
+		if strings.Contains(w.Error, "two accounts") {
+			warned++
+		}
+	}
+	if warned != 1 {
+		t.Errorf("warnings %+v, want one about two accounts", s.p.r.Warnings)
+	}
+}
+
+// TestHUDStats_SecondAccountThenNewObject: P1's first object is given a second account, then a new
+// PlayerViewModel object is bound to P1. P1's row and samples hold the first object's writes before
+// the second account and every write of the new object.
+func TestHUDStats_SecondAccountThenNewObject(t *testing.T) {
+	const conflict, rebound = 300, 350
+	s := newHUDRound()
+	for _, l := range s.life {
+		s.u32(0, l, wire.FieldHealth, 100)
+		s.u32(0, l, wire.FieldMaxHealth, 100)
+		s.u32(0, l, wire.FieldPlayerLifeState, 0)
+	}
+	pl, life, loadout, weapon, ammo := hnd(900), hnd(901), hnd(902), hnd(903), hnd(904)
+	s.run(func() {
+		for k, v := range []uint32{30, 29, 28} { // 2 shots on the first object
+			s.u32(uint32(200+k), s.ammo[0], wire.FieldAmmoInWeapon, v)
+		}
+		s.u32(conflict-1, s.life[0], wire.FieldHealth, 80)
+		s.feed(conflict, accountTok(hnd(100), 999))
+		s.u32(conflict+5, s.ammo[0], wire.FieldAmmoInWeapon, 27) // no one's
+		s.u32(conflict+5, s.life[0], wire.FieldHealth, 10)       // no one's
+		s.feed(rebound, refTok(testRoot, testField, pl, wire.ClassPlayerViewModel))
+		s.feed(rebound, accountTok(pl, 101))
+		s.feed(rebound, refTok(pl, wire.FieldPlayerLifeVM, life, wire.ClassPlayerLifeViewModel))
+		s.feed(rebound, refTok(pl, wire.FieldPlayerLoadoutVM, loadout, testClass))
+		s.feed(rebound, refTok(loadout, wire.FieldPrimaryWeaponVM, weapon, classWeaponViewModel))
+		s.feed(rebound, refTok(weapon, wire.FieldPrimaryAmmoVM, ammo, wire.ClassWeaponAmmoViewModel))
+		s.u32(rebound+5, life, wire.FieldHealth, 90)
+		s.u32(rebound+5, life, wire.FieldMaxHealth, 100)
+		s.u32(rebound+5, life, wire.FieldPlayerLifeState, 0)
+		for k, v := range []uint32{30, 29, 27} { // 3 shots on the new object
+			s.u32(uint32(rebound+10+k), ammo, wire.FieldAmmoInWeapon, v)
+		}
+		s.u32(rebound+20, life, wire.FieldHealth, 40)
+	})
+	if got, want := s.p.r.Header.Players[0].hud, (&PlayerHUDStats{ShotsFired: 5, ShotsPrimary: 5}); !reflect.DeepEqual(got, want) {
+		t.Errorf("P1 hud %+v, want %+v", got, want)
+	}
+	var got []string
+	if s.p.tl.Health != nil {
+		for _, x := range s.p.tl.Health.Samples {
+			if x.Player == "P1" {
+				got = append(got, fmt.Sprintf("%d %d %s", x.Tick, x.Health, x.State))
+			}
+		}
+	}
+	if want := []string{"100 100 alive", "299 80 alive", "355 90 alive", "370 40 alive"}; !slices.Equal(got, want) {
+		t.Errorf("P1 samples\n got %q\nwant %q", got, want)
 	}
 }
 

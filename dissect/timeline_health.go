@@ -43,11 +43,7 @@ func lifeStateName(v uint32) (string, bool) {
 // not know.
 func (t *hudStatsTracker) warnLifeStates(r *Reader) {
 	for i := range r.Header.Players {
-		obj, ok := t.lifeOf[i]
-		if !ok {
-			continue
-		}
-		for _, w := range t.writes[obj][wire.FieldPlayerLifeState] {
+		for _, w := range t.lifeWrites(i, wire.FieldPlayerLifeState) {
 			if _, known := lifeStateName(w.Value); !known {
 				hudStatsWarning(r, fmt.Sprintf("PlayerLifeState %d is not a known life state", w.Value))
 				return
@@ -61,12 +57,11 @@ func (t *hudStatsTracker) warnLifeStates(r *Reader) {
 func (t *hudStatsTracker) samples(r *Reader, action uint32) []TimelineHealthSample {
 	out := []TimelineHealthSample{}
 	for i, pl := range r.Header.Players {
-		obj, ok := t.lifeOf[i]
-		if !ok {
+		if len(t.lifeOf[i]) == 0 {
 			continue
 		}
-		w := t.writes[obj]
-		out = append(out, healthSamples(pl.Username, w[wire.FieldHealth], w[wire.FieldMaxHealth], w[wire.FieldPlayerLifeState], action)...)
+		health, maxHealth, state := t.lifeWrites(i, wire.FieldHealth), t.lifeWrites(i, wire.FieldMaxHealth), t.lifeWrites(i, wire.FieldPlayerLifeState)
+		out = append(out, healthSamples(pl.Username, health, maxHealth, state, action)...)
 	}
 	sort.SliceStable(out, func(a, b int) bool { return out[a].Tick < out[b].Tick })
 	for i := range out {
