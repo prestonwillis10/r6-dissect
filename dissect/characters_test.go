@@ -21,7 +21,8 @@ func ctlEntry(pairs ...any) []byte {
 	for i := 0; i < len(pairs); i += 2 {
 		h := pairs[i+1].(wire.Handle)
 		out = binary.LittleEndian.AppendUint64(out, uint64(pairs[i].(int)))
-		out = binary.LittleEndian.AppendUint16(out, 0x0400)
+		out = binary.LittleEndian.AppendUint16(out, 0x0480)
+		out = append(out, 0) // 0x0080 is specific to the older layout
 		out = append(out, h[:]...)
 	}
 	return out
@@ -37,6 +38,7 @@ func controllerPass(tl *Timeline, entries ...[]byte) *wirePass {
 		c.Envelopes = append(c.Envelopes, wire.Envelope{Tick: uint32(10 * (i + 1)), Payload: e})
 	}
 	r := &Reader{}
+	r.Header.CodeVersion = Y11S2
 	for i := 0; i < 4; i++ {
 		r.Header.Players = append(r.Header.Players, Player{ID: uint64(101 + i), Username: "P" + string(rune('1'+i))})
 	}
@@ -55,6 +57,40 @@ func baseEntities() []TimelineEntity {
 		{ID: "1000000000000000", Kind: "player", Owner: "P1", Class: "aabbccdd", Status: "observed"},
 		{ID: "6000000000000000", Kind: "pawn", Owner: "P2", Status: "observed"},
 		{ID: "9000000000000000", Kind: "player", Owner: "P2", Class: "aabbccdd", Status: "observed"},
+	}
+}
+
+func TestCharacters_UnrecognisedControllerLayout(t *testing.T) {
+	bad := []byte{1} // one element declared, none supplied
+	for _, c := range []struct {
+		name    string
+		build   int
+		entries [][]byte
+		warn    bool
+	}{
+		{"first supported build", Y11S2, [][]byte{bad, bad}, true},
+		{"later build", 10050079, [][]byte{bad}, true},
+		{"older build", Y11S1, [][]byte{bad}, false},
+		{"empty entries", Y11S2, [][]byte{nil, {}}, false},
+		{"recognised layout", Y11S2, [][]byte{ctlEntry(101, trA)}, false},
+		{"recognised layout with a collision", Y11S2, [][]byte{ctlEntry(101, trA, 102, trA)}, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			p := controllerPass(nil, c.entries...)
+			p.r.Header.CodeVersion = c.build
+			p.r.wl = &wireLayoutCache{layout: p.layout, ok: true}
+			p.r.runWirePass()
+			var want []ReadWarning
+			if c.warn {
+				want = []ReadWarning{{
+					Listener: "wirePass", Count: 1,
+					Error: "characters: unrecognised Controller layout, no player is tied to a character",
+				}}
+			}
+			if !reflect.DeepEqual(p.r.Warnings, want) {
+				t.Errorf("warnings = %+v, want %+v", p.r.Warnings, want)
+			}
+		})
 	}
 }
 
@@ -126,12 +162,16 @@ func TestCharacterTracker(t *testing.T) {
 			t.Errorf("characters %v, want %v", p.characters, want)
 		}
 	})
-	t.Run("an undetectable layout adds nothing and warns nothing", func(t *testing.T) {
+	t.Run("an undetectable layout adds no characters", func(t *testing.T) {
 		tl := &Timeline{Entities: baseEntities()}
 		p := controllerPass(tl, ctlEntry(101, trA), append(ctlEntry(102, trB), 0))
 		newCharacterTracker(p).finish(p)
-		if !reflect.DeepEqual(tl.Entities, baseEntities()) || len(p.characters) != 0 || len(p.r.Warnings) != 0 {
-			t.Errorf("entities %+v characters %v warnings %+v", tl.Entities, p.characters, p.r.Warnings)
+		if !reflect.DeepEqual(tl.Entities, baseEntities()) || len(p.characters) != 0 {
+			t.Errorf("entities %+v characters %v", tl.Entities, p.characters)
+		}
+		const warning = "characters: unrecognised Controller layout, no player is tied to a character"
+		if warnings := p.r.Warnings; len(warnings) != 1 || warnings[0].Error != warning {
+			t.Errorf("warnings = %+v, want exactly one with text %q", warnings, warning)
 		}
 	})
 }
