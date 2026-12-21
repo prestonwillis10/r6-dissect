@@ -45,8 +45,11 @@ type Team struct {
 	Won           bool         `json:"won"`
 	WinCondition  WinCondition `json:"winCondition,omitempty"`
 	Role          TeamRole     `json:"role,omitempty"`
-	// ResultCode is the game's own round result code for the team (seen: 2 lost, 3 won by
-	// elimination, 4 won with the defuser planted, 5 won on time). Filled by rec-extract section 03.
+	// ResultCode is the game's own round result code for the team. Code 2 marked losing teams.
+	// Code 3 appeared on elimination wins by either side. Code 4 appeared when a plant counted,
+	// on attacker elimination wins and defender defuses. Code 5 appeared on defender wins at
+	// clock end, including one with WinCondition KilledOpponents. A code does not map one to one
+	// onto Role or WinCondition. Filled by rec-extract section 03.
 	ResultCode *int `json:"resultCode,omitempty"`
 }
 
