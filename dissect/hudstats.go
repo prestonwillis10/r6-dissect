@@ -184,7 +184,7 @@ func (t *hudStatsTracker) hud(tick uint32, prelude bool, tk wire.Token) {
 // finish sets each team's result code, then Header.Players[i].hud for every player bound to a
 // PlayerViewModel object and, when the timeline is on, the health samples. An object counts only the
 // writes its player owns at their tick (resolve): none from a binding's end, which a second account
-// sets, and none after a reference on its path is replaced. It does nothing
+// sets, and none while a reference on its path stands replaced. It does nothing
 // when the HUD players tracker failed or bound no player; without an Action phase it sets only the
 // codes.
 func (t *hudStatsTracker) finish(p *wirePass) {
