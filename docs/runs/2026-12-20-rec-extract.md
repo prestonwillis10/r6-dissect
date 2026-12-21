@@ -457,3 +457,26 @@ test: exit 0
 The fixture goldens matched byte for byte. Issue #102 is the Wave 4 closing issue. Issue #103 remains open for the scripted stance round. Issue #85 remains open for the position plot.
 
 CHECKPOINT: safe to /compact — log docs/runs/2026-12-20-rec-extract.md; track track/rec-extract; open PRs none; reviewers owed none.
+
+worktree: /home/prest/r6-dissect-worktrees/recx-rev-126 branch=(detached 7159d68) for=rev-126
+
+PR #126 targets main at a20491852056ba7ec10f78ccc1841a716f41ae2d; landing head 7159d68d3dea8ae58b4772921b55e700f1d9fd46. Verified closing issue #102. GitHub CI settle armed.
+
+The completed Wave 2 and Wave 3 worktrees were clean and were removed after confirming their PRs had merged.
+
+### Wave 4 landing CI
+
+Both GitHub race jobs verified the exact composed tree. Opus integration review rev-126 started after preflight passed.
+
+```text
+CI job 156460829496 tested synthetic merge de7280fce197be054cccdd991f353cbb2ac36966
+CI job 156460829597 tested synthetic merge de7280fce197be054cccdd991f353cbb2ac36966
+CI run 50704505470 HEAD 7159d68d3dea8ae58b4772921b55e700f1d9fd46 MAIN a20491852056ba7ec10f78ccc1841a716f41ae2d TREE MATCH
+  build-test:pull_request@track/rec-extract/lint	completed	success	2026-12-21T01:01:01Z
+  build-test:pull_request@track/rec-extract/test (1.26)	completed	success	2026-12-21T01:07:10Z
+  build-test:pull_request@track/rec-extract/test (1.27)	completed	success	2026-12-21T01:11:09Z
+  build-test:pull_request@track/rec-extract/vulncheck	completed	success	2026-12-21T01:00:53Z
+SETTLED PASS 7159d68d3dea8ae58b4772921b55e700f1d9fd46 (681s)
+```
+
+Opus rev-126 returned MERGE-WITH-NITS at 7159d68d3dea8ae58b4772921b55e700f1d9fd46. The follow-up documents the shipped floor labels and makes the no-table test remove only lookup-derived rooms and floors.
