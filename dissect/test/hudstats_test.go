@@ -218,7 +218,7 @@ type hudRound struct {
 	wire  wireHUD
 }
 
-func readHUDRound(t *testing.T, path string) hudRound {
+func readHUDRound(t *testing.T, path string, timeline bool) hudRound {
 	t.Helper()
 	f, err := os.Open(path)
 	if err != nil {
@@ -229,7 +229,9 @@ func readHUDRound(t *testing.T, path string) hudRound {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r.EnableTimeline()
+	if timeline {
+		r.EnableTimeline()
+	}
 	b := r.Data() // only available before Read
 	if err := r.Read(); !dissect.Ok(err) {
 		t.Fatal(err)
@@ -238,8 +240,10 @@ func readHUDRound(t *testing.T, path string) hudRound {
 	if r.Header.CodeVersion < dissect.Y11S2 {
 		return out
 	}
-	if out.tl, err = r.Timeline(); err != nil {
-		t.Fatalf("timeline: %v", err)
+	if timeline {
+		if out.tl, err = r.Timeline(); err != nil {
+			t.Fatalf("timeline: %v", err)
+		}
 	}
 	if out.wire, err = recountHUD(b, r.Header.Players); err != nil {
 		t.Fatalf("recount: %v", err)
@@ -287,19 +291,8 @@ func (s hudScore) String() string {
 		s.hits, s.gadgets, s.abilities, s.reloads, s.shots, s.events, s.rawFalls, s.resets, s.large, s.values, s.bad, s.shared, strings.Join(codes, ", "))
 }
 
-// checkHUDRound checks one Y11 round: a hud row per player whose slots sum to shotsFired and whose
-// shots, per slot, equal the recount over every ammunition object of the player (wireHUD); a result code per team that agrees with the header; a dead
-// sample per Kill or Death victim and a downed one per DBNO within 0.5 s; a hit for each player
-// whose health drops in the action phase. It counts the figures of the Acceptance floors.
-func checkHUDRound(h hudRound) (s hudScore) {
-	bad := func(format string, a ...any) { s.problems = append(s.problems, fmt.Sprintf(format, a...)) }
-	r, tl := h.r, h.tl
-	n := len(r.Header.Players)
-	index := map[string]int{}
-	for i, p := range r.Header.Players {
-		index[p.Username] = i
-	}
-	// Rows.
+// checkHUDShots verifies the wire recount and each row's slot sum.
+func checkHUDShots(h hudRound, bad func(string, ...any)) {
 	for i, st := range h.stats {
 		u := st.HUD
 		if u == nil {
@@ -312,7 +305,26 @@ func checkHUDRound(h hudRound) (s hudScore) {
 		if w := h.wire.shots[i]; w != [3]int{u.ShotsPrimary, u.ShotsSecondary, u.ShotsAbility} {
 			bad("P%d: shots by slot %d %d %d, the recount %v", i+1, u.ShotsPrimary, u.ShotsSecondary, u.ShotsAbility, w)
 		}
-		s.hits, s.gadgets, s.abilities, s.reloads, s.shots = s.hits+u.HitsTaken, s.gadgets+u.GadgetsUsed, s.abilities+u.AbilityUses, s.reloads+u.Reloads, s.shots+u.ShotsFired
+	}
+}
+
+// checkHUDRound checks one Y11 round: a hud row per player whose slots sum to shotsFired and whose
+// shots, per slot, equal the recount over every ammunition object of the player (wireHUD); a result code per team that agrees with the header; a dead
+// sample per Kill or Death victim and a downed one per DBNO within 0.5 s; a hit for each player
+// whose health drops in the action phase. It counts the figures of the Acceptance floors.
+func checkHUDRound(h hudRound) (s hudScore) {
+	bad := func(format string, a ...any) { s.problems = append(s.problems, fmt.Sprintf(format, a...)) }
+	r, tl := h.r, h.tl
+	n := len(r.Header.Players)
+	index := map[string]int{}
+	for i, p := range r.Header.Players {
+		index[p.Username] = i
+	}
+	checkHUDShots(h, bad)
+	for _, st := range h.stats {
+		if u := st.HUD; u != nil {
+			s.hits, s.gadgets, s.abilities, s.reloads, s.shots = s.hits+u.HitsTaken, s.gadgets+u.GadgetsUsed, s.abilities+u.AbilityUses, s.reloads+u.Reloads, s.shots+u.ShotsFired
+		}
 	}
 	s.events, s.rawFalls, s.large, s.resets = h.wire.events, h.wire.rawFalls, h.wire.large, h.wire.resets
 	s.values, s.bad, s.shared = h.wire.values, h.wire.badWidth, h.wire.shared
@@ -461,7 +473,7 @@ func TestHUDStats_Fixtures(t *testing.T) {
 	var total hudScore
 	for _, path := range paths {
 		name := filepath.Base(path)
-		h := readHUDRound(t, path)
+		h := readHUDRound(t, path, true)
 		s := checkHUDRound(h)
 		for _, p := range s.problems {
 			t.Errorf("%s: %s", name, p)
@@ -615,12 +627,8 @@ func TestHUDStats_OlderSeasonsOmitted(t *testing.T) {
 	}
 }
 
-// TestHUDStats_Local checks the Acceptance floors on the uncommitted rounds (R6_DISSECT_REPLAY_DIRS,
-// match folders separated by ':'). Measured on our 42 real rounds: deaths 316 of 316 and downs 73 of
-// 73 within 0.5 s; codes lost 2 ×42, won 3 ×34, 4 ×7, 5 ×1; hits taken ≥ 1,007; gadget uses ≥ 262;
-// ability uses ≥ 458; reloads ≥ 2,117; shot events ≥ 16,368 of 17,229 falls of 1 to 5; the killer
-// fired within 3 s before ≥ 264 of 314 kills.
-func TestHUDStats_Local(t *testing.T) {
+func hudReplayPaths(t *testing.T) []string {
+	t.Helper()
 	dirs := os.Getenv("R6_DISSECT_REPLAY_DIRS")
 	if dirs == "" {
 		t.Skip("R6_DISSECT_REPLAY_DIRS not set")
@@ -634,10 +642,36 @@ func TestHUDStats_Local(t *testing.T) {
 		sort.Strings(m)
 		files = append(files, m...)
 	}
+	return files
+}
+
+// TestHUDStats_Recount_Local checks the shot recount independently of timeline coverage.
+func TestHUDStats_Recount_Local(t *testing.T) {
+	rounds, rows := 0, 0
+	for i, path := range hudReplayPaths(t) {
+		h := readHUDRound(t, path, false)
+		if h.r.Header.CodeVersion < dissect.Y11S2 {
+			continue
+		}
+		rounds++
+		rows += len(h.stats)
+		checkHUDShots(h, func(format string, args ...any) {
+			t.Errorf("round %d: %s", i+1, fmt.Sprintf(format, args...))
+		})
+	}
+	t.Logf("compared shot counts for %d players across %d rounds", rows, rounds)
+}
+
+// TestHUDStats_Local checks the Acceptance floors on the uncommitted rounds (R6_DISSECT_REPLAY_DIRS,
+// match folders separated by ':'). Measured on our 42 real rounds: deaths 316 of 316 and downs 73 of
+// 73 within 0.5 s; codes lost 2 ×42, won 3 ×34, 4 ×7, 5 ×1; hits taken ≥ 1,007; gadget uses ≥ 262;
+// ability uses ≥ 458; reloads ≥ 2,117; shot events ≥ 16,368 of 17,229 falls of 1 to 5; the killer
+// fired within 3 s before ≥ 264 of 314 kills.
+func TestHUDStats_Local(t *testing.T) {
 	var total hudScore
 	rounds := 0
-	for _, file := range files {
-		h := readHUDRound(t, file)
+	for _, file := range hudReplayPaths(t) {
+		h := readHUDRound(t, file, true)
 		if h.r.Header.CodeVersion < dissect.Y11S2 {
 			continue
 		}
