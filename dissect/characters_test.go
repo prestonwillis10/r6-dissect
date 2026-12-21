@@ -169,6 +169,10 @@ func TestCharacterTracker(t *testing.T) {
 		if !reflect.DeepEqual(tl.Entities, baseEntities()) || len(p.characters) != 0 {
 			t.Errorf("entities %+v characters %v", tl.Entities, p.characters)
 		}
+		const warning = "characters: unrecognised Controller layout, no player is tied to a character"
+		if warnings := p.r.Warnings; len(warnings) != 1 || warnings[0].Error != warning {
+			t.Errorf("warnings = %+v, want exactly one with text %q", warnings, warning)
+		}
 	})
 }
 

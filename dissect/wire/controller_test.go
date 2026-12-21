@@ -139,12 +139,15 @@ func TestParseControllerEntry_Y11S4(t *testing.T) {
 		})
 	})
 	bad := map[string][]byte{
-		"reserved low bit":  concat([]byte{1}, le64(7), le16(0x0080)),
-		"reserved high bit": concat([]byte{1}, le64(7), le16(0x1000)),
-		"trailing byte":     concat(all, []byte{0}),
-		"short list":        all[:len(all)-1],
-		"huge list":         concat([]byte{1}, le64(7), le16(0x0800), le32(0xFFFFFFFF)),
-		"shifted":           all[1:],
+		"reserved 0x0080": concat([]byte{1}, le64(7), le16(0x0080)),
+		"reserved 0x1000": concat([]byte{1}, le64(7), le16(0x1000)),
+		"reserved 0x2000": concat([]byte{1}, le64(7), le16(0x2000)),
+		"reserved 0x4000": concat([]byte{1}, le64(7), le16(0x4000)),
+		"reserved 0x8000": concat([]byte{1}, le64(7), le16(0x8000)),
+		"trailing byte":   concat(all, []byte{0}),
+		"short list":      all[:len(all)-1],
+		"huge list":       concat([]byte{1}, le64(7), le16(0x0800), le32(0xFFFFFFFF)),
+		"shifted":         all[1:],
 	}
 	for name, p := range bad {
 		t.Run(name, func(t *testing.T) {
