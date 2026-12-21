@@ -141,8 +141,9 @@ Round JSON, Y10S4+. `bans` lists the operators banned in the round, read from th
 
 - The key is absent when the replay has no ban phase data (older seasons, modes without bans) or the wire pass did not run. `[]` means the ban phase data is there and no operator is banned, for example when every ban slot ran out of time without a pick.
 - A team's list is what the in-game ban panel shows for that round; the first round a ban appears in is the round it took effect.
+- The replay stores the two lists from the recording player's point of view: the first is the recording player's team and the second the other team. When the recording player is not among the players (a spectator recording), the first list is header team 0. `teamIndex` is the header team either way, and `bans` lists header team 0's bans first.
 - `portraitID` is the id space of `players[].rolePortrait`. A ban whose portrait is absent from the table omits `operator` and adds a `bans` warning with the ID. Osa and Jackal are among the operators whose portraits are missing.
-- A team's bans are operators of the side it is not playing. A replay where that does not hold keeps the bans as read and gets one `bans` warning.
+- A team's bans are operators of the side it is not playing. A replay where that does not hold once each list is attached to its team keeps the bans as read and gets one `bans` warning.
 - Checked on custom games of Y11S2 (build 9838928) and Y11S3 only: the committed fixtures and 42 local rounds from 5 matches, in which the ban data was read in 42 and an operator was named in 40. Ranked and league replays and seasons before Y11S2 have not been checked.
 
 ### Round warnings
