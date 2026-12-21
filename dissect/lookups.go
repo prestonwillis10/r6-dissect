@@ -369,8 +369,9 @@ func init() { registerWireTracker(90, true, newLookupsTracker) }
 // statusLookup marks a value read from a table of dissect/data.
 const statusLookup = "lookup"
 
-// bombRoomLift is how far above a bomb's position its room is looked up: the bomb lies on the floor,
-// at the bottom of a cell layer.
+// bombRoomLift is how far above a bomb's position its room is looked up when its own height finds
+// none: a bomb lying on a floor just under a cell layer's bottom finds that layer's room. The bomb's
+// own height comes first, so a bomb just under a layer's top keeps the room of its own layer.
 const bombRoomLift = 0.3
 
 // lookupsTracker names, in finish, what earlier trackers wrote: each player's room (when the HUD named
@@ -510,7 +511,11 @@ func (t *lookupsTracker) bombSite(bs *TimelineBombSite) {
 	}
 	for i := range bs.Bombs {
 		b := &bs.Bombs[i]
-		if room, ok := t.rooms.at(b.X, b.Y, b.Z+bombRoomLift); ok {
+		room, ok := t.rooms.at(b.X, b.Y, b.Z)
+		if !ok {
+			room, ok = t.rooms.at(b.X, b.Y, b.Z+bombRoomLift)
+		}
+		if ok {
 			b.Room = room
 		}
 	}
