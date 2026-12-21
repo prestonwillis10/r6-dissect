@@ -148,3 +148,122 @@ func FuzzParseRoomCells(f *testing.F) {
 		}
 	})
 }
+
+func TestFloors_Synthetic(t *testing.T) {
+	const table = "# comment\n417890697769\t0\tB\n417890697769\t4\t1F\n417890697769\t8\t2F\n398899676157\t-4.45\tEXT\n"
+	maps, err := parseFloors([]byte(table))
+	if err != nil {
+		t.Fatal(err)
+	}
+	levels := maps[LairY10]
+	if len(maps) != 2 || len(levels) != 3 || len(maps[FortressY10]) != 1 {
+		t.Fatalf("maps %v, want LairY10 with 3 levels and FortressY10 with 1", maps)
+	}
+	if !math.IsInf(float64(levels[0].ZLo), -1) || levels[1].ZLo != 2 || levels[2].ZLo != 6 {
+		t.Errorf("levels %+v, want ZLo -Inf, 2, 6", levels)
+	}
+	for _, c := range []struct {
+		z    float32
+		want string
+	}{{-50, "B"}, {1.99, "B"}, {2.0, "1F"}, {5.99, "1F"}, {6, "2F"}, {100, "2F"}} {
+		if got, ok := floorAt(levels, c.z); !ok || got.Label != c.want {
+			t.Errorf("floorAt(%v) = %+v, %v; want %s", c.z, got, ok, c.want)
+		}
+	}
+	if got, ok := floorAt(levels, float32(math.NaN())); ok {
+		t.Errorf("floorAt(NaN) = %+v, want none", got)
+	}
+	if _, ok := floorAt(nil, 0); ok {
+		t.Error("floorAt of no levels found one")
+	}
+
+	for _, bad := range []string{
+		"417890697769\t4\t1F\n417890697769\t0\tB\n",                     // unsorted rows
+		"417890697769\t4\t1F\n417890697769\t4\t2F\n",                    // a repeated height
+		"417890697769\t0\tB\n398899676157\t0\tB\n417890697769\t4\t1F\n", // a repeated map block
+		"417890697769\tNaN\tB\n",                                        // not a number
+		"417890697769\t+Inf\tB\n",                                       // infinite
+		"417890697769\t0\t\n",                                           // no label
+		"417890697769\t0\n",                                             // two columns
+		"417890697769\t0\tB\tx\n",                                       // four columns
+		"x\t0\tB\n",                                                     // a non-numeric map
+		"0\t0\tB\n",                                                     // map 0
+	} {
+		if _, err := parseFloors([]byte(bad)); err == nil {
+			t.Errorf("parseFloors accepted %q", bad)
+		}
+	}
+}
+
+// floorModes is the pawn z modes (0.1 m bins) measured on our 42 real rounds, per map. The table
+// keeps those holding 5 % of a map's samples: not the top one of each map, which holds 2 to 5 %.
+var floorModes = map[Map][]float32{
+	LairY10:           {27.25, 31.25, 35.25, 39.25},
+	NighthavenLabsY10: {27.95, 32.35, 36.75, 41.35},
+	FortressY10:       {22.65, 27.05, 31.45},
+	ClubHouseY10:      {-4.45, 4.35, 8.25}, // and one ground floor level between -0.5 and +0.5
+}
+
+// TestFloors_Embedded requires the floor table to hold the four maps of our rounds, each level within
+// 0.1 m of a measured mode, and on Clubhouse one ground floor level between -0.5 and +0.5.
+func TestFloors_Embedded(t *testing.T) {
+	maps, err := parseFloors(data.Floors)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(maps) != 4 {
+		t.Errorf("%d maps, want 4", len(maps))
+	}
+	for m, modes := range floorModes {
+		levels := maps[m]
+		var ground []floorLevel
+		matched := 0
+		for _, l := range levels {
+			near := false
+			for _, z := range modes {
+				near = near || math.Abs(float64(l.WalkZ-z)) <= 0.1
+			}
+			switch {
+			case near:
+				matched++
+			case m == ClubHouseY10 && l.WalkZ >= -0.5 && l.WalkZ <= 0.5:
+				ground = append(ground, l)
+			default:
+				t.Errorf("%v: level %+v is not near a measured mode", m, l)
+			}
+		}
+		t.Logf("%v: %d levels, %d near the %d measured modes", m, len(levels), matched, len(modes))
+		if matched < 2 || (m == ClubHouseY10) != (len(ground) == 1) || len(ground) > 1 {
+			t.Errorf("%v: %d modes matched, %d ground levels; levels %+v", m, matched, len(ground), levels)
+		}
+		if label, walk, ok := FloorAt(m, modes[0]); !ok || walk != levels[0].WalkZ || label != levels[0].Label {
+			t.Errorf("FloorAt(%v, %v) = %q, %v, %v; want the lowest level", m, modes[0], label, walk, ok)
+		}
+	}
+	if _, _, ok := FloorAt(Map(1), 0); ok {
+		t.Error("FloorAt names a floor on a map without a table")
+	}
+}
+
+func FuzzParseFloors(f *testing.F) {
+	f.Add([]byte("417890697769\t0\tB\n417890697769\t4\t1F\n"))
+	f.Add([]byte("# c\n398899676157\t-4.45\tEXT\n"))
+	f.Add([]byte("417890697769\tNaN\tB\n"))
+	f.Fuzz(func(t *testing.T, b []byte) {
+		maps, err := parseFloors(b)
+		if err != nil {
+			return
+		}
+		for m, levels := range maps {
+			if len(levels) == 0 || !math.IsInf(float64(levels[0].ZLo), -1) {
+				t.Fatalf("%v: levels %+v", m, levels)
+			}
+			for i := 1; i < len(levels); i++ {
+				if !(levels[i].WalkZ > levels[i-1].WalkZ) || !(levels[i].ZLo > levels[i-1].WalkZ) || !(levels[i].ZLo < levels[i].WalkZ) {
+					t.Fatalf("%v: levels %+v out of order", m, levels)
+				}
+			}
+			floorAt(levels, 0)
+		}
+	})
+}

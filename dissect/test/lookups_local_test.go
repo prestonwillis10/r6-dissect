@@ -248,3 +248,88 @@ func TestRoomCells_Local(t *testing.T) {
 		t.Errorf("controls agree %.2f%% and %.2f%%, want at most half of %.2f%%", pct(all.shifted, all.samples), pct(all.rotated, all.samples), agreed)
 	}
 }
+
+// actionSamples returns aliveSamples from the first tick of the action phase to the round's end.
+func actionSamples(tl *dissect.Timeline) []ownedSample {
+	from, found := uint32(0), false
+	for _, p := range tl.Clock.Phases {
+		if p.Phase == dissect.ActionPhase {
+			from, found = p.Tick, true
+			break
+		}
+	}
+	to := tl.Clock.TickLast
+	if tl.Clock.End != nil {
+		to = tl.Clock.End.Tick
+	}
+	var out []ownedSample
+	for _, o := range aliveSamples(tl) {
+		if found && o.s.Tick >= from && o.s.Tick <= to {
+			out = append(out, o)
+		}
+	}
+	return out
+}
+
+// floorShareFloor is the lowest per-round share of alive action-phase samples within 0.3 m of their
+// floor's walk height, measured on our 42 real rounds (63.56 %; 81.21 % of all 66,020), rounded down.
+const floorShareFloor = 63.0
+
+// TestFloors_Local measures the floor table on the rounds of R6_DISSECT_REPLAY_DIRS: per round, the
+// share of alive action-phase character samples within 0.3 m of the walk height dissect.FloorAt gives
+// them. On the Y11S2 rounds it logs the floor label against the prefix of the HUD's body room. Control
+// (rule 5): the same share with every z raised by half a floor (2 m) is far lower. Rounds are numbered.
+func TestFloors_Local(t *testing.T) {
+	quietLogs(t)
+	lowest, lowestRound := 100.0, 0
+	var rounds, samples, near, shifted, labelled, labelOK, inside, insideOK int
+	for k, file := range lookupLocalRounds(t) {
+		r, tl := lookupRead(t, file)
+		if r.Header.CodeVersion < dissect.Y11S2 {
+			continue
+		}
+		rounds++
+		body := observedBody(tl)
+		var n, in, off int
+		for _, o := range actionSamples(tl) {
+			label, walk, ok := dissect.FloorAt(r.Header.Map, o.s.Z)
+			if !ok {
+				t.Errorf("round %d: %v has no floor table", k+1, r.Header.Map)
+				break
+			}
+			n++
+			if math.Abs(float64(o.s.Z-walk)) <= 0.3 {
+				in++
+			}
+			if _, w, _ := dissect.FloorAt(r.Header.Map, o.s.Z+2); math.Abs(float64(o.s.Z+2-w)) <= 0.3 {
+				off++
+			}
+			if room := roomBefore(body[o.player], o.s.Tick); room != "" {
+				labelled++
+				if floorPrefix(room) == label {
+					labelOK++
+				}
+				if floorPrefix(room) != "EXT" {
+					inside++
+					if floorPrefix(room) == label {
+						insideOK++
+					}
+				}
+			}
+		}
+		samples, near, shifted = samples+n, near+in, shifted+off
+		if share := pct(in, n); n == 0 || share < lowest {
+			lowest, lowestRound = share, k+1
+		}
+	}
+	t.Logf("%d rounds, %d alive action-phase samples; within 0.3 m of the walk height %.2f%%; lowest round %d at %.2f%%; control (2 m up) %.2f%%",
+		rounds, samples, pct(near, samples), lowestRound, lowest, pct(shifted, samples))
+	t.Logf("Y11S2: label = HUD body room prefix at %.2f%% of %d samples; %.2f%% of the %d inside rooms (not EXT)",
+		pct(labelOK, labelled), labelled, pct(insideOK, inside), inside)
+	if rounds < 42 || lowest < floorShareFloor {
+		t.Errorf("%d rounds, lowest share %.2f%%; want at least 42 rounds and %.0f%%", rounds, lowest, floorShareFloor)
+	}
+	if pct(shifted, samples) > pct(near, samples)/2 {
+		t.Errorf("control %.2f%%, want at most half of %.2f%%", pct(shifted, samples), pct(near, samples))
+	}
+}

@@ -198,3 +198,82 @@ func RoomAt(m Map, x, y, z float32) (string, bool) {
 	}
 	return g.at(x, y, z)
 }
+
+// floorLevel is one floor of a map: the height players walk at, the lowest z that is on it (the
+// midpoint to the level below; -Inf for the lowest) and its label ("B", "1F", "2F", "EXT").
+type floorLevel struct {
+	ZLo, WalkZ float32
+	Label      string
+}
+
+// parseFloors reads the floor table (dissect/data/floors.tsv): rows of map id, walk height in metres
+// and label, tab-separated, each map's rows together and in ascending height. A line starting with
+// "#" is a comment. Every error fails the whole table.
+func parseFloors(b []byte) (map[Map][]floorLevel, error) {
+	out := map[Map][]floorLevel{}
+	var current Map
+	sc := bufio.NewScanner(bytes.NewReader(b))
+	for n := 1; sc.Scan(); n++ {
+		line := strings.TrimSuffix(sc.Text(), "\r")
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		f := strings.Split(line, "\t")
+		if len(f) != 3 {
+			return nil, fmt.Errorf("floor table line %d: %d columns, want 3", n, len(f))
+		}
+		id, err := strconv.ParseInt(f[0], 10, 64)
+		if err != nil || id <= 0 {
+			return nil, fmt.Errorf("floor table line %d: bad map id %q", n, f[0])
+		}
+		walk, err := strconv.ParseFloat(f[1], 32)
+		if err != nil || math.IsNaN(walk) || math.IsInf(walk, 0) || strings.TrimSpace(f[2]) == "" {
+			return nil, fmt.Errorf("floor table line %d: bad height %q or label %q", n, f[1], f[2])
+		}
+		m := Map(id)
+		levels, seen := out[m]
+		if seen && m != current {
+			return nil, fmt.Errorf("floor table line %d: map %d is not in one block", n, id)
+		}
+		current = m
+		l := floorLevel{ZLo: float32(math.Inf(-1)), WalkZ: float32(walk), Label: f[2]}
+		if k := len(levels); k > 0 {
+			below := levels[k-1].WalkZ
+			l.ZLo = below + (l.WalkZ-below)/2
+			if !(below < l.ZLo && l.ZLo < l.WalkZ) {
+				return nil, fmt.Errorf("floor table line %d: height %v is not above %v", n, l.WalkZ, below)
+			}
+		}
+		out[m] = append(levels, l)
+	}
+	if err := sc.Err(); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// floorAt returns the level z (metres, the feet) is on: the highest whose ZLo is at most z.
+func floorAt(levels []floorLevel, z float32) (floorLevel, bool) {
+	for i := len(levels) - 1; i >= 0; i-- {
+		if z >= levels[i].ZLo {
+			return levels[i], true
+		}
+	}
+	return floorLevel{}, false
+}
+
+// floorTable is the embedded floor table, parsed once; nil when it does not parse.
+var floorTable = sync.OnceValue(func() map[Map][]floorLevel {
+	f, err := parseFloors(data.Floors)
+	if err != nil {
+		return nil
+	}
+	return f
+})
+
+// FloorAt returns the label and walk height of the floor at height z (metres, z up, the feet) on map
+// m, from the embedded floor table. false when m has no table or z is not a number.
+func FloorAt(m Map, z float32) (label string, walkZ float32, ok bool) {
+	l, ok := floorAt(floorTable()[m], z)
+	return l.Label, l.WalkZ, ok
+}

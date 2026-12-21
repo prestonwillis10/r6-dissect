@@ -140,7 +140,7 @@ func TestDataProvenance(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"items.tsv", "room_cells.txt"} {
+	for _, name := range []string{"items.tsv", "room_cells.txt", "floors.tsv"} {
 		if !checked[name] {
 			t.Errorf("data/%s is missing", name)
 		}

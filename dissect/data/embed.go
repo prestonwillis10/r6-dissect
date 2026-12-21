@@ -11,3 +11,8 @@ var Items []byte
 //
 //go:embed room_cells.txt
 var RoomCells []byte
+
+// Floors is the floor heights of the maps in it (dissect.FloorAt).
+//
+//go:embed floors.tsv
+var Floors []byte
