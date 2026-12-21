@@ -243,6 +243,19 @@ func TestBuildEffects(t *testing.T) {
 	}
 }
 
+func TestKillTicks(t *testing.T) {
+	got := killTicks([]TimelineEvent{
+		{Tick: 300, Type: Kill, Target: "P2"},
+		{Tick: 200, Type: Kill, Target: "P2"}, // the earliest Kill event of a target counts
+		{Tick: 100, Type: DBNO, Target: "P3"}, // not a Kill event
+		{Tick: 150, Type: Kill},               // no target
+		{Tick: 400, Type: Kill, Target: "P4"},
+	})
+	if want := map[string]uint32{"P2": 200, "P4": 400}; !reflect.DeepEqual(got, want) {
+		t.Errorf("killTicks %v, want %v", got, want)
+	}
+}
+
 func TestPairWalls(t *testing.T) {
 	for _, tc := range []struct {
 		name          string

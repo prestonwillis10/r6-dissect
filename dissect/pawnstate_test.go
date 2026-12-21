@@ -70,6 +70,20 @@ func TestKillHit(t *testing.T) {
 			t.Errorf("%s: zone %d side %d class %d ok %v, want %d %d %d %v", tc.name, zone, side, class, ok, tc.zone, tc.side, tc.class, tc.ok)
 		}
 	}
+	// Dead since t − 1.2: the first dead sample in the window is the body, not the onset.
+	var early []pawnSample
+	for tick := uint32(850); tick <= 1100; tick += 10 {
+		early = append(early, pawnSample{tick, pawnState(tick >= 880, 0, 0, 0)})
+	}
+	early[5].s.HitZone, early[5].s.HitSide = 9, 1 // tick 900, t − 1
+	if zone, _, _, ok := killHit(early, centiSeconds, anchor); ok {
+		t.Errorf("dead since before the window: zone %d, want none", zone)
+	}
+	// A live sample after an onset without hit words is not read.
+	after := with(liveZone8, pawnSample{1002, pawnState(true, 0, 0, 0)}, pawnSample{1008, pawnState(false, 6, 4, 2)})
+	if zone, _, _, ok := killHit(after, centiSeconds, anchor); !ok || zone != 8 {
+		t.Errorf("live sample after the onset: zone %d ok %v, want the live zone 8 before it", zone, ok)
+	}
 	// A sample the frame table does not cover is not read.
 	noTable := func(tick uint32) (float64, bool) { return float64(tick) / 100, tick != 1002 }
 	if zone, _, _, ok := killHit(with(liveZone8, deadZone17), noTable, anchor); !ok || zone != 8 {
