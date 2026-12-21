@@ -65,8 +65,8 @@ func TestRun_LookupsFloors(t *testing.T) {
 			if (i == 0) != (row.ZLo == nil) || (i > 0 && !(rows[i-1].WalkZ < *row.ZLo && *row.ZLo < row.WalkZ)) {
 				t.Errorf("map %d level %d: zLo %v between %v and %v", m, i, row.ZLo, rows[max(i-1, 0)].WalkZ, row.WalkZ)
 			}
-			if i > 0 && row.WalkZ-rows[i-1].WalkZ < floorMerge {
-				t.Errorf("map %d: levels %v and %v are closer than %v m", m, rows[i-1].WalkZ, row.WalkZ, floorMerge)
+			if i > 0 && row.WalkZ-rows[i-1].WalkZ < 1.5 {
+				t.Errorf("map %d: levels %v and %v are closer than 1.5 m", m, rows[i-1].WalkZ, row.WalkZ)
 			}
 		}
 		t.Logf("map %d (%s): %d levels", m, rows[0].MapName, len(rows))
