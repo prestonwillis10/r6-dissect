@@ -7,6 +7,7 @@ import (
 	"cmp"
 	"encoding/binary"
 	"fmt"
+	"math"
 	"slices"
 	"sort"
 
@@ -42,12 +43,41 @@ var slotOfField = map[wire.FieldID]hudSlot{
 	wire.FieldSecondaryGadgetVM: slotSecondaryGadget,
 }
 
-// hudOwner is the header player and slot an object resolves to, and the binding of the
-// PlayerViewModel object it resolves through.
+// hudOwner is the header player and slot an object resolves to, the binding of the
+// PlayerViewModel object it resolves through, and the references on its path, from the object up
+// to that PlayerViewModel object.
 type hudOwner struct {
 	Player int
 	Slot   hudSlot
 	Via    binding
+	path   []wire.Edge
+}
+
+// ownsAt reports whether the object belongs to o's player at tick (0 in the prelude): the binding
+// covers tick and each reference on the path is the one its owner held through that field then.
+func (o hudOwner) ownsAt(g *wire.Graph, tick uint32) bool {
+	if !o.Via.covers(tick) {
+		return false
+	}
+	for _, e := range o.path {
+		if !heldAt(g, e, tick) {
+			return false
+		}
+	}
+	return true
+}
+
+// owned returns the writes of fields that o's player owns at their tick (ownsAt).
+func (o hudOwner) owned(g *wire.Graph, fields map[wire.FieldID][]hudWrite) map[wire.FieldID][]hudWrite {
+	out := make(map[wire.FieldID][]hudWrite, len(fields))
+	for f, ws := range fields {
+		for _, w := range ws {
+			if o.ownsAt(g, w.Tick) {
+				out[f] = append(out[f], w)
+			}
+		}
+	}
+	return out
 }
 
 // hudWrite is one value written to a recorded field; Tick is 0 in the prelude.
@@ -95,8 +125,8 @@ type hudStatsTracker struct {
 	writes     map[wire.Handle]map[wire.FieldID][]hudWrite
 	roundState [2][]hudWrite       // stream writes of TeamNRoundState, N the header team
 	badWidth   map[wire.Handle]int // writes of a recorded field whose value has another width; not recorded
-	// lifeOf maps a header index to its resolved life objects, set by finish: one per ended binding,
-	// by end tick, then the one of a PlayerViewModel object bound now.
+	// lifeOf maps a header index to its resolved life objects, set by finish: those resolved through
+	// an ended binding first, by end tick, then by the tick of the life object's link.
 	lifeOf map[int][]wire.Handle
 }
 
@@ -152,8 +182,9 @@ func (t *hudStatsTracker) hud(tick uint32, prelude bool, tk wire.Token) {
 }
 
 // finish sets each team's result code, then Header.Players[i].hud for every player bound to a
-// PlayerViewModel object and, when the timeline is on, the health samples. An object that resolves
-// through a binding a second account ended counts only its writes before that end. It does nothing
+// PlayerViewModel object and, when the timeline is on, the health samples. An object counts only the
+// writes its player owns at their tick (resolve): none from a binding's end, which a second account
+// sets, and none after a reference on its path is replaced. It does nothing
 // when the HUD players tracker failed or bound no player; without an Action phase it sets only the
 // codes.
 func (t *hudStatsTracker) finish(p *wirePass) {
@@ -178,13 +209,7 @@ func (t *hudStatsTracker) finish(p *wirePass) {
 	g := t.h.graph()
 	stats := make([]PlayerHUDStats, len(players))
 	owners := t.resolve(g)
-	for obj, o := range owners {
-		if o.Via.ended {
-			t.writes[obj] = writesBefore(t.writes[obj], o.Via)
-		}
-	}
-	ended := map[int][]wire.Handle{} // life objects resolved through an ended binding
-	live := map[int]wire.Handle{}    // the life object resolved through a binding not ended
+	lifeOf := map[int][]wire.Handle{}
 	for obj, o := range owners {
 		w, s := t.writes[obj], &stats[o.Player]
 		switch c, _ := g.Class(obj); c {
@@ -208,11 +233,7 @@ func (t *hudStatsTracker) finish(p *wirePass) {
 				s.AbilityUses += countGadgetUses(w[wire.FieldAmmo], action)
 			}
 		case wire.ClassPlayerLifeViewModel:
-			if o.Via.ended {
-				ended[o.Player] = append(ended[o.Player], obj)
-			} else {
-				live[o.Player] = obj
-			}
+			lifeOf[o.Player] = append(lifeOf[o.Player], obj)
 			for _, x := range w[wire.FieldDamageTakenEvent] {
 				if !x.Prelude && x.Value != 0 {
 					s.HitsTaken++
@@ -228,16 +249,22 @@ func (t *hudStatsTracker) finish(p *wirePass) {
 		s.ShotsFired = s.ShotsPrimary + s.ShotsSecondary + s.ShotsAbility
 		players[i].hud = &s
 	}
-	t.lifeOf = map[int][]wire.Handle{}
-	for i, objs := range ended {
+	// Ended bindings first, by their end; then by the tick of the life object's link.
+	order := func(o hudOwner) (uint32, uint32) {
+		end := uint32(math.MaxUint32)
+		if o.Via.ended {
+			end = o.Via.end
+		}
+		return end, o.path[0].Tick
+	}
+	for _, objs := range lifeOf {
 		slices.SortFunc(objs, func(a, b wire.Handle) int {
-			return cmp.Or(cmp.Compare(owners[a].Via.end, owners[b].Via.end), bytes.Compare(a[:], b[:]))
+			endA, linkA := order(owners[a])
+			endB, linkB := order(owners[b])
+			return cmp.Or(cmp.Compare(endA, endB), cmp.Compare(linkA, linkB), bytes.Compare(a[:], b[:]))
 		})
-		t.lifeOf[i] = objs
 	}
-	for i, obj := range live {
-		t.lifeOf[i] = append(t.lifeOf[i], obj)
-	}
+	t.lifeOf = lifeOf
 	t.warnLifeStates(p.r)
 	if p.tl != nil && len(t.lifeOf) > 0 {
 		p.tl.Health = &TimelineHealth{Samples: t.samples(p.r, action)}
@@ -309,15 +336,23 @@ func firstActionTick(c *msClock) (uint32, bool) {
 	return 0, false
 }
 
-// resolve maps every object the tracker recorded a write on to its player and slot. An object
-// resolves when each reference on its path, from the object up to the PlayerViewModel object, is
-// the last its owner made through that field in g (the prelude also holds the objects of the
-// previous round and of operators swapped out), each target has the class its field expects, and the
-// path ends at a PlayerViewModel object bound to a header player.
+// resolve maps each object the tracker recorded a write on to its player and slot, and keeps in
+// t.writes only the writes that player owns at their tick (hudOwner.ownsAt); an object with no such
+// write is left out. An object resolves when the path of references that last targeted each object,
+// from the object up to a PlayerViewModel object bound to a header player, has the classes its fields
+// expect. A write is owned when each of those references was its owner's last through that field at
+// the write's tick: the objects of the previous round and of operators swapped out, which the
+// prelude also holds, are never held at any tick, and an object replaced during the round keeps its
+// writes from before the replacement.
 func (t *hudStatsTracker) resolve(g *wire.Graph) map[wire.Handle]hudOwner {
 	out := map[wire.Handle]hudOwner{}
-	for obj := range t.writes {
-		if o, ok := t.owner(g, obj); ok {
+	for obj, fields := range t.writes {
+		o, ok := t.owner(g, obj)
+		if !ok {
+			continue
+		}
+		if owned := o.owned(g, fields); len(owned) > 0 {
+			t.writes[obj] = owned
 			out[obj] = o
 		}
 	}
@@ -325,7 +360,7 @@ func (t *hudStatsTracker) resolve(g *wire.Graph) map[wire.Handle]hudOwner {
 }
 
 func (t *hudStatsTracker) owner(g *wire.Graph, obj wire.Handle) (hudOwner, bool) {
-	e, ok := lastLink(g, obj)
+	e, ok := g.Parent(obj)
 	switch {
 	case !ok:
 		return hudOwner{}, false
@@ -333,70 +368,55 @@ func (t *hudStatsTracker) owner(g *wire.Graph, obj wire.Handle) (hudOwner, bool)
 		if e.Class != wire.ClassPlayerLifeViewModel {
 			return hudOwner{}, false
 		}
-		return t.playerAt(e.Owner, slotNone)
+		return t.playerAt(e.Owner, slotNone, e)
 	case e.Field == wire.FieldPrimaryAmmoVM || e.Field == fieldAltAmmoVM:
 		if e.Class != wire.ClassWeaponAmmoViewModel {
 			return hudOwner{}, false
 		}
 		// The owner is a slot's weapon, or a slot's gadget: an ability fired through a weapon's
 		// alternate ammunition references that weapon's AltAmmoVM object as its own PrimaryAmmoVM.
-		slotLink, ok := lastLink(g, e.Owner)
+		slotLink, ok := g.Parent(e.Owner)
 		if !ok {
 			return hudOwner{}, false
 		}
-		return t.slotOwner(g, slotLink)
+		return t.slotOwner(g, slotLink, e)
 	default:
 		return t.slotOwner(g, e)
 	}
 }
 
-// slotOwner resolves e, a slot field's reference to a weapon or a gadget, through the loadout.
-func (t *hudStatsTracker) slotOwner(g *wire.Graph, e wire.Edge) (hudOwner, bool) {
+// slotOwner resolves e, a slot field's reference to a weapon or a gadget, through the loadout; below
+// are the references under e on the path.
+func (t *hudStatsTracker) slotOwner(g *wire.Graph, e wire.Edge, below ...wire.Edge) (hudOwner, bool) {
 	slot, ok := slotOfField[e.Field]
 	if !ok || !(e.Class == classGadgetViewModel || e.Class == classWeaponViewModel && slot != slotSecondaryGadget) {
 		return hudOwner{}, false
 	}
-	loadout, ok := lastLink(g, e.Owner)
+	loadout, ok := g.Parent(e.Owner)
 	if !ok || loadout.Field != wire.FieldPlayerLoadoutVM {
 		return hudOwner{}, false
 	}
-	return t.playerAt(loadout.Owner, slot)
+	return t.playerAt(loadout.Owner, slot, append(below, e, loadout)...)
 }
 
 // playerAt resolves obj when it is a PlayerViewModel object bound to a header player, now or until a
-// second account ended its binding (hudPlayers.bindingOf).
-func (t *hudStatsTracker) playerAt(obj wire.Handle, slot hudSlot) (hudOwner, bool) {
+// second account ended its binding (hudPlayers.bindingOf); path is the references below obj.
+func (t *hudStatsTracker) playerAt(obj wire.Handle, slot hudSlot, path ...wire.Edge) (hudOwner, bool) {
 	b, ok := t.h.bindingOf(obj)
-	return hudOwner{Player: b.player, Slot: slot, Via: b}, ok
+	return hudOwner{Player: b.player, Slot: slot, Via: b, path: path}, ok
 }
 
-// writesBefore returns the writes of fields that b covers.
-func writesBefore(fields map[wire.FieldID][]hudWrite, b binding) map[wire.FieldID][]hudWrite {
-	out := make(map[wire.FieldID][]hudWrite, len(fields))
-	for f, ws := range fields {
-		for _, w := range ws {
-			if b.covers(w.Tick) {
-				out[f] = append(out[f], w)
-			}
+// heldAt reports whether e's owner held e's target through e's field at tick: whether the owner's
+// last reference through that field at or before tick, in the order g added them, targets it. In the
+// prelude (tick 0) that is the prelude's last such reference.
+func heldAt(g *wire.Graph, e wire.Edge, tick uint32) bool {
+	held := false
+	for _, k := range g.Children(e.Owner) {
+		if k.Field == e.Field && k.Tick <= tick {
+			held = k.Target == e.Target
 		}
 	}
-	return out
-}
-
-// lastLink returns the reference that last targeted h, ok when it is also the last reference its
-// owner made through that field.
-func lastLink(g *wire.Graph, h wire.Handle) (wire.Edge, bool) {
-	e, ok := g.Parent(h)
-	if !ok {
-		return e, false
-	}
-	kids := g.Children(e.Owner)
-	for i := len(kids) - 1; i >= 0; i-- {
-		if kids[i].Field == e.Field {
-			return e, kids[i].Target == h
-		}
-	}
-	return e, false
+	return held
 }
 
 // fallKind is what a fall of a magazine count was read as.
