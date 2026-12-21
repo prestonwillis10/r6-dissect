@@ -28,8 +28,9 @@ type hudPlayers struct {
 	boundFromPrelude int // players with a PlayerViewModel object bound when the prelude ended
 }
 
-// binding is a PlayerViewModel object's hold on a header player. One a second account ended holds
-// the ticks before end only; the write that ended it, and every later one, belong to no player.
+// binding is a PlayerViewModel object's hold on a header player. A binding that a second account
+// ended holds only the ticks before end: the write that ended it, and every later one, belong to no
+// player.
 type binding struct {
 	obj    wire.Handle
 	player int
