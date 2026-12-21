@@ -141,34 +141,33 @@ func (h *hudPlayers) isBoundViewModel(obj wire.Handle) bool {
 	return ok && c == wire.ClassPlayerViewModel
 }
 
-// playerBinding returns Header.Players[i]'s binding for the trackers that read the round as a whole:
-// its first PlayerViewModel object bound now, else the first whose binding a second account ended.
-func (h *hudPlayers) playerBinding(i int) (binding, bool) {
-	if obj, ok := h.playerObject(i); ok {
-		return binding{obj: obj, player: i}, true
-	}
+// bindings returns Header.Players[i]'s bindings for the trackers that read the round as a whole: every
+// PlayerViewModel object whose binding a second account ended, in binding order, then the object
+// playerObject returns. Without an ended binding that is playerObject's choice alone.
+func (h *hudPlayers) bindings(i int) []binding {
 	if i < 0 || i >= len(h.order) {
-		return binding{}, false
+		return nil
 	}
+	var out []binding
 	for _, obj := range h.order[i] {
 		if end, ended := h.endedAt[obj]; ended && h.isBoundViewModel(obj) {
-			return binding{obj: obj, player: i, ended: true, end: end}, true
+			out = append(out, binding{obj: obj, player: i, ended: true, end: end})
 		}
 	}
-	return binding{}, false
+	if obj, ok := h.playerObject(i); ok {
+		out = append(out, binding{obj: obj, player: i})
+	}
+	return out
 }
 
-// bindingOf returns the binding of obj when obj is a PlayerViewModel object bound now, or the object
-// whose ended binding playerBinding returns for its player.
+// bindingOf returns the binding of obj when obj is a PlayerViewModel object bound to a player, now or
+// until a second account ended it.
 func (h *hudPlayers) bindingOf(obj wire.Handle) (binding, bool) {
-	if h.isPlayerObject(obj) {
-		return binding{obj: obj, player: h.bound[obj]}, true
-	}
-	if _, ended := h.endedAt[obj]; !ended {
+	if !h.isBoundViewModel(obj) {
 		return binding{}, false
 	}
-	b, ok := h.playerBinding(h.bound[obj])
-	return b, ok && b.obj == obj
+	end, ended := h.endedAt[obj]
+	return binding{obj: obj, player: h.bound[obj], ended: ended, end: end}, true
 }
 
 // playerObject returns the first PlayerViewModel object bound now to Header.Players[i].

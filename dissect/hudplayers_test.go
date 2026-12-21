@@ -170,10 +170,11 @@ func TestHUDPlayers(t *testing.T) {
 			}
 		}
 		// What the object carried before that tick stays with the first account's player.
-		b, ok := h.playerBinding(0)
-		if !ok || b.obj != obj || b.player != 0 || !b.ended || b.end != 9 {
-			t.Fatalf("playerBinding(0) = %+v, %v; want obj, player 0, ended at 9", b, ok)
+		bs := h.bindings(0)
+		if len(bs) != 1 || bs[0].obj != obj || bs[0].player != 0 || !bs[0].ended || bs[0].end != 9 {
+			t.Fatalf("bindings(0) = %+v; want obj alone, player 0, ended at 9", bs)
 		}
+		b := bs[0]
 		for tick, want := range map[uint32]bool{0: true, 5: true, 8: true, 9: false, 10: false} {
 			if b.covers(tick) != want {
 				t.Errorf("a write at tick %d belongs to player 0: %v, want %v", tick, !want, want)
@@ -187,8 +188,8 @@ func TestHUDPlayers(t *testing.T) {
 				t.Errorf("bindingOf(%s) = %+v", x, got)
 			}
 		}
-		if b, ok := h.playerBinding(1); ok {
-			t.Errorf("the second account's player has a binding: %+v", b)
+		if bs := h.bindings(1); len(bs) != 0 {
+			t.Errorf("the second account's player has bindings: %+v", bs)
 		}
 		if len(p.r.Warnings) != 2 || !strings.Contains(p.r.Warnings[0].Error, "two accounts") {
 			t.Errorf("warnings %+v, want one per handle", p.r.Warnings)
@@ -202,8 +203,8 @@ func TestHUDPlayers(t *testing.T) {
 		tr.hud(0, true, accountTok(obj, 101))
 		tr.hud(0, true, accountTok(obj, 102))
 		tr.(preludeFinisher).preludeDone(p)
-		if b, ok := p.players.playerBinding(0); ok {
-			t.Errorf("playerBinding(0) = %+v", b)
+		if bs := p.players.bindings(0); len(bs) != 0 {
+			t.Errorf("bindings(0) = %+v", bs)
 		}
 		if b, ok := p.players.bindingOf(obj); ok {
 			t.Errorf("bindingOf(obj) = %+v", b)
@@ -212,20 +213,39 @@ func TestHUDPlayers(t *testing.T) {
 			t.Errorf("boundFromPrelude %d, warnings %+v; want 0 and one", p.players.boundFromPrelude, p.r.Warnings)
 		}
 	})
-	t.Run("an ended binding stands in only for a player with no object bound now", func(t *testing.T) {
+	t.Run("an ended binding keeps its ticks beside the player's objects bound now", func(t *testing.T) {
 		p := hudPass(Y11S2, 101)
 		tr := newHUDPlayers(p)
-		ended, kept := hnd(44), hnd(45)
-		for _, o := range []wire.Handle{ended, kept} {
+		ended, first, later := hnd(44), hnd(45), hnd(46)
+		for _, o := range []wire.Handle{ended, first} {
 			tr.hud(0, true, refTok(testRoot, testField, o, wire.ClassPlayerViewModel))
 			tr.hud(0, true, accountTok(o, 101))
 		}
 		tr.hud(9, false, accountTok(ended, 999))
-		if b, ok := p.players.playerBinding(0); !ok || b.obj != kept || b.ended {
-			t.Errorf("playerBinding(0) = %+v, %v; want the object bound now", b, ok)
+		tr.hud(12, false, refTok(testRoot, testField, later, wire.ClassPlayerViewModel))
+		tr.hud(12, false, accountTok(later, 101))
+		// The ended binding first, then playerObject's choice (the first object bound now), as without
+		// a conflict.
+		want := []binding{{obj: ended, player: 0, ended: true, end: 9}, {obj: first, player: 0}}
+		if got := p.players.bindings(0); !slices.Equal(got, want) {
+			t.Errorf("bindings(0) = %+v, want %+v", got, want)
 		}
-		if b, ok := p.players.bindingOf(ended); ok {
-			t.Errorf("bindingOf(ended) = %+v", b)
+		for obj, w := range map[wire.Handle]binding{ended: want[0], first: want[1], later: {obj: later, player: 0}} {
+			if got, ok := p.players.bindingOf(obj); !ok || got != w {
+				t.Errorf("bindingOf(%s) = %+v, %v; want %+v", obj, got, ok, w)
+			}
+		}
+	})
+	t.Run("without a conflict the bindings are playerObject's choice alone", func(t *testing.T) {
+		p := hudPass(Y11S2, 101)
+		tr := newHUDPlayers(p)
+		first, second := hnd(47), hnd(48)
+		for _, o := range []wire.Handle{first, second} {
+			tr.hud(0, true, refTok(testRoot, testField, o, wire.ClassPlayerViewModel))
+			tr.hud(0, true, accountTok(o, 101))
+		}
+		if got, want := p.players.bindings(0), []binding{{obj: first, player: 0}}; !slices.Equal(got, want) {
+			t.Errorf("bindings(0) = %+v, want %+v", got, want)
 		}
 	})
 	t.Run("an id two header players hold binds no one", func(t *testing.T) {

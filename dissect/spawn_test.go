@@ -72,6 +72,14 @@ func (s *spawnSetup) feed(tick uint32, t wire.Token) {
 
 func (s *spawnSetup) vote(tick uint32, text string) { s.raw(tick, []byte(text)) }
 
+// newObject binds a new PlayerViewModel object, hnd(74), to P1 at tick, with its own vote object,
+// hnd(75).
+func (s *spawnSetup) newObject(tick uint32) {
+	s.feed(tick, refTok(testRoot, testField, hnd(74), wire.ClassPlayerViewModel))
+	s.feed(tick, accountTok(hnd(74), 101))
+	s.feed(tick, refTok(hnd(74), fieldSpawnVote, hnd(75), classSpawnVote))
+}
+
 func (s *spawnSetup) raw(tick uint32, v []byte) { s.feed(tick, valTok(s.box, fieldVoteValue, v)) }
 
 // run plays the action start and the later votes, then finishes; it returns both spawns.
@@ -127,6 +135,17 @@ func TestSpawnTracker(t *testing.T) {
 			s.feed(70, accountTok(s.obj, 999))
 			s.vote(80, "D")
 		}, "B"},
+		{"a vote before a second account counts beside a new object bound later", nil, func(s *spawnSetup) {
+			s.vote(50, "B")
+			s.feed(60, accountTok(s.obj, 999))
+			s.newObject(70)
+		}, "B"},
+		{"a later vote on the new object counts", nil, func(s *spawnSetup) {
+			s.vote(50, "B")
+			s.feed(60, accountTok(s.obj, 999))
+			s.newObject(70)
+			s.feed(80, valTok(hnd(75), fieldVoteValue, []byte("E")))
+		}, "E"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

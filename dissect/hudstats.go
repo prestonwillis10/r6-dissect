@@ -3,8 +3,12 @@
 package dissect
 
 import (
+	"bytes"
+	"cmp"
 	"encoding/binary"
 	"fmt"
+	"slices"
+	"sort"
 
 	wire "github.com/redraskal/r6-dissect/dissect/wire"
 )
@@ -38,10 +42,12 @@ var slotOfField = map[wire.FieldID]hudSlot{
 	wire.FieldSecondaryGadgetVM: slotSecondaryGadget,
 }
 
-// hudOwner is the header player and slot an object resolves to.
+// hudOwner is the header player and slot an object resolves to, and the binding of the
+// PlayerViewModel object it resolves through.
 type hudOwner struct {
 	Player int
 	Slot   hudSlot
+	Via    binding
 }
 
 // hudWrite is one value written to a recorded field; Tick is 0 in the prelude.
@@ -89,7 +95,9 @@ type hudStatsTracker struct {
 	writes     map[wire.Handle]map[wire.FieldID][]hudWrite
 	roundState [2][]hudWrite       // stream writes of TeamNRoundState, N the header team
 	badWidth   map[wire.Handle]int // writes of a recorded field whose value has another width; not recorded
-	lifeOf     map[int]wire.Handle // header index → resolved life object; set by finish
+	// lifeOf maps a header index to its resolved life objects, set by finish: one per ended binding,
+	// by end tick, then the one of a PlayerViewModel object bound now.
+	lifeOf map[int][]wire.Handle
 }
 
 func newHUDStatsTracker(p *wirePass) wireTracker {
@@ -144,9 +152,10 @@ func (t *hudStatsTracker) hud(tick uint32, prelude bool, tk wire.Token) {
 }
 
 // finish sets each team's result code, then Header.Players[i].hud for every player bound to a
-// PlayerViewModel object and, when the timeline is on, the health samples. A binding a second account
-// ended counts only the writes before its end. It does nothing when the HUD players tracker failed or
-// bound no player; without an Action phase it sets only the codes.
+// PlayerViewModel object and, when the timeline is on, the health samples. An object that resolves
+// through a binding a second account ended counts only its writes before that end. It does nothing
+// when the HUD players tracker failed or bound no player; without an Action phase it sets only the
+// codes.
 func (t *hudStatsTracker) finish(p *wirePass) {
 	if p.players == nil {
 		return
@@ -155,7 +164,7 @@ func (t *hudStatsTracker) finish(p *wirePass) {
 	bound := make([]bool, len(players))
 	anyBound := false
 	for i := range players {
-		_, bound[i] = t.h.playerBinding(i)
+		bound[i] = len(t.h.bindings(i)) > 0
 		anyBound = anyBound || bound[i]
 	}
 	if !anyBound {
@@ -168,14 +177,14 @@ func (t *hudStatsTracker) finish(p *wirePass) {
 	}
 	g := t.h.graph()
 	stats := make([]PlayerHUDStats, len(players))
-	t.lifeOf = map[int]wire.Handle{}
 	owners := t.resolve(g)
 	for obj, o := range owners {
-		// An object resolves through an ended binding only when it is its player's binding.
-		if b, _ := t.h.playerBinding(o.Player); b.ended {
-			t.writes[obj] = writesBefore(t.writes[obj], b)
+		if o.Via.ended {
+			t.writes[obj] = writesBefore(t.writes[obj], o.Via)
 		}
 	}
+	ended := map[int][]wire.Handle{} // life objects resolved through an ended binding
+	live := map[int]wire.Handle{}    // the life object resolved through a binding not ended
 	for obj, o := range owners {
 		w, s := t.writes[obj], &stats[o.Player]
 		switch c, _ := g.Class(obj); c {
@@ -199,7 +208,11 @@ func (t *hudStatsTracker) finish(p *wirePass) {
 				s.AbilityUses += countGadgetUses(w[wire.FieldAmmo], action)
 			}
 		case wire.ClassPlayerLifeViewModel:
-			t.lifeOf[o.Player] = obj
+			if o.Via.ended {
+				ended[o.Player] = append(ended[o.Player], obj)
+			} else {
+				live[o.Player] = obj
+			}
 			for _, x := range w[wire.FieldDamageTakenEvent] {
 				if !x.Prelude && x.Value != 0 {
 					s.HitsTaken++
@@ -214,6 +227,16 @@ func (t *hudStatsTracker) finish(p *wirePass) {
 		s := stats[i]
 		s.ShotsFired = s.ShotsPrimary + s.ShotsSecondary + s.ShotsAbility
 		players[i].hud = &s
+	}
+	t.lifeOf = map[int][]wire.Handle{}
+	for i, objs := range ended {
+		slices.SortFunc(objs, func(a, b wire.Handle) int {
+			return cmp.Or(cmp.Compare(owners[a].Via.end, owners[b].Via.end), bytes.Compare(a[:], b[:]))
+		})
+		t.lifeOf[i] = objs
+	}
+	for i, obj := range live {
+		t.lifeOf[i] = append(t.lifeOf[i], obj)
 	}
 	t.warnLifeStates(p.r)
 	if p.tl != nil && len(t.lifeOf) > 0 {
@@ -244,16 +267,27 @@ func (t *hudStatsTracker) setResultCodes(r *Reader) {
 	}
 }
 
-// healthSeries returns the Health values of a player's resolved life object in HUD order, in the
+// lifeWrites returns the writes of field on a player's resolved life objects: those of the only one in
+// HUD order, those of several merged in tick order (lifeOf's order within a tick).
+func (t *hudStatsTracker) lifeWrites(player int, field wire.FieldID) []hudWrite {
+	objs := t.lifeOf[player]
+	if len(objs) == 1 {
+		return t.writes[objs[0]][field]
+	}
+	var out []hudWrite
+	for _, obj := range objs {
+		out = append(out, t.writes[obj][field]...)
+	}
+	sort.SliceStable(out, func(a, b int) bool { return out[a].Tick < out[b].Tick })
+	return out
+}
+
+// healthSeries returns the Health values of a player's resolved life objects (lifeWrites), in the
 // form damageTakenFromSeries reads: prelude values first, not started; a stream value is started
 // once the HUD clock has a sample, with its phase.
 func (t *hudStatsTracker) healthSeries(player int) []healthSample {
-	obj, ok := t.lifeOf[player]
-	if !ok {
-		return nil
-	}
 	var out []healthSample
-	for _, w := range t.writes[obj][wire.FieldHealth] {
+	for _, w := range t.lifeWrites(player, wire.FieldHealth) {
 		s := healthSample{hp: w.Value}
 		if !w.Prelude {
 			if phase, _, elapsedMs, ok := t.clock.at(w.Tick); ok {
@@ -329,11 +363,11 @@ func (t *hudStatsTracker) slotOwner(g *wire.Graph, e wire.Edge) (hudOwner, bool)
 	return t.playerAt(loadout.Owner, slot)
 }
 
-// playerAt resolves obj when it is a PlayerViewModel object bound to a header player, now or by a
-// binding a second account ended (hudPlayers.bindingOf).
+// playerAt resolves obj when it is a PlayerViewModel object bound to a header player, now or until a
+// second account ended its binding (hudPlayers.bindingOf).
 func (t *hudStatsTracker) playerAt(obj wire.Handle, slot hudSlot) (hudOwner, bool) {
 	b, ok := t.h.bindingOf(obj)
-	return hudOwner{Player: b.player, Slot: slot}, ok
+	return hudOwner{Player: b.player, Slot: slot, Via: b}, ok
 }
 
 // writesBefore returns the writes of fields that b covers.
