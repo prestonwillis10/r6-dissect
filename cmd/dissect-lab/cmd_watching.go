@@ -24,7 +24,7 @@ type watchingLine struct {
 	AfterDeath bool               `json:"afterDeath"`
 }
 
-// watchAngleLine is one Controller element carrying the 0x1000 view angles (--angles).
+// watchAngleLine is one Controller element carrying view angles (--angles).
 type watchAngleLine struct {
 	Tick     uint32  `json:"tick"`     // the Controller registry row's first frame for the prelude entry
 	Player   string  `json:"player"`   // P1..P10; "" when the account is not a header player
@@ -33,7 +33,7 @@ type watchAngleLine struct {
 	Pitch    float32 `json:"pitch"`
 }
 
-// watchSpectatedLine is one Controller element carrying the 0x0800 account (--spectated).
+// watchSpectatedLine is one Controller element carrying a spectated account (--spectated).
 type watchSpectatedLine struct {
 	Tick      uint32 `json:"tick"`
 	Player    string `json:"player"`
@@ -47,10 +47,10 @@ type watchingSummary struct {
 	Layout    string `json:"layout"`  // "" when none was detected
 	Prelude   bool   `json:"prelude"` // a Controller prelude entry was found
 	Elements  int    `json:"elements"`
-	Observed  int    `json:"observed"`  // 0x0100 elements with a non-null entity
-	Null      int    `json:"null"`      // 0x0100 elements back in the own character
-	Angles    int    `json:"angles"`    // 0x1000 elements
-	Spectated int    `json:"spectated"` // 0x0800 elements
+	Observed  int    `json:"observed"`  // elements with a non-null observed entity
+	Null      int    `json:"null"`      // elements with a null observed entity
+	Angles    int    `json:"angles"`    // elements with view angles
+	Spectated int    `json:"spectated"` // elements with a spectated account
 	SpecOther int    `json:"specOther"` // of those, accounts that are not header players
 	Watching  bool   `json:"watching"`  // the sidecar has the watching key
 	Sessions  int    `json:"sessions"`

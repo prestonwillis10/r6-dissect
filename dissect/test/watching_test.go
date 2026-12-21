@@ -191,6 +191,16 @@ func TestWatching_Local(t *testing.T) {
 			if err != nil {
 				t.Fatalf("%s: Walk: %v", name, err)
 			}
+			c, _ := lay.Channel("Controller")
+			stream := make([][]byte, len(c.Envelopes))
+			for i, e := range c.Envelopes {
+				stream[i] = e.Payload
+			}
+			controllerLayout, ok := wire.DetectControllerLayout(stream)
+			if !ok {
+				t.Errorf("%s: no Controller layout detected", name)
+				continue
+			}
 			pre, _ := wire.ParsePrelude(b)
 			if rows, ok := wire.ParseRegistry(raw); ok {
 				pre = pre.WithRegistry(rows)
@@ -228,21 +238,20 @@ func TestWatching_Local(t *testing.T) {
 			} else {
 				t.Errorf("%s: no Controller prelude block", name)
 			}
-			c, _ := lay.Channel("Controller")
-			for i, e := range c.Envelopes {
-				if len(e.Payload) == 0 {
+			for i, p := range stream {
+				if len(p) == 0 {
 					continue
 				}
 				entries++
-				if _, ok := wire.ParseControllerEntry(e.Payload, wire.ControllerY11S2); ok {
+				if _, ok := wire.ParseControllerEntry(p, controllerLayout); ok {
 					parsedEntries++
 				} else {
 					t.Errorf("%s: stream entry %d does not parse", name, i)
 				}
-				payloads = append(payloads, e.Payload)
+				payloads = append(payloads, p)
 			}
 			for _, p := range payloads {
-				els, ok := wire.ParseControllerEntry(p, wire.ControllerY11S2)
+				els, ok := wire.ParseControllerEntry(p, controllerLayout)
 				if !ok {
 					continue
 				}

@@ -7,7 +7,7 @@ import (
 	wire "github.com/redraskal/r6-dissect/dissect/wire"
 )
 
-// ctlElem is one synthetic Controller element: an account with a character handle (flags 0x0400),
+// ctlElem is one synthetic Controller element: an account with a byte and a character handle (flags 0x0480),
 // or, when noChar is set, flags 0x0008 and one byte instead.
 type ctlElem struct {
 	account uint64
@@ -25,7 +25,8 @@ func ctlEntry(els ...ctlElem) []byte {
 			out = append(out, 1)
 			continue
 		}
-		out = append(out, le16(0x0400)...)
+		out = append(out, le16(0x0480)...)
+		out = append(out, 0) // 0x0080 is specific to the older layout
 		out = append(out, e.ch[:]...)
 	}
 	return out
@@ -168,11 +169,11 @@ func TestLinkControllerEntries_Assignments(t *testing.T) {
 	)
 	got := wire.LinkControllerEntries(prelude, stream, linkAccounts)
 	want := []wire.ControllerAssignment{
-		{Tick: 0, Prelude: true, Account: 101, Flags: 0x0400, Character: chA},
-		{Tick: 10, Account: 102, Flags: 0x0400, Character: chB},
-		{Tick: 20, Account: 101, Flags: 0x0400, Character: chC},
-		{Tick: 20, Account: 999, Flags: 0x0400, Character: chD},
-		{Tick: 30, Account: 101, Flags: 0x0400, Character: chA},
+		{Tick: 0, Prelude: true, Account: 101, Flags: 0x0480, Character: chA},
+		{Tick: 10, Account: 102, Flags: 0x0480, Character: chB},
+		{Tick: 20, Account: 101, Flags: 0x0480, Character: chC},
+		{Tick: 20, Account: 999, Flags: 0x0480, Character: chD},
+		{Tick: 30, Account: 101, Flags: 0x0480, Character: chA},
 	}
 	if !reflect.DeepEqual(got.Assignments, want) {
 		t.Errorf("Assignments =\n%+v\nwant\n%+v", got.Assignments, want)

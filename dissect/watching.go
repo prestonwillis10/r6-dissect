@@ -8,10 +8,9 @@ import (
 
 func init() { registerWireTracker(45, true, newWatchingTracker) }
 
-// watchingTracker fills the timeline's watching key from the Controller channel's observed entity
-// (the 0x0100 field). It reads no HUD token: in finish it parses the Controller prelude entry and
-// stream itself, and, finishing before the time base (order 60), it reads the frame table and the
-// World channel itself.
+// watchingTracker fills the timeline's watching key from the Controller channel's observed entity.
+// It reads the Controller prelude and stream in finish. It also reads the frame table and World
+// channel directly because it finishes before the time base (order 60).
 type watchingTracker struct{}
 
 func newWatchingTracker(*wirePass) wireTracker { return &watchingTracker{} }
