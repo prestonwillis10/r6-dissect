@@ -458,30 +458,38 @@ func TestDetectControllerLayout_ShiftedControl(t *testing.T) {
 
 func FuzzParseControllerEntry(f *testing.F) {
 	f.Add(controllerSynthetic())
+	f.Add(controllerY11S4AllFields())
 	f.Add([]byte{})
 	f.Add([]byte{1})
 	f.Add(concat([]byte{1}, le64(1), le16(0x2000), le32(0xFFFFFFFF)))
 	f.Add(concat([]byte{1}, le64(7), le16(0x1FF8), make([]byte, 45)))
 	f.Fuzz(func(t *testing.T, p []byte) {
-		els, ok := wire.ParseControllerEntry(p, wire.ControllerY11S2)
-		if !ok {
-			if els != nil {
-				t.Fatalf("rejected entry returned %d elements", len(els))
+		for _, grammar := range []struct {
+			layout                                 wire.ControllerLayout
+			observed, angles, spectated, character uint16
+		}{
+			{wire.ControllerY11S2, 0x0100, 0x1000, 0x0800, 0x0400},
+			{wire.ControllerY11S4, 0x0040, 0x0400, 0x0200, 0x0100},
+		} {
+			els, ok := wire.ParseControllerEntry(p, grammar.layout)
+			if !ok {
+				if els != nil {
+					t.Fatalf("%v: rejected entry returned %d elements", grammar.layout, len(els))
+				}
+				continue
 			}
-			return
-		}
-		// The parse reads the same bytes whatever follows them, so success means it consumed the whole
-		// payload exactly when one more byte makes it fail.
-		if len(els) != int(p[0]) {
-			t.Fatalf("%d elements, count byte %d", len(els), p[0])
-		}
-		if _, ok := wire.ParseControllerEntry(append(p[:len(p):len(p)], 0), wire.ControllerY11S2); ok {
-			t.Fatalf("entry of %d bytes still parses with a trailing byte", len(p))
-		}
-		for i, e := range els {
-			if e.HasObserved != (e.Flags&0x0100 != 0) || e.HasAngles != (e.Flags&0x1000 != 0) ||
-				e.HasSpectated != (e.Flags&0x0800 != 0) || e.HasCharacter != (e.Flags&0x0400 != 0) {
-				t.Fatalf("element %d: Has* %+v do not match flags %#04x", i, e, e.Flags)
+			// A successful parse consumes the entire payload, so a trailing byte must fail.
+			if len(els) != int(p[0]) {
+				t.Fatalf("%v: %d elements, count byte %d", grammar.layout, len(els), p[0])
+			}
+			if _, ok := wire.ParseControllerEntry(append(p[:len(p):len(p)], 0), grammar.layout); ok {
+				t.Fatalf("%v: entry of %d bytes still parses with a trailing byte", grammar.layout, len(p))
+			}
+			for i, e := range els {
+				if e.HasObserved != (e.Flags&grammar.observed != 0) || e.HasAngles != (e.Flags&grammar.angles != 0) ||
+					e.HasSpectated != (e.Flags&grammar.spectated != 0) || e.HasCharacter != (e.Flags&grammar.character != 0) {
+					t.Fatalf("%v: element %d: Has* %+v do not match flags %#04x", grammar.layout, i, e, e.Flags)
+				}
 			}
 		}
 	})

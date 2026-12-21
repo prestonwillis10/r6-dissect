@@ -7,7 +7,7 @@ import (
 	wire "github.com/redraskal/r6-dissect/dissect/wire"
 )
 
-func init() { registerWireTracker(40, true, newCharacterTracker) }
+func init() { registerWireTracker(40, false, newCharacterTracker) }
 
 // characterTracker links header players to the world entities they control, read from the
 // Controller channel (wire.LinkControllers). It needs no HUD token. The link is made when the
@@ -24,10 +24,12 @@ var linkControllers = wire.LinkControllers
 // newCharacterTracker fills p.characters with every handle the Controller channel gives a header
 // player. Header.Players is complete here: the wire pass runs after the whole legacy read. A panic
 // inside the link loses only the link: p.characters stays empty, one warning is recorded, and finish
-// adds nothing.
+// adds nothing. The tracker also diagnoses unrecognised layouts on reads without a timeline.
 func newCharacterTracker(p *wirePass) wireTracker {
 	t := &characterTracker{}
-	t.linkFrom(p)
+	if p.r.Header.CodeVersion >= Y11S2 {
+		t.linkFrom(p)
+	}
 	return t
 }
 
@@ -64,6 +66,9 @@ func (t *characterTracker) finish(p *wirePass) {
 	}
 	players := p.r.Header.Players
 	link := t.link
+	if !link.Detected && link.Entries > 0 {
+		p.r.wirePassWarning("characters: unrecognised Controller layout, no player is tied to a character")
+	}
 	if n := len(link.Collisions); n > 0 {
 		p.r.wirePassWarning(fmt.Sprintf("characters: %d handle(s) the Controller channel gives two players were left out", n))
 	}

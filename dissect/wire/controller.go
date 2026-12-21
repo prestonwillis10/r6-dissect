@@ -1,3 +1,4 @@
+// Layout ported from github.com/SorrowXXX/r6-rec-reverse (commit 4a3e4cb, MIT); verified on our replays, see TestCharacters_Local.
 // Layout ported from github.com/SorrowXXX/r6-rec-reverse (commit e871d52, MIT); verified on our replays, see TestParseControllerEntry_Fixtures.
 // Layout ported from github.com/SorrowXXX/r6-rec-reverse (commit 4a3e4cb, MIT); verified on our replays, see TestParseControllerEntry_Watching.
 
@@ -6,6 +7,7 @@ package wire
 import (
 	"encoding/binary"
 	"math"
+	"math/bits"
 )
 
 // ControllerLayout names one bit assignment of the Controller channel entry.
@@ -24,15 +26,27 @@ type ControllerLayout int
 //	          [cnt u32] cnt × 9 bytes if 0x2000
 const ControllerY11S2 ControllerLayout = 1 // Y11S2 build 9838928 and Y11S3
 
+// ControllerY11S4 is the layout of Y11S4 build 10050079:
+//
+//	entry   = [n u8] n × element                 ends exactly at the payload end
+//	element = [account u64][flags u16]           flags & 0xF080 == 0
+//	          1 byte for each set bit of 0x0008 0x0010 0x0020, in that order
+//	          [observed u64 handle]   if 0x0040   null: back in the own character
+//	          [yaw f32][pitch f32]    if 0x0400   radians
+//	          [character u64 handle]  if 0x0100
+//	          [spectated u64 account] if 0x0200
+//	          [cnt u32] cnt × 9 bytes if 0x0800
 const ControllerY11S4 ControllerLayout = 2
 
 // controllerLayouts lists every layout DetectControllerLayout tries.
-var controllerLayouts = []ControllerLayout{ControllerY11S2}
+var controllerLayouts = []ControllerLayout{ControllerY11S2, ControllerY11S4}
 
 func (l ControllerLayout) String() string {
 	switch l {
 	case ControllerY11S2:
 		return "Y11S2"
+	case ControllerY11S4:
+		return "Y11S4"
 	default:
 		return "unknown"
 	}
@@ -43,22 +57,22 @@ func (l ControllerLayout) String() string {
 type ControllerElement struct {
 	Account uint64 // equals a header player's ID
 	Flags   uint16
-	// Observed is the 0x0100 field: the entity the account looks through (a drone, a camera, or
+	// Observed is the entity the account looks through (a drone, a camera, or
 	// another character); null when the account is back in its own character.
 	Observed    Handle
 	HasObserved bool
-	// Yaw and Pitch are the 0x1000 field, in radians. Measured for range and smoothness only.
+	// Yaw and Pitch are in radians. Measured for range and smoothness only.
 	Yaw, Pitch float32
 	HasAngles  bool
-	Character  Handle // the 0x0400 field: the entity the account controls; zero when absent
-	// HasCharacter is true when the 0x0400 field is present.
+	Character  Handle // the entity the account controls; zero when absent
+	// HasCharacter is true when the character field is present.
 	HasCharacter bool
-	// Spectated is the 0x0800 field, an account id (likely the account a dead player spectates).
+	// Spectated is an account id (likely the account a dead player spectates).
 	Spectated    uint64
 	HasSpectated bool
 }
 
-// controllerListItemLen is the size of one item of the 0x2000 list.
+// controllerListItemLen is the size of one item of the optional list.
 const controllerListItemLen = 9
 
 // ParseControllerEntry parses one Controller channel entry under l. ok is false when the entry is
@@ -66,7 +80,18 @@ const controllerListItemLen = 9
 // entry does not end exactly at the payload end, or when l is not a known layout. The result is nil
 // whenever ok is false.
 func ParseControllerEntry(p []byte, l ControllerLayout) ([]ControllerElement, bool) {
-	if l != ControllerY11S2 || len(p) == 0 {
+	if len(p) == 0 {
+		return nil, false
+	}
+	var shift uint
+	var reserved, oneByte uint16
+	switch l {
+	case ControllerY11S2:
+		reserved, oneByte = 0xC000, 0x00F8
+	case ControllerY11S4:
+		// Two fewer one-byte fields move each later field down two bits.
+		reserved, oneByte, shift = 0xF080, 0x0038, 2
+	default:
 		return nil, false
 	}
 	n := int(p[0])
@@ -84,27 +109,22 @@ func ParseControllerEntry(p []byte, l ControllerLayout) ([]ControllerElement, bo
 		}
 		q += 10
 		f := e.Flags
-		if f&0xC000 != 0 {
+		if f&reserved != 0 {
 			return nil, false
 		}
-		skip := 0
-		for _, bit := range [...]uint16{0x0008, 0x0010, 0x0020, 0x0040, 0x0080} {
-			if f&bit != 0 {
-				skip++
-			}
-		}
+		skip := bits.OnesCount16(f & oneByte)
 		if !need(skip) {
 			return nil, false
 		}
 		q += skip
-		if f&0x0100 != 0 {
+		if f&(0x0100>>shift) != 0 {
 			if !need(8) {
 				return nil, false
 			}
 			e.Observed, e.HasObserved = handleAt(p, q), true
 			q += 8
 		}
-		if f&0x1000 != 0 {
+		if f&(0x1000>>shift) != 0 {
 			if !need(8) {
 				return nil, false
 			}
@@ -113,27 +133,27 @@ func ParseControllerEntry(p []byte, l ControllerLayout) ([]ControllerElement, bo
 			e.HasAngles = true
 			q += 8
 		}
-		if f&0x0200 != 0 {
+		if l == ControllerY11S2 && f&0x0200 != 0 {
 			if !need(8) {
 				return nil, false
 			}
 			q += 8
 		}
-		if f&0x0400 != 0 {
+		if f&(0x0400>>shift) != 0 {
 			if !need(8) {
 				return nil, false
 			}
 			e.Character, e.HasCharacter = handleAt(p, q), true
 			q += 8
 		}
-		if f&0x0800 != 0 {
+		if f&(0x0800>>shift) != 0 {
 			if !need(8) {
 				return nil, false
 			}
 			e.Spectated, e.HasSpectated = binary.LittleEndian.Uint64(p[q:]), true
 			q += 8
 		}
-		if f&0x2000 != 0 {
+		if f&(0x2000>>shift) != 0 {
 			if !need(4) {
 				return nil, false
 			}

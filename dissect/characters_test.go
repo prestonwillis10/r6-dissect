@@ -21,7 +21,8 @@ func ctlEntry(pairs ...any) []byte {
 	for i := 0; i < len(pairs); i += 2 {
 		h := pairs[i+1].(wire.Handle)
 		out = binary.LittleEndian.AppendUint64(out, uint64(pairs[i].(int)))
-		out = binary.LittleEndian.AppendUint16(out, 0x0400)
+		out = binary.LittleEndian.AppendUint16(out, 0x0480)
+		out = append(out, 0) // 0x0080 is specific to the older layout
 		out = append(out, h[:]...)
 	}
 	return out
@@ -37,6 +38,7 @@ func controllerPass(tl *Timeline, entries ...[]byte) *wirePass {
 		c.Envelopes = append(c.Envelopes, wire.Envelope{Tick: uint32(10 * (i + 1)), Payload: e})
 	}
 	r := &Reader{}
+	r.Header.CodeVersion = Y11S2
 	for i := 0; i < 4; i++ {
 		r.Header.Players = append(r.Header.Players, Player{ID: uint64(101 + i), Username: "P" + string(rune('1'+i))})
 	}
@@ -159,12 +161,12 @@ func TestCharacterTracker(t *testing.T) {
 			t.Errorf("characters %v, want %v", p.characters, want)
 		}
 	})
-	t.Run("an undetectable layout adds nothing and warns nothing", func(t *testing.T) {
+	t.Run("an undetectable layout adds no characters", func(t *testing.T) {
 		tl := &Timeline{Entities: baseEntities()}
 		p := controllerPass(tl, ctlEntry(101, trA), append(ctlEntry(102, trB), 0))
 		newCharacterTracker(p).finish(p)
-		if !reflect.DeepEqual(tl.Entities, baseEntities()) || len(p.characters) != 0 || len(p.r.Warnings) != 0 {
-			t.Errorf("entities %+v characters %v warnings %+v", tl.Entities, p.characters, p.r.Warnings)
+		if !reflect.DeepEqual(tl.Entities, baseEntities()) || len(p.characters) != 0 {
+			t.Errorf("entities %+v characters %v", tl.Entities, p.characters)
 		}
 	})
 }
