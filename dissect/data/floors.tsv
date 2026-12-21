@@ -1,0 +1,16 @@
+# Source: derived from our own replays (42 rounds: 19 Y11S2 build 9838928, 23 Y11S3 build 9950954) by dissect-lab lookups floors
+# Licence: MIT, as this repository
+# Generated: 2026-12-20, dissect-lab lookups floors --tsv <the five match folders>; TestRun_LookupsTables_Local re-derives these rows
+# Checked by: TestFloors_Local
+# Columns (tab-separated): map id, walk height in metres (the centre of a 0.1 m bin of alive action-phase character z holding 5 % or more of the map's samples), label
+398899676157	22.65	1F
+398899676157	27.05	2F
+407193663917	-4.45	B
+407193663917	0.45	1F
+407193663917	4.35	2F
+417890697769	27.25	B
+417890697769	31.25	1F
+417890697769	35.25	2F
+418119057546	27.95	B
+418119057546	32.35	1F
+418119057546	36.75	2F

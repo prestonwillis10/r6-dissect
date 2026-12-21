@@ -167,6 +167,11 @@ func TestTimeline_Timebase_NoTable(t *testing.T) {
 		t.Fatalf("positions %v with the table, %v without, want present and absent", tlGood.Positions != nil, tl.Positions != nil)
 	}
 	tlGood.Positions = nil
+	// This Y11S3 fixture gets its room and floor changes from the timed positions.
+	if tlGood.Rooms == nil || len(tlGood.Rooms.Floors) == 0 || tl.Rooms != nil {
+		t.Fatal("lookup floors should exist with the frame table, and room lookups should be absent without it")
+	}
+	tlGood.Rooms = nil
 	if tl.Health == nil || tlGood.Health == nil {
 		t.Fatal("no health samples")
 	}

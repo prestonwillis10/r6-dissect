@@ -199,6 +199,7 @@ func TestCharacters_LinkPanic(t *testing.T) {
 	}
 	c1, c2 := *tl1, *tl2
 	stripCharacterAttribution(t, &c1, &c2)
+	stripLookupRooms(t, &c1, &c2)
 	c1.Entities = withoutCharacters(c1.Entities)
 	c1.Positions = nil
 	// Hits name their victim through the character link (section 06): without it there are none.
@@ -271,6 +272,7 @@ func TestCharacterTracker_Additive(t *testing.T) {
 		}
 		c1, c2 := *tl1, *tl2
 		stripCharacterAttribution(t, &c1, &c2)
+		stripLookupRooms(t, &c1, &c2)
 		c1.Entities, c2.Entities = nil, nil
 		c1.Positions = nil
 		// Hits name their victim through the character link (section 06): without it there are none.
@@ -287,6 +289,30 @@ func TestCharacterTracker_Additive(t *testing.T) {
 		o2, _ := json.Marshal(r2.Output())
 		if string(o1) != string(o2) {
 			t.Errorf("%s: the round JSON differs", path)
+		}
+	}
+}
+
+// stripLookupRooms checks that losing the character link also loses the position-based room and floor names.
+func stripLookupRooms(t *testing.T, withLink, withoutLink *Timeline) {
+	t.Helper()
+	if rooms := withoutLink.Rooms; rooms != nil {
+		if len(rooms.Floors) != 0 {
+			t.Error("looked-up floors without the character link")
+		}
+		for i, change := range rooms.Changes {
+			if change.Status == "lookup" {
+				t.Errorf("room change %d was looked up without the character link", i)
+			}
+		}
+	}
+	if rooms := withLink.Rooms; rooms != nil {
+		observed := slices.DeleteFunc(slices.Clone(rooms.Changes), func(change TimelineRoomChange) bool {
+			return change.Status == "lookup"
+		})
+		withLink.Rooms = nil
+		if len(observed) != 0 {
+			withLink.Rooms = &TimelineRooms{Changes: observed}
 		}
 	}
 }
