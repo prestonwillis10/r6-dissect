@@ -7,11 +7,13 @@ import (
 	"bytes"
 	"fmt"
 	"math"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
 
 	"github.com/redraskal/r6-dissect/dissect/data"
+	wire "github.com/redraskal/r6-dissect/dissect/wire"
 )
 
 // The room-cell grid (dissect/data/room_cells.txt): coarse cells of 1 m and fine cells of 0.5 m in x
@@ -347,3 +349,166 @@ var siteTable = sync.OnceValue(func() map[siteKey]string {
 	}
 	return s
 })
+
+func init() { registerWireTracker(90, true, newLookupsTracker) }
+
+// statusLookup marks a value read from a table of dissect/data.
+const statusLookup = "lookup"
+
+// bombRoomLift is how far above a bomb's position its room is looked up: the bomb lies on the floor,
+// at the bottom of a cell layer.
+const bombRoomLift = 0.3
+
+// lookupsTracker names, in finish, what earlier trackers wrote: each player's room (when the HUD named
+// none) and floor at every position sample (section 04), and the bomb site and each bomb's room
+// (section 07), from the tables of the round's map. A key whose table or input is missing stays absent.
+// Timeline-only (order 90).
+type lookupsTracker struct {
+	m      Map
+	rooms  *roomGrid          // nil: no room table for the map
+	floors []floorLevel       // nil: no floor table
+	sites  map[siteKey]string // the site table
+}
+
+func newLookupsTracker(p *wirePass) wireTracker {
+	m := p.r.Header.Map
+	g, _ := roomCellsFor(m)
+	return newLookupsTrackerWith(m, g, floorTable()[m], siteTable())
+}
+
+func newLookupsTrackerWith(m Map, rooms *roomGrid, floors []floorLevel, sites map[siteKey]string) *lookupsTracker {
+	return &lookupsTracker{m: m, rooms: rooms, floors: floors, sites: sites}
+}
+
+func (*lookupsTracker) hud(uint32, bool, wire.Token) {}
+
+func (t *lookupsTracker) finish(p *wirePass) {
+	if p.tl == nil {
+		return
+	}
+	t.places(p)
+	t.bombSite(p.tl.BombSite)
+}
+
+// places adds, per player, a "lookup" body room change at each change of the room of their position
+// samples, and a floor change at each change of their floor level, up to their death (the earliest
+// Kill they are the target of or Death they are the actor of). A sample in no room keeps the room
+// before it. No room change is added when the HUD named a room in the round. Both lists are sorted by
+// tick, then header index.
+func (t *lookupsTracker) places(p *wirePass) {
+	if p.tl.Positions == nil || (t.rooms == nil && t.floors == nil) {
+		return
+	}
+	players := p.r.Header.Players
+	owner := map[string]int{} // entity id → header index
+	for h, i := range p.characters {
+		if i >= 0 && i < len(players) {
+			owner[h.String()] = i
+		}
+	}
+	death := map[string]uint32{}
+	dies := func(who string, tick uint32) {
+		if d, ok := death[who]; who != "" && (!ok || tick < d) {
+			death[who] = tick
+		}
+	}
+	for _, e := range p.tl.Events {
+		switch e.Type {
+		case Kill:
+			dies(e.Target, e.Tick)
+		case Death:
+			dies(e.Actor, e.Tick)
+		}
+	}
+	rooms := t.rooms
+	if p.tl.Rooms != nil {
+		for _, c := range p.tl.Rooms.Changes {
+			if c.Status == "observed" && c.Room != "" {
+				rooms = nil // observed and looked-up names never mix
+				break
+			}
+		}
+	}
+	type change struct {
+		tick   uint32
+		player int
+		room   *TimelineRoomChange
+		floor  *TimelineFloorChange
+	}
+	var out []change
+	lastRoom := map[int]string{}
+	lastLevel := map[int]float32{}
+	samples := append([]TimelinePosition(nil), p.tl.Positions.Samples...)
+	sort.SliceStable(samples, func(i, j int) bool { return samples[i].Tick < samples[j].Tick })
+	for _, s := range samples {
+		i, ok := owner[s.Entity]
+		if !ok {
+			continue
+		}
+		name := players[i].Username
+		if d, dead := death[name]; dead && s.Tick > d {
+			continue
+		}
+		var secs *float64
+		if s.TimeSeconds != nil {
+			v := *s.TimeSeconds
+			secs = &v
+		}
+		if rooms != nil {
+			if room, ok := rooms.at(s.X, s.Y, s.Z); ok && room != lastRoom[i] {
+				lastRoom[i] = room
+				out = append(out, change{tick: s.Tick, player: i, room: &TimelineRoomChange{
+					Tick: s.Tick, TimeSeconds: secs, Player: name, Room: room, Via: viaBody, Status: statusLookup}})
+			}
+		}
+		if l, ok := floorAt(t.floors, s.Z); ok {
+			if prev, seen := lastLevel[i]; !seen || prev != l.WalkZ {
+				lastLevel[i] = l.WalkZ
+				out = append(out, change{tick: s.Tick, player: i, floor: &TimelineFloorChange{
+					Tick: s.Tick, TimeSeconds: secs, Player: name, Floor: l.Label, Status: statusLookup}})
+			}
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		if out[i].tick != out[j].tick {
+			return out[i].tick < out[j].tick
+		}
+		return out[i].player < out[j].player
+	})
+	var roomChanges []TimelineRoomChange
+	var floorChanges []TimelineFloorChange
+	for _, c := range out {
+		if c.room != nil {
+			roomChanges = append(roomChanges, *c.room)
+		} else {
+			floorChanges = append(floorChanges, *c.floor)
+		}
+	}
+	if len(roomChanges) == 0 && len(floorChanges) == 0 {
+		return
+	}
+	if p.tl.Rooms == nil {
+		p.tl.Rooms = &TimelineRooms{Changes: []TimelineRoomChange{}}
+	}
+	p.tl.Rooms.Changes = append(p.tl.Rooms.Changes, roomChanges...)
+	p.tl.Rooms.Floors = floorChanges
+}
+
+// bombSite names the site of the round's two active bombs and the room of each bomb, from the tables.
+func (t *lookupsTracker) bombSite(bs *TimelineBombSite) {
+	if bs == nil || len(bs.Bombs) != 2 {
+		return
+	}
+	if site, ok := t.sites[newSiteKey(t.m, bs.Bombs[0].Entity, bs.Bombs[1].Entity)]; ok {
+		bs.Site, bs.SiteStatus = site, statusLookup
+	}
+	if t.rooms == nil {
+		return
+	}
+	for i := range bs.Bombs {
+		b := &bs.Bombs[i]
+		if room, ok := t.rooms.at(b.X, b.Y, b.Z+bombRoomLift); ok {
+			b.Room = room
+		}
+	}
+}

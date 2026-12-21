@@ -1,10 +1,13 @@
 package dissect
 
 import (
+	"fmt"
 	"math"
+	"strings"
 	"testing"
 
 	"github.com/redraskal/r6-dissect/dissect/data"
+	wire "github.com/redraskal/r6-dissect/dissect/wire"
 )
 
 // roomCellsText is a two-room map: in layer 20 (z 30 to 31.5) row 10 (y 10 to 11), columns 5 to 7
@@ -338,6 +341,125 @@ func FuzzParseSites(f *testing.F) {
 			if k.Map <= 0 || len(k.Lo) != 16 || len(k.Hi) != 16 || k.Lo >= k.Hi || s == "" {
 				t.Fatalf("bad entry %+v %q", k, s)
 			}
+		}
+	})
+}
+
+// lookupsGrid has rooms A, B and C side by side in layer 20 (z 30 to 31.5), columns 0 to 5 of row
+// 0, and nothing in layer 22 (z 33 to 34.5); lookupsFloors has 1F at 30.5 and 2F at 33.5.
+const (
+	lookupsGrid   = "map LairY10\nroom 1F A\nroom 1F B\nroom 1F C\nc 20 0 0:0*2 2:1*2 4:2*2\n"
+	lookupsFloors = "417890697769\t30.5\t1F\n417890697769\t33.5\t2F\n"
+)
+
+// lookupsPass is a pass on LairY10 with players P1 and P2, P1's character hnd(5) walking A, A, B,
+// nowhere, C and up to 2F; P1 is killed at tick 70 and has a sample in A at tick 80.
+func lookupsPass(observed bool) *wirePass {
+	char := hnd(5).String()
+	sec := func(v float64) *float64 { return &v }
+	at := func(tick uint32, x, z float32) TimelinePosition {
+		return TimelinePosition{Tick: tick, TimeSeconds: sec(float64(tick) / 10), Entity: char, X: x, Y: 0.5, Z: z}
+	}
+	tl := &Timeline{
+		Positions: &TimelinePositions{SampleHz: 2, Samples: []TimelinePosition{
+			at(10, 0.5, 30.5), at(20, 1.5, 30.5), at(30, 2.5, 30.5), at(40, 10.5, 30.5), at(50, 4.5, 30.5),
+			at(60, 0.5, 33.5), at(80, 0.5, 30.5),
+		}},
+		Events: []TimelineEvent{{Type: Kill, Actor: "P2", Target: "P1", Tick: 70}},
+	}
+	if observed {
+		tl.Rooms = &TimelineRooms{Changes: []TimelineRoomChange{{Tick: 5, Player: "P1", Room: "1F Hall", Via: viaBody, Status: "observed"}}}
+	}
+	return &wirePass{
+		r:          &Reader{Header: Header{Map: LairY10, Players: []Player{{Username: "P1"}, {Username: "P2"}}}},
+		tl:         tl,
+		characters: map[wire.Handle]int{hnd(5): 0},
+	}
+}
+
+func lookupsTables(t *testing.T) (*roomGrid, []floorLevel) {
+	t.Helper()
+	g, err := parseRoomCells([]byte(lookupsGrid))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := parseFloors([]byte(lookupsFloors))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return g[LairY10], f[LairY10]
+}
+
+func TestLookupsTracker(t *testing.T) {
+	grid, floors := lookupsTables(t)
+	roomsText := func(r *TimelineRooms) string {
+		var b strings.Builder
+		for _, c := range r.Changes {
+			fmt.Fprintf(&b, "%d %s %s %s %s %.1f; ", c.Tick, c.Player, c.Room, c.Via, c.Status, *c.TimeSeconds)
+		}
+		b.WriteString("| ")
+		for _, c := range r.Floors {
+			fmt.Fprintf(&b, "%d %s %s %s %.1f; ", c.Tick, c.Player, c.Floor, c.Status, *c.TimeSeconds)
+		}
+		return b.String()
+	}
+
+	t.Run("rooms and floors up to the death", func(t *testing.T) {
+		p := lookupsPass(false)
+		newLookupsTrackerWith(LairY10, grid, floors, nil).finish(p)
+		want := "10 P1 1F A body lookup 1.0; 30 P1 1F B body lookup 3.0; 50 P1 1F C body lookup 5.0; | " +
+			"10 P1 1F lookup 1.0; 60 P1 2F lookup 6.0; "
+		if p.tl.Rooms == nil || roomsText(p.tl.Rooms) != want {
+			t.Fatalf("rooms %v, want %s", p.tl.Rooms, want)
+		}
+	})
+
+	t.Run("an observed room keeps the lookup rooms out, not the floors", func(t *testing.T) {
+		p := lookupsPass(true)
+		newLookupsTrackerWith(LairY10, grid, floors, nil).finish(p)
+		want := "5 P1 1F Hall body observed 0.0; | 10 P1 1F lookup 1.0; 60 P1 2F lookup 6.0; "
+		p.tl.Rooms.Changes[0].TimeSeconds = new(float64)
+		if got := roomsText(p.tl.Rooms); got != want {
+			t.Fatalf("rooms %s, want %s", got, want)
+		}
+	})
+
+	t.Run("an unknown map gets nothing and no warning", func(t *testing.T) {
+		p := lookupsPass(false)
+		p.r.Header.Map = Map(1)
+		p.tl.BombSite = &TimelineBombSite{Bombs: []TimelineBomb{{Entity: "0000000000000001", Slot: 1, X: 0.5, Y: 0.5, Z: 30.5}, {Entity: "0000000000000002", Slot: 2}}}
+		newLookupsTracker(p).finish(p)
+		if p.tl.Rooms != nil || p.tl.BombSite.Site != "" || p.tl.BombSite.Bombs[0].Room != "" || len(p.r.Warnings) != 0 {
+			t.Fatalf("rooms %v, bomb site %+v, warnings %v", p.tl.Rooms, p.tl.BombSite, p.r.Warnings)
+		}
+	})
+
+	t.Run("no positions, no rooms", func(t *testing.T) {
+		p := lookupsPass(false)
+		p.tl.Positions = nil
+		newLookupsTrackerWith(LairY10, grid, floors, nil).finish(p)
+		if p.tl.Rooms != nil {
+			t.Fatalf("rooms %v, want none", p.tl.Rooms)
+		}
+	})
+
+	t.Run("the site and the bomb rooms", func(t *testing.T) {
+		const a, b = "aa6e3a4c61000000", "3e763a4c61000000"
+		p := lookupsPass(false)
+		p.tl.BombSite = &TimelineBombSite{Bombs: []TimelineBomb{
+			{Entity: a, Slot: 1, X: 2.5, Y: 0.5, Z: 29.9}, // lifted by 0.3 m into layer 20: room B
+			{Entity: b, Slot: 2, X: 4.5, Y: 0.5, Z: 28.0}, // layer 19 even lifted: no room
+		}}
+		sites := map[siteKey]string{newSiteKey(LairY10, b, a): "1F B, 1F C"}
+		newLookupsTrackerWith(LairY10, grid, floors, sites).finish(p)
+		bs := p.tl.BombSite
+		if bs.Site != "1F B, 1F C" || bs.SiteStatus != "lookup" || bs.Bombs[0].Room != "1F B" || bs.Bombs[1].Room != "" {
+			t.Fatalf("bomb site %+v", bs)
+		}
+		other := &TimelineBombSite{Bombs: []TimelineBomb{{Entity: a}, {Entity: "0102030405060708"}}}
+		newLookupsTrackerWith(LairY10, nil, nil, sites).bombSite(other)
+		if other.Site != "" || other.SiteStatus != "" {
+			t.Fatalf("an unknown pair got site %q %q", other.Site, other.SiteStatus)
 		}
 	})
 }

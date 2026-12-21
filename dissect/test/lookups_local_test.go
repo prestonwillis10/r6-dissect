@@ -333,3 +333,54 @@ func TestFloors_Local(t *testing.T) {
 		t.Errorf("control %.2f%%, want at most half of %.2f%%", pct(shifted, samples), pct(near, samples))
 	}
 }
+
+// TestSites_Local requires, on the rounds of R6_DISSECT_REPLAY_DIRS, the timeline's bomb site to equal
+// the header's site string in every round, and at least 23 of the 24 distinct active bombs of our 42
+// real rounds to lie in a room their site names (one Lair bomb falls between cells). Control (rule
+// 5): looked up 8 m off in x and y, far fewer bombs do. It logs how many do without the 0.3 m lift.
+// Rounds are numbered.
+func TestSites_Local(t *testing.T) {
+	quietLogs(t)
+	type bomb struct {
+		m       dissect.Map
+		x, y, z float32
+		room    string
+		site    string
+	}
+	bombs := map[string]bomb{}
+	rounds, keyed := 0, 0
+	for k, file := range lookupLocalRounds(t) {
+		r, tl := lookupRead(t, file)
+		rounds++
+		bs := tl.BombSite
+		if bs == nil || bs.Site == "" || bs.Site != r.Header.Site || bs.SiteStatus != "lookup" {
+			t.Errorf("round %d: the bomb site is not the header's site", k+1)
+			continue
+		}
+		keyed++
+		for _, b := range bs.Bombs {
+			bombs[b.Entity] = bomb{r.Header.Map, b.X, b.Y, b.Z, b.Room, bs.Site}
+		}
+	}
+	inSite, unlifted, shifted := 0, 0, 0
+	for _, b := range bombs {
+		names := siteRooms(b.site)
+		if names[b.room] {
+			inSite++
+		}
+		if room, ok := dissect.RoomAt(b.m, b.x, b.y, b.z); ok && names[room] {
+			unlifted++
+		}
+		if room, ok := dissect.RoomAt(b.m, b.x+8, b.y+8, b.z+0.3); ok && names[room] {
+			shifted++
+		}
+	}
+	t.Logf("%d rounds, %d with the header's site; %d distinct active bombs, %d in a room of their site; controls: no lift %d, 8 m off %d",
+		rounds, keyed, len(bombs), inSite, unlifted, shifted)
+	if rounds < 42 || keyed != rounds || len(bombs) < 24 || inSite < 23 {
+		t.Errorf("want the site in every one of at least 42 rounds and at least 23 of 24 bombs in a room of their site")
+	}
+	if shifted > inSite/2 {
+		t.Errorf("control %d, want at most half of %d", shifted, inSite)
+	}
+}

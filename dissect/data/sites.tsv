@@ -1,7 +1,7 @@
 # Source: derived from our own replays (42 rounds: 19 Y11S2 build 9838928, 23 Y11S3 build 9950954) by dissect-lab lookups sites
 # Licence: MIT, as this repository
 # Generated: 2026-12-20, dissect-lab lookups sites --tsv <the five match folders>; TestRun_LookupsTables_Local re-derives these rows
-# Checked by: TestSites_Embedded
+# Checked by: TestSites_Local
 # Columns (tab-separated): map id, the two active bomb entities of the timeline's bombSite (in order), the round header's site string
 398899676157	531d46e05c000000	550a46e05c000000	2F Dormitory, 2F Games Room
 398899676157	562646e05c000000	614346e05c000000	2F Bathroom, 2F Commander's Office
