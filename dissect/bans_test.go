@@ -53,10 +53,14 @@ func banSlotToks(team int, i uint32, state, result uint32, attacker bool, portra
 	)
 }
 
-// runBans feeds toks to a new ban tracker of a round whose header team 0 plays role0, finishes it
-// and returns the reader.
-func runBans(role0 TeamRole, toks []wire.Token) *Reader {
+// runBans feeds toks to a new ban tracker of a round whose header team 0 plays role0 and whose
+// header has no players, finishes it and returns the reader.
+func runBans(role0 TeamRole, toks []wire.Token) *Reader { return runBansRecorded(role0, "", nil, toks) }
+
+// runBansRecorded is runBans for a header with the given recording profile id and players.
+func runBansRecorded(role0 TeamRole, recorder string, players []Player, toks []wire.Token) *Reader {
 	r := &Reader{}
+	r.Header.RecordingProfileID, r.Header.Players = recorder, players
 	switch role0 {
 	case Attack:
 		r.Header.Teams[0].Role, r.Header.Teams[1].Role = Attack, Defense
@@ -193,8 +197,58 @@ func TestBanTracker_UnknownPortrait(t *testing.T) {
 	}
 }
 
-// TestBanTracker_OwnSide: a ban on the side its own team plays is kept, not swapped, and the round
-// gets one warning however many such bans there are.
+// TestBanTracker_RecorderTeam: list 0 is the recording player's header team and list 1 the other;
+// when no player is the recorder (a spectator recording, or a header without profile ids), list N is
+// header team N. The output follows the replay's list order. In every case the team of list 0
+// attacks, so its defender bans match the roles and nothing is warned.
+func TestBanTracker_RecorderTeam(t *testing.T) {
+	var toks []wire.Token
+	toks = append(toks, banSlotToks(0, 0, 3, 1, false, portraitKaid)...)
+	toks = append(toks, banSlotToks(0, 1, 3, 1, false, portraitBandit)...)
+	toks = append(toks, banSlotToks(1, 0, 3, 1, true, portraitSnake)...)
+	players := []Player{{ProfileID: "a0", TeamIndex: 0}, {ProfileID: "a1", TeamIndex: 0}, {ProfileID: "b0", TeamIndex: 1}, {ProfileID: "b1", TeamIndex: 1}}
+	type ban struct {
+		team, slot int
+		op         Operator
+	}
+	list0OnTeam0 := []ban{{0, 0, Kaid}, {0, 1, Bandit}, {1, 0, SolidSnake}}
+	list0OnTeam1 := []ban{{1, 0, Kaid}, {1, 1, Bandit}, {0, 0, SolidSnake}}
+	for _, c := range []struct {
+		name, recorder string
+		players        []Player
+		role0          TeamRole // header team 0's role: Attack when it holds list 0
+		want           []ban
+	}{
+		{"recorder on team 1", "b1", players, Defense, list0OnTeam1},
+		{"recorder on team 0", "a0", players, Attack, list0OnTeam0},
+		{"recorder absent", "spectator", players, Attack, list0OnTeam0},
+		{"no profile ids", "", []Player{{TeamIndex: 1}, {TeamIndex: 0}}, Attack, list0OnTeam0},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			r := runBansRecorded(c.role0, c.recorder, c.players, toks)
+			out := r.Output().Bans
+			if out == nil || len(*out) != len(c.want) {
+				t.Fatalf("bans %+v, want %+v", out, c.want)
+			}
+			for i, w := range c.want {
+				b := (*out)[i]
+				if b.TeamIndex != w.team || b.Slot != w.slot || b.Operator == nil || *b.Operator != w.op {
+					t.Errorf("ban %d = team %d slot %d %v, want team %d slot %d %v", i, b.TeamIndex, b.Slot, b.Operator, w.team, w.slot, w.op)
+				}
+				if b.Side == r.Header.Teams[b.TeamIndex].Role {
+					t.Errorf("ban %d: team %d plays %s and banned %v of that side", i, b.TeamIndex, b.Side, b.Operator)
+				}
+			}
+			if ws := banWarnings(r); len(ws) != 0 {
+				t.Errorf("warnings %+v, want none", ws)
+			}
+		})
+	}
+}
+
+// TestBanTracker_OwnSide: a ban that is on the side its own team plays once each list is attached
+// to its header team is kept, not swapped, and the round gets one warning however many such bans
+// there are.
 func TestBanTracker_OwnSide(t *testing.T) {
 	// Team 0 defends, yet its list holds defenders.
 	toks := append(banSlotToks(0, 0, 3, 1, false, portraitKaid), banSlotToks(0, 1, 3, 1, false, portraitBandit)...)
@@ -210,6 +264,16 @@ func TestBanTracker_OwnSide(t *testing.T) {
 	// The same lists with team 0 attacking match the roles: no warning.
 	if ws := banWarnings(runBans(Attack, toks[:len(toks)-6])); len(ws) != 0 {
 		t.Errorf("team 0 attacking: warnings %+v, want none", ws)
+	}
+	// Recorded from header team 1, which defends: list 0 is team 1's and holds defenders. The bans
+	// are kept on team 1, as read, and warned about.
+	players := []Player{{ProfileID: "a0", TeamIndex: 0}, {ProfileID: "b0", TeamIndex: 1}}
+	r = runBansRecorded(Attack, "b0", players, toks[:len(toks)-6])
+	if len(r.bans) != 2 || r.bans[0].TeamIndex != 1 || r.bans[0].Side != Defense || *r.bans[0].Operator != Kaid {
+		t.Fatalf("recorder on team 1: bans %+v, want two on team 1, kept as read", r.bans)
+	}
+	if ws := banWarnings(r); len(ws) != 1 || !strings.Contains(ws[0].Error, "team roles") {
+		t.Fatalf("recorder on team 1: warnings %+v, want one about the team roles", ws)
 	}
 }
 

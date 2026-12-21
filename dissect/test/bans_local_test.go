@@ -20,7 +20,7 @@ func TestBans_Local(t *testing.T) {
 	if dirs == "" {
 		t.Skip("R6_DISSECT_REPLAY_DIRS not set")
 	}
-	var rounds, gated, read, named, bans int
+	var rounds, gated, read, named, bans, ownSide int
 	for _, dir := range strings.Split(dirs, ":") {
 		files, err := filepath.Glob(filepath.Join(dir, "*.rec"))
 		if err != nil || len(files) == 0 {
@@ -61,6 +61,10 @@ func TestBans_Local(t *testing.T) {
 			}
 			for _, b := range *out.Bans {
 				bans++
+				if b.Side == r.Header.Teams[b.TeamIndex].Role {
+					ownSide++
+					t.Errorf("%s: team %d plays %s and banned %v (portrait %d) of that side", name, b.TeamIndex, b.Side, b.Operator, b.PortraitID)
+				}
 				if b.Operator == nil {
 					t.Errorf("%s: ban %+v has no operator", name, b)
 					lists[b.TeamIndex].list = append(lists[b.TeamIndex].list, fmt.Sprint(b.PortraitID))
@@ -69,9 +73,6 @@ func TestBans_Local(t *testing.T) {
 				lists[b.TeamIndex].list = append(lists[b.TeamIndex].list, b.Operator.String())
 				if roster[*b.Operator] {
 					t.Errorf("%s: banned %s is on the roster", name, b.Operator)
-				}
-				if b.Side == r.Header.Teams[b.TeamIndex].Role {
-					t.Errorf("%s: team %d plays %s and banned %s of that side", name, b.TeamIndex, b.Side, b.Operator)
 				}
 			}
 			for i := range lists {
@@ -87,7 +88,8 @@ func TestBans_Local(t *testing.T) {
 			}
 		}
 	}
-	t.Logf("rounds %d (%d of build Y11S2 or later), bans read in %d, an operator named in %d, %d bans", rounds, gated, read, named, bans)
+	t.Logf("rounds %d (%d of build Y11S2 or later), bans read in %d, an operator named in %d, %d bans, %d on the banning team's own side",
+		rounds, gated, read, named, bans, ownSide)
 }
 
 // isPrefix reports whether a is a prefix of b.
