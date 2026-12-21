@@ -344,3 +344,139 @@ Plan corrections: five-list raw kind 2 requires equal accounts and the measured 
 The plot check on #85 and the scripted stance gate on #103 remain open. The slot merge history retains the HUD implementation's original WIP-labelled commits under the handoff's merge-commit rule.
 
 CHECKPOINT: safe to /compact — log docs/runs/2026-12-20-rec-extract.md; track track/rec-extract; open PRs none; reviewers owed none.
+
+worktree: /home/prest/r6-dissect-worktrees/recx-09 branch=feat/rec-extract-09-lookup-tables for=09
+worktree: /home/prest/r6-dissect-worktrees/recx-10 branch=feat/rec-extract-10-pawn-state for=10
+worktree: /home/prest/r6-dissect-worktrees/recx-rev-123 branch=(detached a524283) for=rev-123
+
+PR #123 targets main at dabb8f1b56c512862d5feeab61184b1a531a54aa; landing head a5242837a318cbea3833f71a698143b8cb825736. Verified closing references #83, #97, #98, #99, #100, #101 and #104. GitHub CI settle armed. Wave 4 uses independent branches while the landing waits.
+
+### Wave 3 landing CI
+
+GitHub CI verified the tested main and landing head in both race-test jobs.
+
+```text
+CI job 156442832859 tested synthetic merge 38614aa0a0c72695e2cd25c0850d1f5c5c159629
+CI job 156442832866 tested synthetic merge 38614aa0a0c72695e2cd25c0850d1f5c5c159629
+CI run 50698856062 HEAD a5242837a318cbea3833f71a698143b8cb825736 MAIN dabb8f1b56c512862d5feeab61184b1a531a54aa TREE MATCH
+  build-test:pull_request@track/rec-extract/lint	completed	success	2026-12-21T00:09:31Z
+  build-test:pull_request@track/rec-extract/test (1.26)	completed	success	2026-12-21T00:16:15Z
+  build-test:pull_request@track/rec-extract/test (1.27)	completed	success	2026-12-21T00:17:12Z
+  build-test:pull_request@track/rec-extract/vulncheck	completed	success	2026-12-21T00:09:20Z
+SETTLED PASS a5242837a318cbea3833f71a698143b8cb825736 (555s)
+```
+
+Independent integration review rev-123 is underway at the published head. Opus implementers recx-09 and recx-10 are active on their separate branches. The initial room-cell corpus run measured 97.71% against the 90% gate.
+
+### Wave 3 landed
+
+The maintainer approved PR #123 at a5242837a318cbea3833f71a698143b8cb825736 with tested main dabb8f1b56c512862d5feeab61184b1a531a54aa. Opus rev-123 returned MERGE-WITH-NITS. Follow-up findings are recorded in the PR. The guard matched the tested tree after merging.
+
+```text
+RECORD OK home=body
+GUARD PASS pr=123 head=a5242837a318cbea3833f71a698143b8cb825736 main=dabb8f1b56c512862d5feeab61184b1a531a54aa review-record=body
+MERGED pr=123 merge-commit=a20491852056ba7ec10f78ccc1841a716f41ae2d tree=a6e13c819fee31d94aa4f03803916db5fad263a3 composed-tree=a6e13c819fee31d94aa4f03803916db5fad263a3
+TREE MATCH: merged tree equals the tested composed tree
+{"head":"a5242837a318cbea3833f71a698143b8cb825736","merge":"a20491852056ba7ec10f78ccc1841a716f41ae2d","state":"MERGED"}
+```
+
+Issues #83, #97, #98, #99, #100, #101 and #104 closed. Issue #85 remains open for the plot check. Issue #103 remains open for scripted stance. Track fast-forwarded to a20491852056ba7ec10f78ccc1841a716f41ae2d with the same tree as the tested landing head.
+
+CHECKPOINT: NOT safe to /compact — slots 09 and 10 are implementing Wave 4.
+
+worktree: /home/prest/r6-dissect-worktrees/recx-rev-124 branch=(detached 72f31c2) for=rev-124
+
+Wave 4 pawn state part A passed exact corpus and full gates after the orchestrator resolved shared test expectations. PR #124 targets the track at the Wave 3 merge.
+
+worktree: /home/prest/r6-dissect-worktrees/recx-verify-09 branch=(detached 0e80ff2) for=verify
+
+worktree: /home/prest/r6-dissect-worktrees/recx-rev-125 branch=(detached 9dffdf65183b9fab281db211d134df4a94aa7a85) for=rev-125
+
+### Verified Wave 4 composition
+
+| Section | PR | Verdict | Verified head | Track merge |
+|---|---|---|---|---|
+| Pawn-state hit attribution | #124 | MERGE-WITH-NITS, applied | `106f82cb44ab7f6a4eb304c03babef0542b7714e` | `ce4f8468b740ed4d364ad0dae19ba2fa86ffc97a` |
+| Room, floor and site lookups | #125 | MERGE-WITH-NITS, applied | `f0b2e26b0d93d7c7f3552d9eecfe828123601243` | `24522a9a3a91932c3edde3847c6b6d087daeb169` |
+
+The composed corpus and full Go gates ran on `f0b2e26b0d93d7c7f3552d9eecfe828123601243`. The verified slot head and the last track merge had the same tree.
+
+```text
+$ /tmp/recx/go-test --with-corpus -p 1 ./dissect/test -run '^(TestRoomCells_Local|TestFloors_Local|TestSites_Local|TestPawnState_Local|TestPositions_Local|TestBombSite_Local|TestRooms_Local|TestChanEvents_Local|TestItemNames_Local)$' -count=1 -v
+--- PASS: TestBombSite_Local (18.17s)
+--- PASS: TestChanEvents_Local (11.21s)
+--- PASS: TestItemNames_Local (3.74s)
+    lookups_local_test.go:229: LairY10: 22190 samples; agreed 98.33%, unresolved 0.05%, wrong room on the same floor 1.32%, other 0.31%; flips 0.97 per minute; controls: 8 m off 8.56%, next player 6.94%
+    lookups_local_test.go:229: NighthavenLabsY10: 11484 samples; agreed 96.51%, unresolved 1.73%, wrong room on the same floor 1.36%, other 0.40%; flips 0.99 per minute; controls: 8 m off 13.71%, next player 7.47%
+    lookups_local_test.go:229: all 19 Y11S2 rounds: 33674 samples; agreed 97.71%, unresolved 0.62%, wrong room on the same floor 1.33%, other 0.34%; flips 0.98 per minute; controls: 8 m off 10.32%, next player 7.12%
+--- PASS: TestRoomCells_Local (5.55s)
+    lookups_local_test.go:326: 42 rounds, 66020 alive action-phase samples; within 0.3 m of the walk height 81.21%; lowest round 11 at 63.56%; control (2 m up) 0.85%
+    lookups_local_test.go:328: Y11S2: label = HUD body room prefix at 72.03% of 26907 samples; 99.18% of the 19542 inside rooms (not EXT)
+--- PASS: TestFloors_Local (5.41s)
+    lookups_local_test.go:379: 42 rounds, 42 with the header's site; 24 distinct active bombs, 23 in a room of their site; unlifted comparison 24; shifted control (8 m off) 4
+--- PASS: TestSites_Local (5.12s)
+    pawnstate_test.go:277: rounds 42; character handles 425; character updates 1648055, blocks 1647598 (99.972%), unknown schema 0; non-character updates 4872000, blocks 24
+    pawnstate_test.go:279: Kill events 314, keyed 314, head zone agrees with headshot 311; channel deaths 316, dead onset within 2 s 316; channel downs 67, downed onset within 2 s 66
+--- PASS: TestPawnState_Local (6.81s)
+--- PASS: TestPositions_Local (7.17s)
+--- PASS: TestRooms_Local (6.22s)
+ok  	github.com/redraskal/r6-dissect/dissect/test	69.405s
+```
+
+Room-cell agreement exceeded the 90% gate and reached the recorded 97% floor. The 63% floor for the generated level table comes from its lowest observed round. The earlier 66.7% number measured proximity to the five largest modes of each round. The site keys reproduced the measured 42-round match and 23 of 24 bomb-room check. The unlifted comparison resolved 24 and remains a follow-up. The room-cell table body independently matched the public Git blob d814a1362cf5ec2125c34374c82b42f1ca7c8fe6.
+
+Shared tests assert the lookup provenance and retain the original checks on observed room text, bomb positions, attribution, and the remaining sidecar. The pawn-state boundary cases rejected overlays that changed the initial scan offset, minimum accepted length, exact-end comparison, or maximum schema variable count.
+
+```text
+$ go build ./...
+build: exit 0
+$ go vet ./...
+vet: exit 0
+$ format_check
+gofmt: exit 0
+$ go mod tidy -diff
+tidy: exit 0
+$ go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./...
+staticcheck: exit 0
+$ go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...
+No vulnerabilities found.
+Your code is affected by 0 vulnerabilities.
+govulncheck: exit 0
+$ /tmp/recx/02/go-test -p 1 -count=1 ./...
+ok  	github.com/redraskal/r6-dissect	3.677s
+ok  	github.com/redraskal/r6-dissect/cmd/dissect-lab	12.206s
+ok  	github.com/redraskal/r6-dissect/dissect	21.745s
+?   	github.com/redraskal/r6-dissect/dissect/data	[no test files]
+ok  	github.com/redraskal/r6-dissect/dissect/test	28.390s
+?   	github.com/redraskal/r6-dissect/dissect/ubi	[no test files]
+ok  	github.com/redraskal/r6-dissect/dissect/wire	20.719s
+ok  	github.com/redraskal/r6-dissect/exports	0.480s
+test: exit 0
+```
+
+The fixture goldens matched byte for byte. Issue #102 is the Wave 4 closing issue. Issue #103 remains open for the scripted stance round. Issue #85 remains open for the position plot.
+
+CHECKPOINT: safe to /compact — log docs/runs/2026-12-20-rec-extract.md; track track/rec-extract; open PRs none; reviewers owed none.
+
+worktree: /home/prest/r6-dissect-worktrees/recx-rev-126 branch=(detached 7159d68) for=rev-126
+
+PR #126 targets main at a20491852056ba7ec10f78ccc1841a716f41ae2d; landing head 7159d68d3dea8ae58b4772921b55e700f1d9fd46. Verified closing issue #102. GitHub CI settle armed.
+
+The completed Wave 2 and Wave 3 worktrees were clean and were removed after confirming their PRs had merged.
+
+### Wave 4 landing CI
+
+Both GitHub race jobs verified the exact composed tree. Opus integration review rev-126 started after preflight passed.
+
+```text
+CI job 156460829496 tested synthetic merge de7280fce197be054cccdd991f353cbb2ac36966
+CI job 156460829597 tested synthetic merge de7280fce197be054cccdd991f353cbb2ac36966
+CI run 50704505470 HEAD 7159d68d3dea8ae58b4772921b55e700f1d9fd46 MAIN a20491852056ba7ec10f78ccc1841a716f41ae2d TREE MATCH
+  build-test:pull_request@track/rec-extract/lint	completed	success	2026-12-21T01:01:01Z
+  build-test:pull_request@track/rec-extract/test (1.26)	completed	success	2026-12-21T01:07:10Z
+  build-test:pull_request@track/rec-extract/test (1.27)	completed	success	2026-12-21T01:11:09Z
+  build-test:pull_request@track/rec-extract/vulncheck	completed	success	2026-12-21T01:00:53Z
+SETTLED PASS 7159d68d3dea8ae58b4772921b55e700f1d9fd46 (681s)
+```
+
+Opus rev-126 returned MERGE-WITH-NITS at 7159d68d3dea8ae58b4772921b55e700f1d9fd46. The follow-up documents the shipped floor labels and makes the no-table test remove only lookup-derived rooms and floors.

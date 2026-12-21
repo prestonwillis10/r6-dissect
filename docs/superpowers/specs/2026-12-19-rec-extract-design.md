@@ -328,8 +328,8 @@ Files:
 One PR per section. A section with a gated part (04's issue close, 10 part B) ships the ungated part
 first; the gated part is a second PR on the same issue once its gate is met.
 
-Section 10 needs `wire.TimelineEvents` from rec-port 05 (#83), which is not implemented yet. Rec-port 05
-runs in wave 3 of this series, from its own plan with the amendments listed in the index.
+Section 10 needs `wire.TimelineEvents` from rec-port 05 (#83). Wave 3 landed that dependency in PR #123,
+from the amended rec-port plan.
 
 Section 12 and the rec-port track both add `THIRD_PARTY_NOTICES.md` (12 on `main`, the track for its own
 ports): whichever lands second keeps both entries (r6-rec-reverse at `e871d52` and at `4a3e4cb`). Sections

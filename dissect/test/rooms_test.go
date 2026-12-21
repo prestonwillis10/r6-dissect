@@ -19,6 +19,7 @@ import (
 type roomRound struct {
 	code                 int
 	hasRooms             bool // the sidecar JSON has a rooms key
+	observedChanges      int  // changes reported by the HUD
 	body, device         int  // non-empty changes
 	badPrefix            []string
 	starting, startingOK int // players with a startingRoom, and those whose first body change is it at tick 0
@@ -66,6 +67,14 @@ func readRoomRound(t *testing.T, path string) roomRound {
 	}
 	first := map[string]dissect.TimelineRoomChange{}
 	for _, c := range tl.Rooms.Changes {
+		if c.Status == "lookup" {
+			continue
+		}
+		if c.Status != "observed" {
+			t.Errorf("%s: unexpected room status %q", filepath.Base(path), c.Status)
+			continue
+		}
+		rr.observedChanges++
 		if c.Room == "" {
 			continue
 		}
@@ -225,7 +234,7 @@ func TestTimeline_Rooms(t *testing.T) {
 	}
 }
 
-// TestTimeline_RoomsY11S3: Y11S3 writes only empty names, so the sidecar has no rooms key.
+// TestTimeline_RoomsY11S3: Y11S3 writes only empty names, so any room changes come from lookups.
 func TestTimeline_RoomsY11S3(t *testing.T) {
 	paths := timelineFixtures(t, "Y11S3")
 	if len(paths) != 3 {
@@ -233,8 +242,8 @@ func TestTimeline_RoomsY11S3(t *testing.T) {
 	}
 	for _, path := range paths {
 		rr := readRoomRound(t, path)
-		if rr.hasRooms {
-			t.Errorf("%s: the sidecar has a rooms key", filepath.Base(path))
+		if rr.observedChanges != 0 {
+			t.Errorf("%s: the sidecar has %d observed room changes", filepath.Base(path), rr.observedChanges)
 		}
 		for _, s := range rr.locations {
 			t.Errorf("%s: %s", filepath.Base(path), s)
@@ -245,7 +254,7 @@ func TestTimeline_RoomsY11S3(t *testing.T) {
 // TestRooms_Local requires, on the uncommitted rounds, the figures measured on our 42 real rounds:
 // on the 19 Y11S2 rounds 3,379 non-empty body changes and 2,179 device changes, the first body change
 // equal to startingRoom for 95 of 95 players that have one, and the attackers' first body change
-// starting with EXT for 95 of 95; no rooms key on the 23 Y11S3 rounds; and one body and one device
+// starting with EXT for 95 of 95; no observed changes on the 23 Y11S3 rounds; and one body and one device
 // location object per player in every round. Rounds are numbered; file names are not printed.
 func TestRooms_Local(t *testing.T) {
 	dirs := os.Getenv("R6_DISSECT_REPLAY_DIRS")
@@ -261,7 +270,7 @@ func TestRooms_Local(t *testing.T) {
 		sort.Strings(m)
 		files = append(files, m...)
 	}
-	var s2, later, laterKeyed, body, device, starting, startingOK, attackers, extOK, locOK int
+	var s2, later, laterObserved, body, device, starting, startingOK, attackers, extOK, locOK int
 	for k, file := range files {
 		rr := readRoomRound(t, file)
 		if rr.code < dissect.Y11S2 {
@@ -275,9 +284,9 @@ func TestRooms_Local(t *testing.T) {
 		}
 		if rr.code > dissect.Y11S2 {
 			later++
-			if rr.hasRooms {
-				laterKeyed++
-				t.Errorf("round %d (build %d): the sidecar has a rooms key", k+1, rr.code)
+			if rr.observedChanges != 0 {
+				laterObserved++
+				t.Errorf("round %d (build %d): %d observed room changes", k+1, rr.code, rr.observedChanges)
 			}
 			continue
 		}
@@ -291,11 +300,11 @@ func TestRooms_Local(t *testing.T) {
 	}
 	t.Logf("%d Y11S2 rounds: %d body and %d device non-empty changes; first body = startingRoom %d of %d; attacker first body EXT %d of %d",
 		s2, body, device, startingOK, starting, extOK, attackers)
-	t.Logf("%d later rounds, %d with a rooms key; %d of %d rounds with one body and one device location per player",
-		later, laterKeyed, locOK, s2+later)
+	t.Logf("%d later rounds, %d with observed room changes; %d of %d rounds with one body and one device location per player",
+		later, laterObserved, locOK, s2+later)
 	if s2 < 19 || later < 23 || body < 3379 || device < 2179 || starting < 95 || startingOK != starting ||
-		attackers < 95 || extOK != attackers || laterKeyed != 0 || locOK != s2+later {
-		t.Errorf("want at least 19 Y11S2 and 23 later rounds, 3379 body and 2179 device changes, 95 of 95 startingRoom, 95 of 95 EXT, no rooms key after Y11S2, every round with one location of each kind per player")
+		attackers < 95 || extOK != attackers || laterObserved != 0 || locOK != s2+later {
+		t.Errorf("want at least 19 Y11S2 and 23 later rounds, 3379 body and 2179 device changes, 95 of 95 startingRoom, 95 of 95 EXT, no observed changes after Y11S2, every round with one location of each kind per player")
 	}
 	if s2 == 19 && (body != 3379 || device != 2179) {
 		t.Errorf("on the 19 Y11S2 rounds measured: %d body and %d device changes; want exactly 3379 and 2179", body, device)

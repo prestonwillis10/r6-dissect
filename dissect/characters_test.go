@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"hash/crc32"
+	"maps"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -197,7 +198,8 @@ func TestCharacters_LinkPanic(t *testing.T) {
 		t.Errorf("positions %v with the link, %v without, want present and absent", tl1.Positions != nil, tl2.Positions != nil)
 	}
 	c1, c2 := *tl1, *tl2
-	stripLinkedMarkers(t, &c1, &c2)
+	stripCharacterAttribution(t, &c1, &c2)
+	stripLookupRooms(t, &c1, &c2)
 	c1.Entities = withoutCharacters(c1.Entities)
 	c1.Positions = nil
 	// Hits name their victim through the character link (section 06): without it there are none.
@@ -269,7 +271,8 @@ func TestCharacterTracker_Additive(t *testing.T) {
 			t.Errorf("%s: positions %v with the tracker, %v without, want present and absent", path, tl1.Positions != nil, tl2.Positions != nil)
 		}
 		c1, c2 := *tl1, *tl2
-		stripLinkedMarkers(t, &c1, &c2)
+		stripCharacterAttribution(t, &c1, &c2)
+		stripLookupRooms(t, &c1, &c2)
 		c1.Entities, c2.Entities = nil, nil
 		c1.Positions = nil
 		// Hits name their victim through the character link (section 06): without it there are none.
@@ -290,9 +293,33 @@ func TestCharacterTracker_Additive(t *testing.T) {
 	}
 }
 
-// stripLinkedMarkers checks the fields that depend on character links, then
+// stripLookupRooms checks that losing the character link also loses the position-based room and floor names.
+func stripLookupRooms(t *testing.T, withLink, withoutLink *Timeline) {
+	t.Helper()
+	if rooms := withoutLink.Rooms; rooms != nil {
+		if len(rooms.Floors) != 0 {
+			t.Error("looked-up floors without the character link")
+		}
+		for i, change := range rooms.Changes {
+			if change.Status == "lookup" {
+				t.Errorf("room change %d was looked up without the character link", i)
+			}
+		}
+	}
+	if rooms := withLink.Rooms; rooms != nil {
+		observed := slices.DeleteFunc(slices.Clone(rooms.Changes), func(change TimelineRoomChange) bool {
+			return change.Status == "lookup"
+		})
+		withLink.Rooms = nil
+		if len(observed) != 0 {
+			withLink.Rooms = &TimelineRooms{Changes: observed}
+		}
+	}
+}
+
+// stripCharacterAttribution checks the fields that depend on character links, then
 // excludes their expected differences from the caller's comparison of the sidecars.
-func stripLinkedMarkers(t *testing.T, withLink, withoutLink *Timeline) {
+func stripCharacterAttribution(t *testing.T, withLink, withoutLink *Timeline) {
 	t.Helper()
 	if pings := withoutLink.Pings; pings != nil {
 		for i, ping := range pings.Events {
@@ -308,6 +335,27 @@ func stripLinkedMarkers(t *testing.T, withLink, withoutLink *Timeline) {
 			}
 		}
 	}
+	// The hit keys of Kill events (section 10) are read from the victim's character.
+	hitKeys := [...]string{"hitZone", "hitSide", "damageClass"}
+	for i, e := range withoutLink.Events {
+		for _, key := range hitKeys {
+			if _, ok := e.Data[key]; ok {
+				t.Errorf("without the character link: event %d has %s", i, key)
+			}
+		}
+	}
+	events := slices.Clone(withLink.Events)
+	for i, e := range events {
+		if _, ok := e.Data["hitZone"]; !ok {
+			continue
+		}
+		d := maps.Clone(e.Data)
+		for _, key := range hitKeys {
+			delete(d, key)
+		}
+		events[i].Data = d
+	}
+	withLink.Events = events
 	if pings := withLink.Pings; pings != nil {
 		withLink.Pings = &TimelinePings{Events: slices.DeleteFunc(slices.Clone(pings.Events), func(ping TimelinePing) bool {
 			return ping.Kind == "spot"

@@ -25,8 +25,8 @@ type roomsSummary struct {
 }
 
 // rooms prints one line per room change of the round's timeline sidecar (rooms.changes), naming
-// players P1…P10 by header order; --summary prints one line of counts instead. A round whose HUD
-// wrote no room name (Y11S3) has no rooms key: no change lines, and rooms false in the summary.
+// players P1…P10 by header order. Changes can come from HUD observations or position lookups.
+// The --summary flag prints counts instead.
 func (l *lab) rooms(args []string) error {
 	var summary bool
 	path, err := l.parse("rooms", args, func(fs *flag.FlagSet) {

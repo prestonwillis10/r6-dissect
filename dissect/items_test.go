@@ -108,10 +108,12 @@ func TestDataProvenance(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	checked := map[string]bool{}
 	if err := filepath.WalkDir("data", func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || path == filepath.Join("data", "embed.go") {
 			return err
 		}
+		checked[d.Name()] = true
 		b, err := os.ReadFile(path)
 		if err != nil {
 			return err
@@ -137,6 +139,11 @@ func TestDataProvenance(t *testing.T) {
 		return nil
 	}); err != nil {
 		t.Fatal(err)
+	}
+	for _, name := range []string{"items.tsv", "room_cells.txt", "floors.tsv", "sites.tsv"} {
+		if !checked[name] {
+			t.Errorf("data/%s is missing", name)
+		}
 	}
 }
 

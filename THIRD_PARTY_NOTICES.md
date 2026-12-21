@@ -14,6 +14,8 @@ named in each ported file's header comment is the evidence.
   - The channel names and their CRC-32 ids (`dissect/wire/channels.go`).
 - Commit: `4a3e4cb`
 - Item names (`dissect/data/items.tsv`), copied as data from `format/catalogs.go`.
+- The room-cell table (`dissect/data/room_cells.txt`), copied byte for byte from
+  `cmd/recexport/room_cells.txt`, and the layout of its lookup (`dissect/lookups.go`).
 
 Licence (copied from the project's `LICENSE` file):
 

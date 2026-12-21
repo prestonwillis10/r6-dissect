@@ -7,6 +7,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -167,6 +168,28 @@ func TestTimeline_Timebase_NoTable(t *testing.T) {
 		t.Fatalf("positions %v with the table, %v without, want present and absent", tlGood.Positions != nil, tl.Positions != nil)
 	}
 	tlGood.Positions = nil
+	// Position-based room and floor lookups need the frame table. Observed rooms still
+	// participate in the sidecar comparison.
+	if tlGood.Rooms == nil || len(tlGood.Rooms.Floors) == 0 {
+		t.Fatal("no lookup floors with the frame table")
+	}
+	if tl.Rooms != nil {
+		if len(tl.Rooms.Floors) != 0 {
+			t.Fatal("lookup floors without the frame table")
+		}
+		for i, change := range tl.Rooms.Changes {
+			if change.Status == "lookup" {
+				t.Fatalf("room change %d is a lookup without the frame table", i)
+			}
+		}
+	}
+	tlGood.Rooms.Changes = slices.DeleteFunc(tlGood.Rooms.Changes, func(change dissect.TimelineRoomChange) bool {
+		return change.Status == "lookup"
+	})
+	tlGood.Rooms.Floors = nil
+	if len(tlGood.Rooms.Changes) == 0 {
+		tlGood.Rooms = nil
+	}
 	if tl.Health == nil || tlGood.Health == nil {
 		t.Fatal("no health samples")
 	}
@@ -236,6 +259,21 @@ func TestTimeline_Timebase_NoTable(t *testing.T) {
 	if tlGood.Impacts != nil {
 		for i := range tlGood.Impacts.Events {
 			tlGood.Impacts.Events[i].TimeSeconds = nil
+		}
+	}
+	// The hit keys of Kill events (section 10) are read by recording time, so a round without the
+	// table has none.
+	hitKeys := [...]string{"hitZone", "hitSide", "damageClass"}
+	for i, e := range tl.Events {
+		for _, key := range hitKeys {
+			if _, ok := e.Data[key]; ok {
+				t.Fatalf("no table: event %d has %s", i, key)
+			}
+		}
+	}
+	for _, e := range tlGood.Events {
+		for _, key := range hitKeys {
+			delete(e.Data, key)
 		}
 	}
 	a, _ := json.Marshal(tlGood)
