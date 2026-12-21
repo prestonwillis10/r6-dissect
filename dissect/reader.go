@@ -297,6 +297,7 @@ func (r *Reader) Read() error {
 		r.stampNew(n)
 		// after roundEnd, so that kills corrected from the scoreboard credit the downs
 		r.resolveHealthEvents()
+		r.applyChanEvents()
 		r.backfillLeadingUpdates()
 		r.relabelPostPlantWithoutPlant()
 		r.applyLoadouts()

@@ -1,0 +1,229 @@
+package dissect
+
+import (
+	"encoding/binary"
+	"testing"
+
+	wire "github.com/redraskal/r6-dissect/dissect/wire"
+)
+
+// sw is a stream write, pw a prelude write.
+func sw(tick, v uint32) hudWrite { return hudWrite{Tick: tick, Value: v} }
+func pw(v uint32) hudWrite       { return hudWrite{Prelude: true, Value: v} }
+
+func TestCountShots(t *testing.T) {
+	cases := []struct {
+		name         string
+		mag, magSize []hudWrite
+		shots, large int
+	}{
+		{"falls of 1, 2 and 5, then a refill", []hudWrite{sw(1, 30), sw(2, 29), sw(3, 27), sw(4, 22), sw(5, 30)}, nil, 8, 0},
+		{"a fall over 5 is no shot", []hudWrite{sw(1, 30), sw(2, 20)}, nil, 0, 1},
+		{"down and up in one tick is a reset", []hudWrite{sw(5, 30), sw(5, 0), sw(5, 30)}, nil, 0, 0},
+		{"a fall undone by a rise in its tick is a reset", []hudWrite{sw(1, 30), sw(2, 29), sw(2, 30)}, nil, 0, 0},
+		{"a MagazineSize write in the tick is a swap", []hudWrite{sw(1, 30), sw(2, 29)}, []hudWrite{sw(2, 30)}, 0, 0},
+		{"a MagazineSize write in another tick excuses nothing", []hudWrite{sw(1, 30), sw(2, 29)}, []hudWrite{sw(1, 30), pw(30)}, 1, 0},
+		{"the first stream write is a baseline", []hudWrite{pw(30), sw(7, 5)}, nil, 0, 0},
+		{"two shots in one tick", []hudWrite{sw(1, 30), sw(2, 29), sw(2, 28)}, nil, 2, 0},
+		{"no writes", nil, nil, 0, 0},
+	}
+	for _, c := range cases {
+		shots, large := countShots(c.mag, c.magSize)
+		if shots != c.shots || large != c.large {
+			t.Errorf("%s: %d shots, %d large; want %d and %d", c.name, shots, large, c.shots, c.large)
+		}
+	}
+}
+
+func TestCountReloads(t *testing.T) {
+	cases := []struct {
+		name string
+		w    []hudWrite
+		want int
+	}{
+		{"0, 1, 1, 0, 1", []hudWrite{sw(1, 0), sw(2, 1), sw(3, 1), sw(4, 0), sw(5, 1)}, 2},
+		{"a reload already running in the prelude", []hudWrite{pw(1), sw(2, 1)}, 0},
+		{"a lone stream 1", []hudWrite{sw(2, 1)}, 1},
+		{"a prelude 1 alone is no reload", []hudWrite{pw(1)}, 0},
+		{"a prelude 0 then a stream 1", []hudWrite{pw(0), sw(2, 1)}, 1},
+	}
+	for _, c := range cases {
+		if got := countReloads(c.w); got != c.want {
+			t.Errorf("%s: %d reloads, want %d", c.name, got, c.want)
+		}
+	}
+}
+
+func TestCountGadgetUses(t *testing.T) {
+	const action = 100
+	cases := []struct {
+		name string
+		w    []hudWrite
+		want int
+	}{
+		{"prep falls do not count; action falls do", []hudWrite{sw(10, 3), sw(20, 2), sw(100, 1), sw(110, 0), sw(120, 1), sw(130, 0)}, 3},
+		{"a recharge is no use and takes none back", []hudWrite{sw(110, 2), sw(120, 1), sw(130, 2), sw(140, 1), sw(150, 0)}, 3},
+		{"the first write is a baseline", []hudWrite{sw(110, 1)}, 0},
+		{"a prelude value is a baseline", []hudWrite{pw(2), sw(110, 1)}, 1},
+		{"a fall of two is one use", []hudWrite{sw(110, 2), sw(120, 0)}, 1},
+	}
+	for _, c := range cases {
+		if got := countGadgetUses(c.w, action); got != c.want {
+			t.Errorf("%s: %d uses, want %d", c.name, got, c.want)
+		}
+	}
+}
+
+// classShellLifeViewModel is the class of a PlayerLifeVM target that is not a player's life.
+var classShellLifeViewModel = wire.ClassID{0x44, 0x1e, 0xed, 0xa2}
+
+func TestHUDResolve(t *testing.T) {
+	p := hudPass(Y11S2, 101, 102)
+	hp := newHUDPlayers(p)
+	tr := newHUDStatsTracker(p).(*hudStatsTracker)
+	feed := func(tick uint32, tk wire.Token) {
+		hp.hud(tick, tick == 0, tk)
+		tr.hud(tick, tick == 0, tk)
+	}
+	pl, pl2, unbound := hnd(1), hnd(2), hnd(3)
+	life1, life2, shell, unboundLife := hnd(10), hnd(11), hnd(12), hnd(13)
+	loadout, ability, abilityAmmo, gadget := hnd(20), hnd(21), hnd(22), hnd(23)
+	oldPrimary, oldAmmo, primary, altAmmo := hnd(30), hnd(31), hnd(32), hnd(33)
+	for i, o := range []wire.Handle{pl, pl2, unbound} {
+		feed(0, refTok(testRoot, testField, o, wire.ClassPlayerViewModel))
+		feed(0, accountTok(o, []uint64{101, 102, 999}[i]))
+	}
+	feed(0, refTok(pl, wire.FieldPlayerLifeVM, life1, wire.ClassPlayerLifeViewModel)) // the previous round's
+	feed(0, refTok(pl, wire.FieldPlayerLifeVM, life2, wire.ClassPlayerLifeViewModel))
+	feed(0, refTok(pl2, wire.FieldPlayerLifeVM, shell, classShellLifeViewModel))
+	feed(0, refTok(unbound, wire.FieldPlayerLifeVM, unboundLife, wire.ClassPlayerLifeViewModel))
+	feed(0, refTok(pl, wire.FieldPlayerLoadoutVM, loadout, testClass))
+	feed(0, refTok(loadout, wire.FieldOperatorAbilityVM, ability, classWeaponViewModel))
+	feed(0, refTok(loadout, wire.FieldSecondaryGadgetVM, gadget, classGadgetViewModel))
+	feed(0, refTok(loadout, wire.FieldPrimaryWeaponVM, oldPrimary, classWeaponViewModel))
+	feed(5, refTok(oldPrimary, wire.FieldPrimaryAmmoVM, oldAmmo, wire.ClassWeaponAmmoViewModel))
+	feed(6, refTok(ability, wire.FieldPrimaryAmmoVM, abilityAmmo, wire.ClassWeaponAmmoViewModel))
+	feed(7, refTok(loadout, wire.FieldPrimaryWeaponVM, primary, classWeaponViewModel)) // an operator swap
+	feed(8, refTok(primary, fieldAltAmmoVM, altAmmo, wire.ClassWeaponAmmoViewModel))
+	// P2: an ability gadget fired through the primary's alternate ammunition references that object
+	// last, as its own PrimaryAmmoVM.
+	loadout2, primary2, abilityGadget2, shared := hnd(40), hnd(41), hnd(42), hnd(43)
+	feed(0, refTok(pl2, wire.FieldPlayerLoadoutVM, loadout2, testClass))
+	feed(0, refTok(loadout2, wire.FieldPrimaryWeaponVM, primary2, classWeaponViewModel))
+	feed(0, refTok(loadout2, wire.FieldOperatorAbilityVM, abilityGadget2, classGadgetViewModel))
+	feed(8, refTok(primary2, fieldAltAmmoVM, shared, wire.ClassWeaponAmmoViewModel))
+	feed(8, refTok(abilityGadget2, wire.FieldPrimaryAmmoVM, shared, wire.ClassWeaponAmmoViewModel))
+	for _, o := range []wire.Handle{life1, life2, shell, unboundLife} {
+		feed(9, u32Tok(o, wire.FieldHealth, 100))
+	}
+	for _, o := range []wire.Handle{abilityAmmo, oldAmmo, altAmmo, shared} {
+		feed(9, u32Tok(o, wire.FieldAmmoInWeapon, 3))
+	}
+	feed(9, valTok(ability, wire.FieldIsReloading, []byte{1}))
+	feed(9, u32Tok(gadget, wire.FieldAmmo, 2))
+
+	got := tr.resolve(p.players.graph())
+	want := map[wire.Handle]hudOwner{
+		life2:       {0, slotNone},
+		abilityAmmo: {0, slotAbility},
+		ability:     {0, slotAbility},
+		gadget:      {0, slotSecondaryGadget},
+		altAmmo:     {0, slotPrimary},
+		shared:      {1, slotAbility},
+	}
+	for h, w := range want {
+		if g, ok := got[h]; !ok || g != w {
+			t.Errorf("%s resolves to %+v, %v; want %+v", h, g, ok, w)
+		}
+	}
+	for _, h := range []wire.Handle{life1, shell, unboundLife, oldAmmo} {
+		if g, ok := got[h]; ok {
+			t.Errorf("%s resolves to %+v; want nothing", h, g)
+		}
+	}
+	if len(got) != len(want) {
+		t.Errorf("%d objects resolve, want %d: %+v", len(got), len(want), got)
+	}
+}
+
+// TestHUDStatsTracker_Registered: the tracker runs on a default read (not timeline-only), at order 35.
+func TestHUDStatsTracker_Registered(t *testing.T) {
+	for _, reg := range wireTrackers {
+		if reg.order != 35 {
+			continue
+		}
+		if reg.timelineOnly {
+			t.Error("order 35 is timeline-only")
+		}
+		p := hudPass(Y11S2, 101)
+		newHUDPlayers(p)
+		if _, ok := reg.make(p).(*hudStatsTracker); !ok {
+			t.Errorf("order 35 makes %T", reg.make(p))
+		}
+		if _, ok := reg.make(hudPass(Y11S2, 101)).(inertTracker); !ok {
+			t.Error("order 35 is active without HUD players")
+		}
+		return
+	}
+	t.Error("no tracker registered at order 35")
+}
+
+// fuzzFields are the fields a fuzzed token may carry: every recorded one, a reference field of each
+// level and the clock.
+var fuzzFields = []wire.FieldID{
+	wire.FieldOnlinePlayerID, wire.FieldPlayerLifeVM, wire.FieldPlayerLoadoutVM, wire.FieldPrimaryWeaponVM,
+	wire.FieldSecondaryWeaponVM, wire.FieldOperatorAbilityVM, wire.FieldSecondaryGadgetVM, wire.FieldPrimaryAmmoVM,
+	fieldAltAmmoVM, wire.FieldHealth, wire.FieldMaxHealth, wire.FieldPlayerLifeState, wire.FieldDamageTakenEvent,
+	wire.FieldAmmoInWeapon, wire.FieldMagazineSize, wire.FieldIsReloading, wire.FieldAmmo,
+	wire.FieldTeam0RoundState, wire.FieldTeam1RoundState, fieldRoundTimer, fieldRoundClockMs, testField,
+}
+
+var fuzzClasses = []wire.ClassID{
+	wire.ClassPlayerViewModel, wire.ClassPlayerLifeViewModel, wire.ClassWeaponAmmoViewModel,
+	classWeaponViewModel, classGadgetViewModel, classShellLifeViewModel, testClass,
+}
+
+// FuzzHUDStatsTracker: any token sequence through hud and finish never panics.
+func FuzzHUDStatsTracker(f *testing.F) {
+	f.Add([]byte{0, 1, 0, 0, 0, 1, 2, 3, 4, 5, 6, 7})
+	f.Add([]byte{1, 9, 1, 4, 100, 0, 0, 0, 0, 3, 2, 1, 0, 2, 0, 0, 4, 7, 7, 7, 7, 1, 2})
+	f.Fuzz(func(t *testing.T, data []byte) {
+		p := hudPass(Y11S2, 101, 102)
+		p.tl = &Timeline{}
+		hp := newHUDPlayers(p)
+		tr := newHUDStatsTracker(p)
+		tick := uint32(0)
+		next := func() byte {
+			if len(data) == 0 {
+				return 0
+			}
+			b := data[0]
+			data = data[1:]
+			return b
+		}
+		for len(data) > 0 {
+			op, obj, field := next(), hnd(int(next()%8)), fuzzFields[int(next())%len(fuzzFields)]
+			tick += uint32(next() % 4)
+			var tk wire.Token
+			if op%2 == 0 {
+				tk = refTok(obj, field, hnd(int(next()%8)), fuzzClasses[int(next())%len(fuzzClasses)])
+			} else {
+				n := int(next() % 9)
+				v := make([]byte, 0, n)
+				for range n {
+					v = append(v, next())
+				}
+				if field == wire.FieldOnlinePlayerID && op%4 == 1 {
+					v = binary.LittleEndian.AppendUint64(nil, uint64(101+next()%3))
+				}
+				tk = valTok(obj, field, v)
+			}
+			prelude := op&0x80 != 0 && tick == 0
+			hp.hud(tick, prelude, tk)
+			tr.hud(tick, prelude, tk)
+		}
+		hp.(preludeFinisher).preludeDone(p)
+		hp.finish(p)
+		tr.finish(p)
+	})
+}
