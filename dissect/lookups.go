@@ -443,26 +443,30 @@ func (t *lookupsTracker) places(p *wirePass) {
 			}
 		}
 	}
-	type change struct {
-		tick   uint32
+	type owned struct {
 		player int
-		room   *TimelineRoomChange
-		floor  *TimelineFloorChange
+		s      TimelinePosition
 	}
-	var out []change
+	var samples []owned
+	for _, s := range p.tl.Positions.Samples {
+		if i, ok := owner[s.Entity]; ok {
+			if d, dead := death[players[i].Username]; !dead || s.Tick <= d {
+				samples = append(samples, owned{i, s})
+			}
+		}
+	}
+	sort.SliceStable(samples, func(i, j int) bool {
+		if samples[i].s.Tick != samples[j].s.Tick {
+			return samples[i].s.Tick < samples[j].s.Tick
+		}
+		return samples[i].player < samples[j].player
+	})
+	var roomChanges []TimelineRoomChange
+	var floorChanges []TimelineFloorChange
 	lastRoom := map[int]string{}
 	lastLevel := map[int]float32{}
-	samples := append([]TimelinePosition(nil), p.tl.Positions.Samples...)
-	sort.SliceStable(samples, func(i, j int) bool { return samples[i].Tick < samples[j].Tick })
-	for _, s := range samples {
-		i, ok := owner[s.Entity]
-		if !ok {
-			continue
-		}
-		name := players[i].Username
-		if d, dead := death[name]; dead && s.Tick > d {
-			continue
-		}
+	for _, o := range samples {
+		i, s, name := o.player, o.s, players[o.player].Username
 		var secs *float64
 		if s.TimeSeconds != nil {
 			v := *s.TimeSeconds
@@ -471,31 +475,16 @@ func (t *lookupsTracker) places(p *wirePass) {
 		if rooms != nil {
 			if room, ok := rooms.at(s.X, s.Y, s.Z); ok && room != lastRoom[i] {
 				lastRoom[i] = room
-				out = append(out, change{tick: s.Tick, player: i, room: &TimelineRoomChange{
-					Tick: s.Tick, TimeSeconds: secs, Player: name, Room: room, Via: viaBody, Status: statusLookup}})
+				roomChanges = append(roomChanges, TimelineRoomChange{
+					Tick: s.Tick, TimeSeconds: secs, Player: name, Room: room, Via: viaBody, Status: statusLookup})
 			}
 		}
 		if l, ok := floorAt(t.floors, s.Z); ok {
 			if prev, seen := lastLevel[i]; !seen || prev != l.WalkZ {
 				lastLevel[i] = l.WalkZ
-				out = append(out, change{tick: s.Tick, player: i, floor: &TimelineFloorChange{
-					Tick: s.Tick, TimeSeconds: secs, Player: name, Floor: l.Label, Status: statusLookup}})
+				floorChanges = append(floorChanges, TimelineFloorChange{
+					Tick: s.Tick, TimeSeconds: secs, Player: name, Floor: l.Label, Status: statusLookup})
 			}
-		}
-	}
-	sort.SliceStable(out, func(i, j int) bool {
-		if out[i].tick != out[j].tick {
-			return out[i].tick < out[j].tick
-		}
-		return out[i].player < out[j].player
-	})
-	var roomChanges []TimelineRoomChange
-	var floorChanges []TimelineFloorChange
-	for _, c := range out {
-		if c.room != nil {
-			roomChanges = append(roomChanges, *c.room)
-		} else {
-			floorChanges = append(floorChanges, *c.floor)
 		}
 	}
 	if len(roomChanges) == 0 && len(floorChanges) == 0 {
