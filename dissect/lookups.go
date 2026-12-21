@@ -350,6 +350,20 @@ var siteTable = sync.OnceValue(func() map[siteKey]string {
 	return s
 })
 
+// LookupCoverage returns what the embedded tables hold for map m: its rooms, floor levels and bomb
+// sites (pairs of active bombs).
+func LookupCoverage(m Map) (rooms, floorLevels, siteKeys int) {
+	if g, ok := roomCellsFor(m); ok {
+		rooms = len(g.rooms)
+	}
+	for k := range siteTable() {
+		if k.Map == m {
+			siteKeys++
+		}
+	}
+	return rooms, len(floorTable()[m]), siteKeys
+}
+
 func init() { registerWireTracker(90, true, newLookupsTracker) }
 
 // statusLookup marks a value read from a table of dissect/data.

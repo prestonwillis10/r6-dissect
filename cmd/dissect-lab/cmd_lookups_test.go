@@ -158,8 +158,47 @@ func TestRun_LookupsTables_Local(t *testing.T) {
 	}
 }
 
+func TestRun_LookupsSummary(t *testing.T) {
+	type summary struct {
+		Map struct {
+			Name string `json:"name"`
+		} `json:"map"`
+		Rooms, FloorLevels, SiteKeys *int
+		Site                         *string
+		LookupRooms, FloorChanges    *int
+	}
+	for _, c := range []struct {
+		season, name, mapName, site string
+		rooms                       int // 0: some
+		lookupRooms                 bool
+	}{
+		{"Y11S2", "custom_early_plant.rec", "NighthavenLabsY10", "1F Kitchen, 1F Cafeteria", 0, false},
+		{"Y11S3", "custom_lair_plant_stop.rec", "LairY10", "2F Master Office, 2F R6 Room", 73, true},
+	} {
+		path := fixture(t, c.season, c.name)
+		lines := runLookups(t, []string{path}, "summary", path)
+		if len(lines) != 1 {
+			t.Fatalf("%s: %d lines, want 1", c.name, len(lines))
+		}
+		var s summary
+		if err := json.Unmarshal([]byte(lines[0]), &s); err != nil {
+			t.Fatal(err)
+		}
+		if s.Rooms == nil || s.FloorLevels == nil || s.SiteKeys == nil || s.Site == nil || s.LookupRooms == nil || s.FloorChanges == nil {
+			t.Fatalf("%s: bad summary %s", c.name, lines[0])
+		}
+		if s.Map.Name != c.mapName || *s.Rooms == 0 || (c.rooms != 0 && *s.Rooms != c.rooms) || *s.FloorLevels != 3 || *s.SiteKeys != 3 ||
+			*s.Site != c.site || (*s.LookupRooms > 0) != c.lookupRooms || *s.FloorChanges == 0 {
+			t.Errorf("%s: summary %s", c.name, lines[0])
+		}
+	}
+}
+
 func TestRun_LookupsUsage(t *testing.T) {
-	for _, args := range [][]string{{"lookups"}, {"lookups", "nope"}, {"lookups", "floors"}, {"lookups", "floors", "--nope", "x.rec"}} {
+	for _, args := range [][]string{
+		{"lookups"}, {"lookups", "nope"}, {"lookups", "floors"}, {"lookups", "floors", "--nope", "x.rec"},
+		{"lookups", "sites"}, {"lookups", "summary"},
+	} {
 		var out, errb bytes.Buffer
 		if code := run(args, &out, &errb); code != 2 || out.Len() != 0 {
 			t.Errorf("%q: exit %d, stdout %q; want 2 and nothing", args, code, out.String())

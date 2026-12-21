@@ -345,6 +345,23 @@ func FuzzParseSites(f *testing.F) {
 	})
 }
 
+func TestLookupCoverage(t *testing.T) {
+	for _, c := range []struct {
+		m                       Map
+		rooms, floors, siteKeys int
+	}{
+		{LairY10, 73, 3, 3},
+		{FortressY10, -1, 2, 3},
+		{Map(434715462383), -1, 0, 0}, // Oregon: rooms only
+		{Map(1), 0, 0, 0},
+	} {
+		rooms, floors, sites := LookupCoverage(c.m)
+		if (c.rooms < 0 && rooms == 0) || (c.rooms >= 0 && rooms != c.rooms) || floors != c.floors || sites != c.siteKeys {
+			t.Errorf("LookupCoverage(%v) = %d, %d, %d; want %d, %d, %d (-1: some)", c.m, rooms, floors, sites, c.rooms, c.floors, c.siteKeys)
+		}
+	}
+}
+
 // lookupsGrid has rooms A, B and C side by side in layer 20 (z 30 to 31.5), columns 0 to 5 of row
 // 0, and nothing in layer 22 (z 33 to 34.5); lookupsFloors has 1F at 30.5 and 2F at 33.5.
 const (

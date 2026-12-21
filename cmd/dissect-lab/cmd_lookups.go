@@ -22,17 +22,59 @@ func init() {
 //
 //	lookups floors [--tsv] <rounds or match folders…>   the floor levels of each map (floors.tsv)
 //	lookups sites [--tsv] <rounds or match folders…>    the site string of each active bomb pair (sites.tsv)
+//	lookups summary <round.rec>                          one line: the tables of the round's map and what the sidecar got
 func (l *lab) lookups(args []string) error {
 	if len(args) == 0 {
-		return usageError("want lookups floors or sites")
+		return usageError("want lookups floors, sites or summary")
 	}
 	switch args[0] {
 	case "floors":
 		return l.lookupsFloors(args[1:])
 	case "sites":
 		return l.lookupsSites(args[1:])
+	case "summary":
+		return l.lookupsSummary(args[1:])
 	}
-	return usageError(fmt.Sprintf("unknown lookups command %q (want floors or sites)", args[0]))
+	return usageError(fmt.Sprintf("unknown lookups command %q (want floors, sites or summary)", args[0]))
+}
+
+// lookupsSummaryLine is one round's lookups: what the tables hold for its map (dissect.LookupCoverage)
+// and what its sidecar got from them.
+type lookupsSummaryLine struct {
+	Map          dissect.Map `json:"map"`
+	Rooms        int         `json:"rooms"`
+	FloorLevels  int         `json:"floorLevels"`
+	SiteKeys     int         `json:"siteKeys"`
+	Site         string      `json:"site"`         // bombSite.site; "" when the sidecar has none
+	LookupRooms  int         `json:"lookupRooms"`  // rooms.changes with status "lookup"
+	FloorChanges int         `json:"floorChanges"` // rooms.floors
+}
+
+// lookupsSummary prints one line for a round: the coverage of its map's tables and the counts of the
+// sidecar's lookup keys. It names no player.
+func (l *lab) lookupsSummary(args []string) error {
+	path, err := l.parse("lookups summary", args, nil)
+	if err != nil {
+		return err
+	}
+	r, _, tl, err := readRound(path)
+	if err != nil {
+		return err
+	}
+	s := lookupsSummaryLine{Map: r.Header.Map}
+	s.Rooms, s.FloorLevels, s.SiteKeys = dissect.LookupCoverage(r.Header.Map)
+	if tl.BombSite != nil {
+		s.Site = tl.BombSite.Site
+	}
+	if tl.Rooms != nil {
+		for _, c := range tl.Rooms.Changes {
+			if c.Status == "lookup" {
+				s.LookupRooms++
+			}
+		}
+		s.FloorChanges = len(tl.Rooms.Floors)
+	}
+	return l.emit(s)
 }
 
 // parseRounds handles one lookups command's flags and returns its round files: each argument is a
