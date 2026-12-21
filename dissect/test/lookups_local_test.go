@@ -155,9 +155,9 @@ func scoreRooms(r *dissect.Reader, tl *dissect.Timeline) roomScore {
 		next[p.Username] = r.Header.Players[(i+1)%n].Username
 	}
 	type run struct {
-		room          string
-		tick, prevEnd uint32
-		prev          string
+		room string
+		tick uint32
+		prev string
 	}
 	last := map[string]*run{}
 	for _, o := range aliveSamples(tl) {
