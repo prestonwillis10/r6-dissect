@@ -162,6 +162,10 @@ func scoreRooms(r *dissect.Reader, tl *dissect.Timeline) roomScore {
 	last := map[string]*run{}
 	for _, o := range aliveSamples(tl) {
 		want := roomBefore(body[o.player], o.s.Tick)
+		if want == "" {
+			delete(last, o.player)
+			continue
+		}
 		got, ok := dissect.RoomAt(r.Header.Map, o.s.X, o.s.Y, o.s.Z)
 		if ok {
 			if l := last[o.player]; l == nil {
@@ -172,9 +176,6 @@ func scoreRooms(r *dissect.Reader, tl *dissect.Timeline) roomScore {
 				}
 				l.prev, l.room, l.tick = l.room, got, o.s.Tick
 			}
-		}
-		if want == "" {
-			continue
 		}
 		sc.samples++
 		switch {
@@ -375,7 +376,7 @@ func TestSites_Local(t *testing.T) {
 			shifted++
 		}
 	}
-	t.Logf("%d rounds, %d with the header's site; %d distinct active bombs, %d in a room of their site; controls: no lift %d, 8 m off %d",
+	t.Logf("%d rounds, %d with the header's site; %d distinct active bombs, %d in a room of their site; unlifted comparison %d; shifted control (8 m off) %d",
 		rounds, keyed, len(bombs), inSite, unlifted, shifted)
 	if rounds < 42 || keyed != rounds || len(bombs) < 24 || inSite < 23 {
 		t.Errorf("want the site in every one of at least 42 rounds and at least 23 of 24 bombs in a room of their site")
