@@ -8,6 +8,7 @@ import (
 	"math"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	wire "github.com/redraskal/r6-dissect/dissect/wire"
@@ -166,12 +167,17 @@ func TestBuildEffects(t *testing.T) {
 		}
 		return float64(tick) / 200, true
 	}
+	fxCharP4 := wire.Handle{0xc4, 0, 0, 0, 0, 0, 0, 0x10}
 	victim := func(h wire.Handle) (string, bool) {
-		if h == fxCharP3 {
+		switch h {
+		case fxCharP3:
 			return "P3", true
+		case fxCharP4:
+			return "P4", true
 		}
 		return "", false
 	}
+	killed := map[string]uint32{"P3": 500, "P1": 100} // P4 has no Kill event
 	lives := []fxLife{
 		{Tick: 50, Prelude: true, Start: wire.FXStart{Asset: fxSmoke, Instance: 1}},        // prelude: unlisted
 		{Tick: 300, Start: wire.FXStart{Asset: fxExplosion, Owner: fxOwnerB, Instance: 3}}, // unended
@@ -182,8 +188,10 @@ func TestBuildEffects(t *testing.T) {
 		{Tick: 600, Start: wire.FXStart{Asset: fxBloodAsset, Target: fxCharNone, Instance: 7}},              // blood on no player
 		{Tick: 9500, Start: wire.FXStart{Asset: fxBloodAsset, Target: fxCharP3, Instance: 8}},               // a hit past the table
 		{Tick: 700, Prelude: true, Start: wire.FXStart{Asset: fxBloodAsset, Target: fxCharP3, Instance: 9}}, // prelude blood: no hit
+		{Tick: 501, Start: wire.FXStart{Asset: fxBloodAsset, Target: fxCharP3, Instance: 10}},               // one tick after P3's kill
+		{Tick: 800, Start: wire.FXStart{Asset: fxBloodAsset, Target: fxCharP4, Instance: 11}},               // P4 was not killed
 	}
-	got := buildEffects(lives, seconds, victim)
+	got := buildEffects(lives, seconds, victim, killed)
 	f := func(v float64) *float64 { return &v }
 	u := func(v uint32) *uint32 { return &v }
 	want := &TimelineEffects{
@@ -194,8 +202,10 @@ func TestBuildEffects(t *testing.T) {
 			{Tick: 300, TimeSeconds: f(1.5), EndTick: u(9100), Asset: "c927cc0934000000", Kind: "fire"},
 		},
 		Hits: []TimelineHit{
-			{Tick: 500, TimeSeconds: f(2.5), Victim: "P3", Entity: fxCharP3.String()},
-			{Tick: 9500, Victim: "P3", Entity: fxCharP3.String()},
+			{Tick: 500, TimeSeconds: f(2.5), Victim: "P3", Entity: fxCharP3.String()}, // at the kill tick: not after death
+			{Tick: 501, TimeSeconds: f(2.505), Victim: "P3", Entity: fxCharP3.String(), AfterDeath: true},
+			{Tick: 800, TimeSeconds: f(4), Victim: "P4", Entity: fxCharP4.String()},
+			{Tick: 9500, Victim: "P3", Entity: fxCharP3.String(), AfterDeath: true}, // past the table: by tick, not by time
 		},
 	}
 	if len(got.Events) == 3 && got.Events[0].DurationSeconds != nil && math.Abs(*got.Events[0].DurationSeconds-13.6) < 1e-9 {
@@ -204,16 +214,30 @@ func TestBuildEffects(t *testing.T) {
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("buildEffects\n%s\nwant\n%s", dumpJSON(got), dumpJSON(want))
 	}
+	// In the JSON the key is written only when true.
+	if len(got.Hits) == 4 {
+		before, _ := json.Marshal(got.Hits[0])
+		after, _ := json.Marshal(got.Hits[1])
+		if strings.Contains(string(before), "afterDeath") || !strings.Contains(string(after), `"afterDeath":true`) {
+			t.Errorf("JSON of a hit at the kill tick %s, one tick after %s; want the key only on the second", before, after)
+		}
+	}
+	// Without any Kill event no hit is after death.
+	for _, h := range buildEffects(lives, seconds, victim, nil).Hits {
+		if h.AfterDeath {
+			t.Errorf("no Kill events: the hit at %d is after death", h.Tick)
+		}
+	}
 
-	noBlood := buildEffects(lives[:5], seconds, victim)
+	noBlood := buildEffects(lives[:5], seconds, victim, killed)
 	if noBlood.Hits != nil || len(noBlood.Events) != 3 {
 		t.Errorf("no blood: hits %v (want nil), %d events", noBlood.Hits, len(noBlood.Events))
 	}
-	nothing := buildEffects([]fxLife{lives[0], lives[4]}, seconds, victim)
+	nothing := buildEffects([]fxLife{lives[0], lives[4]}, seconds, victim, killed)
 	if nothing.Events == nil || len(nothing.Events) != 0 || nothing.Hits != nil {
 		t.Errorf("no table life: %+v, want events [] and no hits", nothing)
 	}
-	missed := buildEffects([]fxLife{lives[6]}, seconds, victim)
+	missed := buildEffects([]fxLife{lives[6]}, seconds, victim, killed)
 	if missed.Hits == nil || len(missed.Hits) != 0 {
 		t.Errorf("blood on no player: hits %v, want [] (read, nothing hit)", missed.Hits)
 	}
@@ -332,11 +356,18 @@ func TestEffectsTracker_HitsAndWalls(t *testing.T) {
 		Started: 4, Cancelled: 1, Events: slices.Clone(events), Status: "observed"}
 	before := *p.tl.Reinforcements
 	before.Events = slices.Clone(events)
+	// P3's Kill event is one tick before the blood on P3; P2's later one does not concern P3.
+	p.tl.Events = []TimelineEvent{
+		{Seq: 0, Tick: 1499, Type: Kill, Actor: "P1", Target: "P3", Status: "observed"},
+		{Seq: 1, Tick: 1600, Type: Kill, Actor: "P3", Target: "P2", Status: "observed"},
+	}
 
 	newEffectsTracker(p).finish(p)
 
 	if p.tl.Effects == nil || len(p.tl.Effects.Hits) != 1 || p.tl.Effects.Hits[0].Victim != "P3" || p.tl.Effects.Hits[0].Entity != fxCharP3.String() {
 		t.Errorf("hits %+v, want one on P3", p.tl.Effects)
+	} else if !p.tl.Effects.Hits[0].AfterDeath {
+		t.Errorf("hit on P3 at 1500 after P3's Kill event at 1499: afterDeath false, want true")
 	}
 	if n := len(p.tl.Effects.Events); n != 3 {
 		t.Errorf("%d wall events, want 3", n)

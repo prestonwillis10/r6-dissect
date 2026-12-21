@@ -45,7 +45,7 @@ func (*effectsTracker) finish(p *wirePass) {
 		}
 		return players[i].Username, true
 	}
-	p.tl.Effects = buildEffects(lives, p.r.frameSecondsAt, victim)
+	p.tl.Effects = buildEffects(lives, p.r.frameSecondsAt, victim, killTicks(p.tl.Events))
 	if p.tl.Reinforcements != nil {
 		fillWallObjects(p.tl.Reinforcements.Events, lives)
 	}
@@ -149,11 +149,13 @@ func readFX(prelude []byte, first uint32, envs []wire.Envelope) ([]fxLife, fxSta
 
 // buildEffects turns the lives into the sidecar's effects. Events are the lives the prelude did not
 // start whose asset has a row in fxAssets, by tick and then buffer order. Hits are the blood lives the
-// prelude did not start whose target victim names. The in-memory Hits is nil when there is no such
+// prelude did not start whose target victim names; a hit is AfterDeath when killed gives its victim's
+// Kill event tick and the hit starts at a later tick (blood on a body is kept, and marked). The
+// in-memory Hits is nil when there is no such
 // blood life at all, and an empty slice when there is blood but on no linked player's character; the
 // JSON omits the key for both (omitempty), so it is absent whenever no blood effect hits a linked
 // player's character. seconds gives the frame time of a tick; a duration needs both ends' times.
-func buildEffects(lives []fxLife, seconds func(uint32) (float64, bool), victim func(wire.Handle) (string, bool)) *TimelineEffects {
+func buildEffects(lives []fxLife, seconds func(uint32) (float64, bool), victim func(wire.Handle) (string, bool), killed map[string]uint32) *TimelineEffects {
 	at := func(tick uint32) *float64 {
 		if s, ok := seconds(tick); ok {
 			return &s
@@ -170,7 +172,9 @@ func buildEffects(lives []fxLife, seconds func(uint32) (float64, bool), victim f
 				out.Hits = []TimelineHit{}
 			}
 			if name, ok := victim(l.Start.Target); ok {
-				out.Hits = append(out.Hits, TimelineHit{Tick: l.Tick, TimeSeconds: at(l.Tick), Victim: name, Entity: l.Start.Target.String()})
+				k, dead := killed[name]
+				out.Hits = append(out.Hits, TimelineHit{Tick: l.Tick, TimeSeconds: at(l.Tick), Victim: name, Entity: l.Start.Target.String(),
+					AfterDeath: dead && l.Tick > k})
 			}
 			continue
 		}
@@ -197,6 +201,20 @@ func buildEffects(lives []fxLife, seconds func(uint32) (float64, bool), victim f
 	}
 	sort.SliceStable(out.Events, func(i, j int) bool { return out.Events[i].Tick < out.Events[j].Tick })
 	sort.SliceStable(out.Hits, func(i, j int) bool { return out.Hits[i].Tick < out.Hits[j].Tick })
+	return out
+}
+
+// killTicks maps each Kill event's target to the tick of their earliest Kill event.
+func killTicks(events []TimelineEvent) map[string]uint32 {
+	out := map[string]uint32{}
+	for _, e := range events {
+		if e.Type != Kill || e.Target == "" {
+			continue
+		}
+		if t, ok := out[e.Target]; !ok || e.Tick < t {
+			out[e.Target] = e.Tick
+		}
+	}
 	return out
 }
 

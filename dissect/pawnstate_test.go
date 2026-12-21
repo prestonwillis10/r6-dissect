@@ -47,6 +47,11 @@ func TestKillHit(t *testing.T) {
 		ok                bool
 	}{
 		{"dead at t + 0.02 wins over live at t − 0.5", with(liveZone8, deadZone17), 17, 1, 3, true},
+		// The death onset has no hit words: later dead samples are hits on the body, not the killing hit.
+		{"onset without hit words: the last live hit, not a later dead one",
+			with(liveZone8, pawnSample{1002, pawnState(true, 0, 0, 0)}, pawnSample{1022, pawnState(true, 1, 1, 3)}), 8, 2, 1, true},
+		{"onset without hit words and no live hit: none",
+			with(pawnSample{1002, pawnState(true, 0, 0, 0)}, pawnSample{1022, pawnState(true, 1, 1, 3)}), 0, 0, 0, false},
 		{"live at t − 0.5 without a dead one", with(liveZone8), 8, 2, 1, true},
 		{"the first dead hit", with(deadZone17, pawnSample{1012, pawnState(true, 4, 3, 5)}), 17, 1, 3, true},
 		{"the last live hit", with(liveZone8, pawnSample{1005, pawnState(false, 6, 4, 2)}), 6, 4, 2, true},
