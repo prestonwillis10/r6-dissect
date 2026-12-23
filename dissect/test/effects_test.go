@@ -3,6 +3,7 @@ package test
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"math"
 	"math/rand"
 	"os"
@@ -162,6 +163,11 @@ func TestTimeline_Effects(t *testing.T) {
 					t.Errorf("hit at %d: victim is not the header player owning character %s", h.Tick, h.Entity)
 				}
 			}
+			var ad afterDeathCounts
+			checkAfterDeath(t, name, c.r, c.tl, &ad)
+			if w.hits > 0 && ad.after == 0 {
+				t.Errorf("no hit after its victim's Kill event: the afterDeath rule was not exercised")
+			}
 
 			rf := c.tl.Reinforcements
 			if rf == nil {
@@ -191,8 +197,90 @@ func TestTimeline_Effects(t *testing.T) {
 				t.Errorf("reinforcement counters: initial %d remaining %d used %d started %d cancelled %d",
 					rf.Initial, rf.Remaining, rf.Used, rf.Started, rf.Cancelled)
 			}
-			t.Logf("events %v; hits %d; starts with an object %d/%d", got, len(e.Hits), objects, starts)
+			t.Logf("events %v; hits %d (after the victim's Kill event %d); starts with an object %d/%d", got, len(e.Hits), ad.after, objects, starts)
 		})
+	}
+}
+
+// afterDeathCounts are the hits of a sidecar measured against the tick of their victim's Kill event.
+type afterDeathCounts struct {
+	hits, after, flagged, over025 int     // over025: after, and more than 0.25 s after the Kill event
+	latest                        float64 // seconds from the Kill event to the latest hit after it
+}
+
+// checkAfterDeath adds tl's hits to c and reports every hit whose afterDeath is not "its tick is
+// later than the tick of its victim's earliest Kill event". Victims are named by P-number.
+func checkAfterDeath(t *testing.T, name string, r *dissect.Reader, tl *dissect.Timeline, c *afterDeathCounts) {
+	t.Helper()
+	if tl.Effects == nil {
+		return
+	}
+	kills := map[string]dissect.TimelineEvent{}
+	for _, e := range tl.Events {
+		if k, seen := kills[e.Target]; e.Type == dissect.Kill && (!seen || e.Tick < k.Tick) {
+			kills[e.Target] = e
+		}
+	}
+	for _, h := range tl.Effects.Hits {
+		c.hits++
+		k, killed := kills[h.Victim]
+		after := killed && h.Tick > k.Tick
+		if after {
+			c.after++
+			if h.TimeSeconds != nil && k.TimeSeconds != nil {
+				d := *h.TimeSeconds - *k.TimeSeconds
+				if d > 0.25 {
+					c.over025++
+				}
+				c.latest = max(c.latest, d)
+			}
+		}
+		if h.AfterDeath {
+			c.flagged++
+		}
+		if h.AfterDeath != after {
+			t.Errorf("%s: hit on P%d at tick %d: afterDeath %v; the victim's Kill event is at tick %d (killed %v)",
+				name, pNumber(r, h.Victim), h.Tick, h.AfterDeath, k.Tick, killed)
+		}
+	}
+}
+
+// TestEffects_AfterDeath_Local: on every round, a hit carries afterDeath exactly when it starts at a
+// tick later than its victim's Kill event. A rule, so it holds on any set of rounds. Set
+// R6_DISSECT_REPLAY_DIRS to a list of match folders separated by ':'.
+func TestEffects_AfterDeath_Local(t *testing.T) {
+	dirs := os.Getenv("R6_DISSECT_REPLAY_DIRS")
+	if dirs == "" {
+		t.Skip("R6_DISSECT_REPLAY_DIRS not set")
+	}
+	var c afterDeathCounts
+	rounds, noTimeline, withHits := 0, 0, 0
+	for _, dir := range strings.Split(dirs, ":") {
+		files, err := filepath.Glob(filepath.Join(dir, "*.rec"))
+		if err != nil || len(files) == 0 {
+			t.Fatalf("no .rec files in %s", dir)
+		}
+		sort.Strings(files)
+		for _, file := range files {
+			rounds++
+			name := fmt.Sprintf("round %d", rounds) // not the file name: those of some rounds are private
+			withFile(file, func(f *os.File, t *testing.T) {
+				r, tl, err := readWithTimeline(t, f)
+				if err != nil {
+					noTimeline++ // no sidecar, so no hit to check
+					return
+				}
+				if tl.Effects != nil && len(tl.Effects.Hits) > 0 {
+					withHits++
+				}
+				checkAfterDeath(t, name, r, tl, &c)
+			})(t)
+		}
+	}
+	t.Logf("rounds %d (%d without a timeline), %d with hits; hits %d, after the victim's Kill event tick %d (flagged %d), more than 0.25 s after %d, latest %.2f s",
+		rounds, noTimeline, withHits, c.hits, c.after, c.flagged, c.over025, c.latest)
+	if c.hits == 0 || c.after == 0 {
+		t.Errorf("%d hits, %d after a kill: the rule was not exercised", c.hits, c.after)
 	}
 }
 

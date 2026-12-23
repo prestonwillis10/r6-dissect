@@ -287,7 +287,7 @@ func TestPawnState_Local(t *testing.T) {
 		{"character handles", c.handles, 425},
 		{"character updates", c.charUpdates, 1648055},
 		{"Kill events", c.kills, 314},
-		{"head agreement", c.headAgree, 311},
+		{"head agreement", c.headAgree, 312}, // 311 while a later dead sample could supply the zone (#134)
 		{"channel deaths", c.deaths, 316},
 		{"channel downs", c.downs, 67},
 		{"downed onsets", c.downOnsets, 66},

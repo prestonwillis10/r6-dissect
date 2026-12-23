@@ -140,15 +140,14 @@ func chanKillAnchor(events []wire.ChanEvent, accounts map[uint64]int, i int, at 
 }
 
 // killHit returns the hit words of the victim's samples s (in tick order) around the anchor: those
-// of the first dead sample in [anchor − 1 s, anchor + 3 s] with a non-zero zone or side, else those
-// of the last live sample in [anchor − 1 s, anchor + 0.15 s] with a non-zero zone or side, else none.
+// of the death onset (the first dead sample in [anchor − 1 s, anchor + 3 s] whose previous sample is
+// not dead) when it has a non-zero zone or side, else those of the last live sample in
+// [anchor − 1 s, anchor + 0.15 s] with a non-zero zone or side, else none. Dead samples after the
+// onset are not read: the body keeps taking hits, and those are not the killing hit.
 func killHit(s []pawnSample, sec func(uint32) (float64, bool), anchor float64) (zone, side, class uint32, ok bool) {
 	var live *wire.AnimState
 	for k := range s {
 		x := &s[k].s
-		if x.HitZone == 0 && x.HitSide == 0 {
-			continue
-		}
 		ts, timed := sec(s[k].tick)
 		if !timed || ts < anchor-pawnHitBefore {
 			continue
@@ -156,10 +155,17 @@ func killHit(s []pawnSample, sec func(uint32) (float64, bool), anchor float64) (
 		if ts > anchor+pawnDeadAfter {
 			break
 		}
+		hit := x.HitZone != 0 || x.HitSide != 0
 		if x.Dead() {
-			return x.HitZone, x.HitSide, x.DamageClass, true
+			if k == 0 || s[k-1].s.Dead() {
+				continue // not the onset
+			}
+			if hit {
+				return x.HitZone, x.HitSide, x.DamageClass, true
+			}
+			break // the onset carries no hit words
 		}
-		if ts <= anchor+pawnLiveAfter {
+		if hit && ts <= anchor+pawnLiveAfter {
 			live = x
 		}
 	}
